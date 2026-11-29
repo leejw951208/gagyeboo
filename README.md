@@ -11,9 +11,10 @@
 
 ## 실행
 
-필요한 것: Node 24, pnpm 12 (pnpm 버전은 `package.json`의 `packageManager`에 고정)
+필요한 것: [mise](https://mise.jdx.dev) (Node·pnpm 버전을 `mise.toml`에 맞춰 줍니다)
 
 ```sh
+mise install     # Node 24, pnpm 12 설치 (처음 한 번)
 pnpm install     # 의존성 설치 (처음 한 번)
 pnpm dev         # 개발 서버 → http://localhost:5173
 ```
@@ -43,7 +44,7 @@ pnpm dev         # 개발 서버 → http://localhost:5173
 - 모바일 우선 화면, PC에서는 사이드바 레이아웃
 - PWA 설치용 manifest·서비스 워커 (`pnpm build` 결과물에서 동작)
 
-전체 기능 범위와 단계(P1~P3)는 기획 문서 `docs/features.md`를 따릅니다.
+전체 기능 범위와 우선순위는 [`docs/features.md`](docs/features.md)에 있습니다.
 
 ## 데이터
 

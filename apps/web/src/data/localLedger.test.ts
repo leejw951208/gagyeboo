@@ -726,12 +726,12 @@ describe('분배', () => {
     const ledger = make()
     const started = await ledger.startAllocation(today)
     expect(started.from).toBe('2026-11')
-    expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈', '비상금'])
+    expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
     expect(started.groups.every((g) => g.amount === 0)).toBe(true)
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     const byName = (name: string) => expenses.find((c) => c.name === name)
     expect(byName('투자')).toMatchObject({ excludeFromTotal: true })
-    expect(byName('비상금')).toMatchObject({ excludeFromTotal: true })
+    expect(byName('비상금')).toBeUndefined()
     expect(byName('용돈')).toMatchObject({ excludeFromTotal: false })
     const group = (name: string) => started.groups.find((g) => g.name === name)!
     expect(group('생활비').categoryIds).toContain('expense-1')
@@ -802,10 +802,11 @@ describe('분배', () => {
       [...plain(started), { id: null, name: '여행', amount: 300_000, categoryIds: [] }],
       today,
     )
-    expect(saved.groups.slice(0, 6).map((g) => g.id)).toEqual(started.groups.map((g) => g.id))
-    expect(saved.groups[6]).toMatchObject({ name: '여행', amount: 300_000 })
-    expect(saved.groups[6].id).toEqual(expect.any(String))
-    expect(started.groups.map((g) => g.id)).not.toContain(saved.groups[6].id)
+    const n = started.groups.length
+    expect(saved.groups.slice(0, n).map((g) => g.id)).toEqual(started.groups.map((g) => g.id))
+    expect(saved.groups[n]).toMatchObject({ name: '여행', amount: 300_000 })
+    expect(saved.groups[n].id).toEqual(expect.any(String))
+    expect(started.groups.map((g) => g.id)).not.toContain(saved.groups[n].id)
   })
 
   it('잘못된 분배는 저장하지 않는다', async () => {

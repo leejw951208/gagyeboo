@@ -56,13 +56,11 @@ const DEFAULT_ALLOCATION: { name: string; categories: string[] }[] = [
   { name: '저축', categories: ['저축'] },
   { name: '투자', categories: ['투자'] },
   { name: '용돈', categories: ['용돈'] },
-  { name: '비상금', categories: ['비상금'] },
 ]
 
 /** 분배를 시작할 때 같은 이름의 지출 분류가 없으면 만든다. 보내 둔 돈을 기록할 자리다 */
 const ALLOCATION_CATEGORIES = [
   { name: '투자', excludeFromTotal: true },
-  { name: '비상금', excludeFromTotal: true },
   { name: '용돈', excludeFromTotal: false },
 ]
 
@@ -445,7 +443,7 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     },
 
     /**
-     * 기본 항목으로 분배를 시작한다. 투자·비상금·용돈 지출 분류가 없으면 만들고,
+     * 기본 항목으로 분배를 시작한다. 투자·용돈 지출 분류가 없으면 만들고,
      * 기본 분류를 이름으로 찾아 묶는다(이름이 바뀌었거나 지운 분류는 건너뜀).
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {

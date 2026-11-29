@@ -11,12 +11,14 @@ import {
   useCategories,
   useCategoryUsage,
   useCrossTabSync,
+  useMonthEntries,
   usePaymentMethods,
-  useTransactions,
+  useRecurringCatchUp,
+  useToday,
 } from './data/queries'
 import type { Transaction } from './data/types'
 import { transactionsToCsv } from './lib/csv'
-import { addMonths, monthOf, todayKST, type YearMonth } from './lib/date'
+import { addMonths, monthOf, type YearMonth } from './lib/date'
 import { summarize, type CategoryMap } from './lib/ledger'
 
 type Panel = 'list' | 'categories'
@@ -37,8 +39,10 @@ function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: 
 
 export default function App() {
   useCrossTabSync(useQueryClient())
+  const today = useToday()
+  useRecurringCatchUp(today)
 
-  const currentMonth = monthOf(todayKST())
+  const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
   const [editing, setEditing] = useState<Editing>(null)
@@ -47,13 +51,18 @@ export default function App() {
   const categories = useCategories()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
-  const current = useTransactions(month)
-  const previous = useTransactions(addMonths(month, -1))
+  const entries = useMonthEntries(month, today).data ?? []
+  const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
 
-  const txs = current.data ?? []
+  // 예정(날짜가 오기 전의 반복 회차)은 목록에만 보이고 합계·통계·CSV에서는 뺀다
+  const txs = entries.filter((e) => !e.planned)
+  const previousTxs = previousEntries.filter((e) => !e.planned)
   const totals = summarize(txs, categories.byId)
-  const previousTotals =
-    previous.data && previous.data.length > 0 ? summarize(previous.data, categories.byId) : null
+  const plannedTotals = summarize(
+    entries.filter((e) => e.planned),
+    categories.byId,
+  )
+  const previousTotals = previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
   return (
     <div className="app">
@@ -62,7 +71,7 @@ export default function App() {
           <p className="brand">가계부</p>
           <MonthNav month={month} currentMonth={currentMonth} onChange={setMonth} />
         </header>
-        <MonthSummary totals={totals} previous={previousTotals} />
+        <MonthSummary totals={totals} previous={previousTotals} planned={plannedTotals} />
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>
             분류 관리
@@ -102,7 +111,7 @@ export default function App() {
             내역
           </h2>
           <TransactionList
-            transactions={txs}
+            transactions={entries}
             categories={categories.byId}
             onSelect={(tx) => setEditing({ tx })}
           />

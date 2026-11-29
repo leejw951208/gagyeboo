@@ -5,6 +5,8 @@ interface Props {
   totals: Totals
   /** 지난달 기록이 없으면 null */
   previous: Totals | null
+  /** 날짜가 오기 전의 반복 회차 합. 합계에는 넣지 않고 안내만 한다 */
+  planned: Totals
 }
 
 function signedWon(amount: number) {
@@ -18,7 +20,16 @@ function comparison(current: number, previous: number) {
 }
 
 /** 장부의 합계 줄처럼 수입·지출을 적고, 남은 돈 아래에 두 줄을 긋는다 */
-export function MonthSummary({ totals, previous }: Props) {
+function plannedNote(planned: Totals): string | null {
+  const parts = [
+    planned.income > 0 ? `수입 ${formatWon(planned.income)}` : null,
+    planned.expense > 0 ? `지출 ${formatWon(planned.expense)}` : null,
+  ].filter(Boolean)
+  return parts.length > 0 ? `예정 반복 ${parts.join(' · ')}` : null
+}
+
+export function MonthSummary({ totals, previous, planned }: Props) {
+  const note = plannedNote(planned)
   return (
     <section className="summary" aria-label="이번 달 합계">
       <dl className="ledger-sum">
@@ -42,6 +53,7 @@ export function MonthSummary({ totals, previous }: Props) {
         {totals.excludedExpense > 0 && (
           <p>저축처럼 지출 합계에서 뺀 기록 {formatWon(totals.excludedExpense)}</p>
         )}
+        {note && <p>{note}</p>}
       </div>
     </section>
   )

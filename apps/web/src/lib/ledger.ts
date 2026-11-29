@@ -32,14 +32,21 @@ export function summarize(txs: readonly Transaction[], categories: CategoryMap):
   return { income, expense, excludedExpense, remaining: income - expense }
 }
 
-export interface DayGroup extends Totals {
+export interface DayGroup<T extends Transaction = Transaction> extends Totals {
   date: IsoDate
-  items: Transaction[]
+  items: T[]
 }
 
-/** 날짜별로 묶는다. 최근 날짜가 위, 같은 날은 나중에 적은 것이 위 */
-export function groupByDay(txs: readonly Transaction[], categories: CategoryMap): DayGroup[] {
-  const byDate = new Map<IsoDate, Transaction[]>()
+/**
+ * 날짜별로 묶는다. 최근 날짜가 위, 같은 날은 나중에 적은 것이 위.
+ * counts가 false인 내역(예정 반복)은 목록에는 두고 일별 합계에서 뺀다.
+ */
+export function groupByDay<T extends Transaction>(
+  txs: readonly T[],
+  categories: CategoryMap,
+  counts: (tx: T) => boolean = () => true,
+): DayGroup<T>[] {
+  const byDate = new Map<IsoDate, T[]>()
   for (const tx of txs) {
     const list = byDate.get(tx.date)
     if (list) list.push(tx)
@@ -51,7 +58,7 @@ export function groupByDay(txs: readonly Transaction[], categories: CategoryMap)
       const sorted = [...items].sort((a, b) =>
         a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
       )
-      return { date, items: sorted, ...summarize(sorted, categories) }
+      return { date, items: sorted, ...summarize(sorted.filter(counts), categories) }
     })
 }
 

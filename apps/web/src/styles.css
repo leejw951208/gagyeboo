@@ -399,6 +399,16 @@ button:disabled {
   border-left: 0;
 }
 
+.row-planned .row-category,
+.row-planned .row-amount {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.tag-planned {
+  border-style: dashed;
+}
+
 .row-amount {
   grid-area: amount;
   font-size: 15px;

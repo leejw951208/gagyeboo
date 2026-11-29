@@ -8,6 +8,7 @@ import {
 } from '../data/queries'
 import type { Category, CategoryPatch, TransactionType } from '../data/types'
 import { moveTotalWarning } from '../lib/ledger'
+import { CheckIcon, PencilIcon, TrashIcon } from './icons'
 
 interface Props {
   categories: readonly Category[]
@@ -123,17 +124,20 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
 export function CategoryManager({ categories, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const editRef = useRef<HTMLInputElement>(null)
+  // 고치는 줄의 연필 버튼. 입력칸이 사라질 때 포커스를 여기로 돌린다
+  const pencilRef = useRef<HTMLButtonElement>(null)
   const addRef = useRef<HTMLInputElement>(null)
   const ids = useId()
 
   const [type, setType] = useState<TransactionType>('expense')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
+  const [draftExclude, setDraftExclude] = useState(false)
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   // 삭제 확인 패널을 연 분류. 한 번에 한 행만
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  // 오류는 누른 자리 바로 아래에 보여 준다. where는 분류 id, 'add'(추가 줄), 'list'(그 밖)
+  // 오류는 누른 자리 바로 아래에 보여 준다. where는 분류 id 또는 'add'(추가 줄)
   const [error, setError] = useState<{ where: string; message: string } | null>(null)
   const errorAt = (where: string) => (error?.where === where ? error.message : null)
 
@@ -165,37 +169,53 @@ export function CategoryManager({ categories, onClose }: Props) {
     setError(null)
   }
 
-  /** 한 번에 한 행만 펼친다. 다른 행을 펼치면 앞 행에서 고치던 이름은 버린다 */
-  function startEdit(category: Category) {
+  /** 고치던 내용은 버리고 닫는다. 입력칸에 있던 포커스는 그 줄 연필로 옮긴다 */
+  function closeEdit() {
+    pencilRef.current?.focus()
+    setEditingId(null)
+    setError(null)
+  }
+
+  /** 연필: 열려 있으면 닫고, 아니면 그 줄을 연다. 한 번에 한 줄만 */
+  function toggleEdit(category: Category) {
+    if (editingId === category.id) {
+      closeEdit()
+      return
+    }
     setEditingId(category.id)
-    setDeletingId(null)
     setDraftName(category.name)
+    setDraftExclude(category.excludeFromTotal)
+    setDeletingId(null)
     setAdding(false)
     setError(null)
   }
 
-  function apply(id: string, patch: CategoryPatch, where: string, onDone?: () => void) {
+  /** 휴지통: 다시 누르면 닫는다 */
+  function toggleDelete(id: string) {
+    setDeletingId(deletingId === id ? null : id)
+    setEditingId(null)
+    setAdding(false)
+    setError(null)
+  }
+
+  /** 이름과 합계 제외를 함께 저장한다. 수입 분류에는 합계 제외가 없다 */
+  function save(event: FormEvent, category: Category) {
+    event.preventDefault()
+    if (update.isPending) return
+    const patch: CategoryPatch =
+      category.type === 'expense'
+        ? { name: draftName, excludeFromTotal: draftExclude }
+        : { name: draftName }
     update.mutate(
-      { id, patch },
+      { id: category.id, patch },
       {
-        onSuccess: () => {
-          setError(null)
-          onDone?.()
+        onSuccess: closeEdit,
+        onError: (err) => {
+          setError({ where: category.id, message: err.message })
+          editRef.current?.focus()
         },
-        onError: (err) => setError({ where, message: err.message }),
       },
     )
-  }
-
-  function closeEdit() {
-    setEditingId(null)
-    setDeletingId(null)
-    setError(null)
-  }
-
-  function openDelete(id: string) {
-    setDeletingId(id)
-    setError(null)
   }
 
   const deletePanel = (category: Category) =>
@@ -211,11 +231,6 @@ export function CategoryManager({ categories, onClose }: Props) {
   function closeAdd() {
     setAdding(false)
     setError(null)
-  }
-
-  function rename(event: FormEvent, id: string) {
-    event.preventDefault()
-    apply(id, { name: draftName }, id, () => setEditingId(null))
   }
 
   function add(event: FormEvent) {
@@ -272,75 +287,85 @@ export function CategoryManager({ categories, onClose }: Props) {
         </div>
 
         <ul className="category-list">
-          {list.map((category) =>
-            category.id === editingId ? (
-              <li key={category.id} className="category-item category-item-editing">
-                <form className="category-add-row" onSubmit={(e) => rename(e, category.id)}>
-                  <input
-                    ref={editRef}
-                    aria-label={`${category.name} 새 이름`}
-                    maxLength={CATEGORY_NAME_MAX}
-                    enterKeyHint="done"
-                    autoComplete="off"
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    onKeyDown={onEscape(closeEdit)}
-                  />
-                  <button type="submit" disabled={update.isPending}>
-                    저장
-                  </button>
-                </form>
-                <div className="category-edit-options">
-                  {category.type === 'expense' && (
-                    <div>
+          {list.map((category) => {
+            const editing = category.id === editingId
+            const formId = `${ids}-edit-${category.id}`
+            const changesTotal =
+              editing && category.type === 'expense' && draftExclude !== category.excludeFromTotal
+            // 연필 버튼은 늘 같은 자리에 둬서, 열고 닫아도 포커스가 그대로 남게 한다
+            return (
+              <li key={category.id} className="category-item" data-editing={editing}>
+                {editing ? (
+                  <form id={formId} className="category-edit" onSubmit={(e) => save(e, category)}>
+                    <input
+                      ref={editRef}
+                      aria-label={`${category.name} 새 이름`}
+                      maxLength={CATEGORY_NAME_MAX}
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      onKeyDown={onEscape(closeEdit)}
+                    />
+                    {category.type === 'expense' && (
                       <button
                         type="button"
-                        role="switch"
-                        className="switch"
-                        aria-checked={category.excludeFromTotal}
-                        disabled={update.isPending}
-                        onClick={() =>
-                          apply(
-                            category.id,
-                            { excludeFromTotal: !category.excludeFromTotal },
-                            category.id,
-                          )
-                        }
+                        className="toggle-chip"
+                        aria-pressed={draftExclude}
+                        onClick={() => setDraftExclude(!draftExclude)}
                       >
-                        <span className="switch-track" aria-hidden="true" />
-                        지출 합계에서 빼기
+                        합계 제외
                       </button>
-                      <p className="category-hint">지난 달 합계에도 바로 반영돼요.</p>
-                    </div>
-                  )}
+                    )}
+                  </form>
+                ) : (
+                  <>
+                    <span className="category-name">{category.name}</span>
+                    {category.excludeFromTotal && <span className="tag">합계 제외</span>}
+                  </>
+                )}
+                {editing && (
+                  <button
+                    type="submit"
+                    form={formId}
+                    className="icon-button"
+                    aria-label="저장"
+                    disabled={update.isPending}
+                  >
+                    <CheckIcon />
+                  </button>
+                )}
+                <button
+                  ref={editing ? pencilRef : undefined}
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${category.name} 수정`}
+                  aria-expanded={editing}
+                  onClick={() => toggleEdit(category)}
+                >
+                  <PencilIcon />
+                </button>
+                {!editing && (
                   <button
                     type="button"
-                    className="category-action category-action-danger"
-                    onClick={() => openDelete(category.id)}
+                    className="icon-button icon-button-danger"
+                    aria-label={`${category.name} 삭제`}
+                    aria-expanded={deletingId === category.id}
+                    onClick={() => toggleDelete(category.id)}
                   >
-                    삭제
+                    <TrashIcon />
                   </button>
-                </div>
+                )}
+                {changesTotal && (
+                  <p className="category-note">저장하면 지난 달 합계도 바뀌어요.</p>
+                )}
                 {deletePanel(category)}
-                <p className="inline-error" role="alert">
+                <p className="inline-error category-row-error" role="alert">
                   {errorAt(category.id)}
                 </p>
               </li>
-            ) : (
-              <li key={category.id} className="category-item">
-                <span className="category-name">{category.name}</span>
-                {category.excludeFromTotal && <span className="tag">합계 제외</span>}
-                <button
-                  type="button"
-                  className="category-action"
-                  aria-label={`${category.name} 고치기`}
-                  onClick={() => startEdit(category)}
-                >
-                  고치기
-                </button>
-              </li>
-            ),
-          )}
+            )
+          })}
         </ul>
 
         {adding ? (
@@ -375,16 +400,13 @@ export function CategoryManager({ categories, onClose }: Props) {
             onClick={() => {
               setAdding(true)
               setEditingId(null)
+              setDeletingId(null)
               setError(null)
             }}
           >
             + 분류 추가
           </button>
         )}
-
-        <p className="form-error" role="alert">
-          {errorAt('list')}
-        </p>
       </div>
     </dialog>
   )

@@ -7,6 +7,23 @@ import {
 } from '@nestjs/common'
 import type { Response } from 'express'
 
+/** 본문 해석기(body-parser) 오류 종류별 문구. 화면에는 늘 한국어로 보여 준다 */
+const BODY_PARSER_MESSAGES: Record<string, string> = {
+  'entity.parse.failed': '요청 형식을 확인하세요.',
+  'entity.too.large': '요청이 너무 커요.',
+  'encoding.unsupported': '요청 형식을 확인하세요.',
+  'charset.unsupported': '요청 형식을 확인하세요.',
+}
+
+/** body-parser 오류는 { type, status } 모양이고, Nest가 BadRequestException의 cause로 감싸 넘긴다 */
+function bodyParserError(exception: unknown): { status: number; message: string } | null {
+  const wrapped = exception as { cause?: unknown }
+  const e = (wrapped?.cause ?? exception) as { type?: unknown; status?: unknown }
+  if (typeof e?.type !== 'string' || !(e.type in BODY_PARSER_MESSAGES)) return null
+  const status = typeof e.status === 'number' ? e.status : 400
+  return { status, message: BODY_PARSER_MESSAGES[e.type] }
+}
+
 /**
  * 오류 응답을 `{ message }` 하나로 맞춘다. 화면은 message를 그대로 보여 준다.
  * 예상하지 못한 오류는 로그만 남기고 내용을 감춘다.
@@ -17,11 +34,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>()
+    const parserError = bodyParserError(exception)
+    if (parserError) {
+      res.status(parserError.status).json({ message: parserError.message })
+      return
+    }
     if (exception instanceof HttpException) {
+      const status = exception.getStatus()
       const body = exception.getResponse()
       const raw = typeof body === 'string' ? body : (body as { message?: unknown }).message
-      const message = Array.isArray(raw) ? String(raw[0]) : typeof raw === 'string' ? raw : exception.message
-      res.status(exception.getStatus()).json({ message })
+      let message = Array.isArray(raw) ? String(raw[0]) : typeof raw === 'string' ? raw : exception.message
+      // 라우터가 만든 404('Cannot GET /api/…')는 한국어로
+      if (status === 404 && message.startsWith('Cannot ')) message = '없는 주소예요.'
+      res.status(status).json({ message })
       return
     }
     this.logger.error(exception)

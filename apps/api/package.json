@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch --preserveWatchOutput",
+    "dev": "concurrently -k -n build,serve -c blue,green \"pnpm build:watch\" \"pnpm serve:watch\"",
+    "build:watch": "nest build --watch --preserveWatchOutput",
+    "serve:watch": "node --watch-path=./dist --watch-path=../../packages/shared/dist --enable-source-maps dist/main.js",
     "build": "nest build",
     "start": "node dist/main.js",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
@@ -33,6 +35,7 @@
     "@types/node": "^24.19.4",
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
+    "concurrently": "^10.0.7",
     "drizzle-kit": "0.31.11",
     "jest": "30.5.2",
     "oxlint": "1.93.0",

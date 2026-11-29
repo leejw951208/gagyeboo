@@ -64,7 +64,7 @@
 ### 구조
 - `apps/api`: NestJS 앱. 모든 경로는 `/api` 아래. 개발 포트 `3000`. 3단계에서 화면(Vite)이 `/api`를 이 서버로 넘기고, 실사용 Docker에서는 같은 주소로 묶는다(그래서 CORS를 따로 열지 않는다).
 - `packages/shared`: **DB 표 정의(Drizzle)와 거기서 만든 zod 스키마·타입을 둔다.** 화면은 `apps/api`를 import할 수 없으므로(dependencies 규칙) 표 정의를 공통 패키지에 둬야 drizzle-zod로 서버·화면이 같은 검증 규칙을 쓴다. `drizzle-orm/pg-core` 표 정의는 Node 전용 모듈이 없어 브라우저에서도 문제없다. 마이그레이션 SQL은 `apps/api/src/db/migrations`에 둔다.
-- `packages/shared`는 TypeScript 소스를 그대로 내보낸다(빌드 단계 없이 `workspace:*`로 참조).
+- `packages/shared`는 ESM 패키지다. 타입 검사와 Jest는 `src`를, Node 실행은 `tsc`로 만든 `dist`를 읽는다(`exports` 조건). 서버를 띄우거나 빌드하기 전에 공통 패키지를 빌드한다(루트 `pnpm dev:api`·`pnpm build`가 해 준다). (구현 중 바뀜: 처음에는 빌드 없이 소스를 그대로 쓰려 했으나 Node가 TypeScript 소스를 바로 실행하지 못해 `dist`를 둠)
 
 ### DB 나누기
 - 한 컨테이너 안에 DB 세 개를 둔다.

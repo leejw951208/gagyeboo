@@ -1,14 +1,15 @@
 import type { INestApplication } from '@nestjs/common'
+import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Test } from '@nestjs/testing'
 import { sql } from 'drizzle-orm'
 import { AppModule } from '../src/app.module.js'
-import { configureApp } from '../src/configure-app.js'
+import { APP_OPTIONS, configureApp } from '../src/configure-app.js'
 import { DB, type Database } from '../src/db/db.module.js'
 
 /** main.ts와 같은 설정(접두사·오류 처리)으로 앱을 띄운다 */
 export async function createTestApp(): Promise<{ app: INestApplication; db: Database }> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
-  const app = moduleRef.createNestApplication()
+  const app = moduleRef.createNestApplication<NestExpressApplication>(APP_OPTIONS)
   configureApp(app)
   await app.init()
   return { app, db: app.get<Database>(DB) }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { msUntilNextKstMidnight, todayKST, type IsoDate, type YearMonth } from '../lib/date'
 import { STORAGE_KEY, createLocalLedger, type StorageLike } from './localLedger'
 import type {
+  AllocationGroupInput,
   Category,
   CategoryPatch,
   NewCategoryInput,
@@ -49,6 +50,7 @@ export const ledgerKeys = {
   recurring: ['ledger', 'recurring'] as const,
   usage: ['ledger', 'category-usage'] as const,
   paymentMethods: ['ledger', 'payment-methods'] as const,
+  allocation: (month: YearMonth) => ['ledger', 'allocation', month] as const,
 }
 
 export function useCategories() {
@@ -131,6 +133,27 @@ function useLedgerMutation<I, O>(mutationFn: (input: I) => Promise<O>) {
     mutationFn,
     onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
   })
+}
+
+/** 그 달의 분배. 바꾸는 쪽은 모두 useLedgerMutation이라 저장하면 다시 읽는다 */
+export function useAllocation(month: YearMonth) {
+  return useQuery({
+    queryKey: ledgerKeys.allocation(month),
+    queryFn: () => ledger.allocationFor(month),
+  })
+}
+
+/** 기본 항목으로 분배 시작 */
+export function useStartAllocation() {
+  return useLedgerMutation((today: IsoDate) => ledger.startAllocation(today))
+}
+
+/** 이번 달부터 적용할 분배 저장 */
+export function useSaveAllocation() {
+  return useLedgerMutation(
+    ({ groups, today }: { groups: AllocationGroupInput[]; today: IsoDate }) =>
+      ledger.saveAllocation(groups, today),
+  )
 }
 
 export function useCategoryReferences(id: string, enabled: boolean) {

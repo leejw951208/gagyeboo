@@ -635,6 +635,151 @@ button:disabled {
   margin-top: 8px;
 }
 
+/* ── 분배 설정 시트 ───────────────────────── */
+
+.alloc-readonly {
+  margin-top: -8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.alloc-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.alloc-group {
+  display: grid;
+  gap: 8px;
+  padding: 6px 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.alloc-group .alloc-group-head {
+  border-bottom: 0;
+}
+
+.alloc-amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.alloc-amount input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.alloc-amount input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.alloc-amount input:disabled {
+  background: var(--rule-soft);
+}
+
+.alloc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.alloc-chip {
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.alloc-chip[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.alloc-chip:disabled {
+  color: var(--ink-soft);
+}
+
+.alloc-chip-plain {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.alloc-chips-empty {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.alloc-picker {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+
+.alloc-picker p {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.alloc-unmapped-section {
+  display: grid;
+  gap: 8px;
+}
+
+.alloc-unmapped-section h3 {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.alloc-total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+}
+
+.alloc-total .amount {
+  font-weight: 600;
+}
+
+.alloc-apply-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.alloc-discard {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.alloc-discard p {
+  font-weight: 600;
+}
+
 .excluded h3 {
   padding-bottom: 6px;
   border-bottom: 1px solid var(--ink);

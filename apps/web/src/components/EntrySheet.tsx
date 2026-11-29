@@ -532,7 +532,7 @@ export function EntrySheet({
             <input
               list={`${ids}-payments`}
               maxLength={30}
-              placeholder="현금, 신한카드 등"
+              placeholder="현금, 카드"
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
             />

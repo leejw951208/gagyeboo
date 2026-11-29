@@ -133,6 +133,22 @@ function useLedgerMutation<I, O>(mutationFn: (input: I) => Promise<O>) {
   })
 }
 
+export function useCategoryReferences(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['ledger', 'category-references', id],
+    queryFn: () => ledger.categoryReferences(id),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+/** 분류 삭제. 쓰는 데이터가 있으면 moveTo로 옮긴 뒤 지운다 */
+export function useDeleteCategory() {
+  return useLedgerMutation(({ id, moveTo }: { id: string; moveTo: string | null }) =>
+    ledger.deleteCategory(id, moveTo),
+  )
+}
+
 export function useCreateRecurring() {
   return useLedgerMutation((input: NewRecurringInput) =>
     ledger.createRecurringRule(input, todayKST()),

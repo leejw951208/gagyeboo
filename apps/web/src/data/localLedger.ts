@@ -19,6 +19,7 @@ import { defaultCategories } from './defaultCategories'
 import type {
   Category,
   CategoryPatch,
+  CategoryReferences,
   DeletePreview,
   MonthEntry,
   NewCategoryInput,
@@ -360,6 +361,44 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       state.categories[index] = next
       save(state)
       return next
+    },
+
+    async categoryReferences(id: string): Promise<CategoryReferences> {
+      const state = load()
+      return {
+        transactions: alive(state).filter((t) => t.categoryId === id).length,
+        rules: state.recurringRules.filter((r) => r.values.some((v) => v.categoryId === id)).length,
+      }
+    },
+
+    /**
+     * 분류를 지운다. 그 분류를 쓰는 내역(휴지통 포함)과 반복 항목 이력이 있으면 moveTo로 옮긴 뒤 지운다.
+     * 옮긴 내역의 updatedAt은 그대로 둔다(분류 정리일 뿐이고, 결제수단 추천 순서가 흔들리지 않게).
+     */
+    async deleteCategory(id: string, moveTo: string | null): Promise<void> {
+      const state = load()
+      const category = state.categories.find((c) => c.id === id)
+      if (!category) throw new LedgerError('없는 분류입니다.')
+      const othersVisible = state.categories.some(
+        (c) => c.type === category.type && c.id !== id && !c.hidden,
+      )
+      if (!othersVisible) throw new LedgerError('보이는 분류가 하나는 있어야 해요.')
+      const used =
+        state.transactions.some((t) => t.categoryId === id) ||
+        state.recurringRules.some((r) => r.values.some((v) => v.categoryId === id))
+      if (used) {
+        if (moveTo === null) throw new LedgerError('옮길 분류를 고르세요.')
+        const target = state.categories.find((c) => c.id === moveTo)
+        if (!target || target.type !== category.type || target.id === id) {
+          throw new LedgerError('같은 유형의 다른 분류를 고르세요.')
+        }
+        for (const t of state.transactions) if (t.categoryId === id) t.categoryId = moveTo
+        for (const rule of state.recurringRules) {
+          for (const v of rule.values) if (v.categoryId === id) v.categoryId = moveTo
+        }
+      }
+      state.categories = state.categories.filter((c) => c.id !== id)
+      save(state)
     },
 
     async listRecurringRules(): Promise<RecurringRule[]> {

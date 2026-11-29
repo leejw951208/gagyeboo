@@ -25,6 +25,14 @@ export interface NewCategoryInput {
   excludeFromTotal?: boolean
 }
 
+/** 분류를 지우기 전에 보여 줄, 그 분류를 쓰는 데이터 수 */
+export interface CategoryReferences {
+  /** 살아 있는 내역 수(휴지통 제외) */
+  transactions: number
+  /** 이력 어디에든 그 분류를 쓰는 반복 항목 수 */
+  rules: number
+}
+
 /** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다 */
 export type CategoryPatch = Partial<Pick<Category, 'name' | 'hidden' | 'excludeFromTotal'>>
 

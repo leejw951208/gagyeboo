@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./src/db/schema/index.ts",
+      "default": "./dist/db/schema/index.js"
     }
   },
   "scripts": {

@@ -1,3 +1,12 @@
 packages:
   - apps/*
   - packages/*
+
+# 설치 스크립트를 허용할 의존성(.claude/rules/dependencies.md)
+allowBuilds:
+  # api: SWC 네이티브 바인딩 확인(Nest SWC 빌드, Jest 변환)
+  '@swc/core': true
+  # api: drizzle-kit이 스키마 파일을 읽을 때 쓰는 esbuild 바이너리
+  esbuild: true
+  # api: Nest CLI 감시 모드의 네이티브 파일 감시
+  '@parcel/watcher': true

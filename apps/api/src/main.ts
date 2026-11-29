@@ -1,0 +1,16 @@
+import 'reflect-metadata'
+import { Logger } from '@nestjs/common'
+import { NestFactory } from '@nestjs/core'
+import { AppModule } from './app.module'
+import { port } from './config'
+import { configureApp } from './configure-app'
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule)
+  configureApp(app)
+  // 집 와이파이의 다른 기기(폰)도 들어올 수 있게 모든 주소에서 받는다
+  await app.listen(port(), '0.0.0.0')
+  Logger.log(`http://localhost:${port()}/api 에서 실행 중`, 'Bootstrap')
+}
+
+void bootstrap()

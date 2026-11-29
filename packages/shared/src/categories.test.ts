@@ -51,3 +51,11 @@ describe('기본 분류', () => {
     expect(income.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3])
   })
 })
+
+describe('기본 검증 문구', () => {
+  it('필드 문구가 없는 오류도 한국어다', async () => {
+    await import('./index.js')
+    const result = createCategorySchema.safeParse({ type: 'expense', name: '커피', excludeFromTotal: 'yes' })
+    expect(firstMessage(result)).toMatch(/잘못된 입력/)
+  })
+})

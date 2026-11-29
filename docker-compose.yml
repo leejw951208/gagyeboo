@@ -1,5 +1,6 @@
-# 개발·실사용 공통 DB. 집 와이파이 안에서만 쓰므로 DB 포트는 이 맥(127.0.0.1)에만 연다.
-# 서버(api)와 화면(web)을 함께 올리는 실사용 구성은 백엔드 작업에서 이 파일에 더한다.
+# DB 컨테이너 하나에 DB 세 개: gagyeboo(실사용), gagyeboo_dev(개발), gagyeboo_test(테스트).
+# 집 와이파이 안에서만 쓰므로 DB 포트는 이 맥(127.0.0.1)에만 연다.
+# 서버(api)와 화면(web)을 함께 올리는 실사용 구성은 백엔드 3단계에서 이 파일에 더한다.
 services:
   db:
     image: postgres:18
@@ -14,6 +15,8 @@ services:
       - '127.0.0.1:5432:5432'
     volumes:
       - db-data:/var/lib/postgresql
+      # 새 볼륨을 처음 만들 때만 실행: 개발·테스트 DB 만들기
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s

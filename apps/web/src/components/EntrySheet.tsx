@@ -1,10 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { CATEGORY_NAME_MAX } from '../data/localLedger'
+import { CATEGORY_NAME_MAX, patternOf } from '../data/localLedger'
 import {
   useCreateCategory,
   useCreateRecurring,
+  useDeleteFromOccurrence,
+  useDeletePreview,
   useDeleteTransaction,
+  useSaveOccurrence,
   useSaveTransaction,
+  useUpdateFromOccurrence,
 } from '../data/queries'
 import type {
   Category,
@@ -14,9 +18,9 @@ import type {
   TransactionInput,
   TransactionType,
 } from '../data/types'
-import { isValidIsoDate, monthOf, type IsoDate, type YearMonth } from '../lib/date'
+import { isValidIsoDate, monthLabel, monthOf, type IsoDate, type YearMonth } from '../lib/date'
 import { addAmount, formatNumber, parseAmountInput } from '../lib/money'
-import { occurrencesBetween } from '../lib/recurring'
+import { endLabel, occurrencesBetween, periodLabel, scheduleLabel } from '../lib/recurring'
 import { RecurringFields } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
@@ -75,6 +79,7 @@ export function EntrySheet({
   categories,
   usage,
   paymentMethods,
+  rules,
   today,
   onClose,
   onSaved,
@@ -87,6 +92,12 @@ export function EntrySheet({
 
   const entry = target.kind === 'entry' ? target.entry : null
   const isNew = target.kind === 'new'
+  // 반복 항목에서 나온 내역(저장됐든 예정이든). 반복 항목이 목록에서 지워졌으면 일반 내역처럼 고친다
+  const series =
+    entry?.recurringRuleId && entry.occurrenceDate
+      ? (rules.find((r) => r.id === entry.recurringRuleId) ?? null)
+      : null
+  const occurrence = series && entry?.occurrenceDate ? { rule: series, date: entry.occurrenceDate } : null
 
   const [draft] = useState(() => initialDraft(target, today))
   const [type, setType] = useState<TransactionType>(draft.type)
@@ -112,6 +123,14 @@ export function EntrySheet({
   const remove = useDeleteTransaction()
   const createCategory = useCreateCategory()
   const createRecurring = useCreateRecurring()
+  const saveOccurrence = useSaveOccurrence()
+  const updateFrom = useUpdateFromOccurrence()
+  const deleteFrom = useDeleteFromOccurrence()
+  const preview = useDeletePreview(
+    occurrence?.rule.id ?? '',
+    occurrence?.date ?? '',
+    occurrence !== null && confirmingDelete,
+  )
 
   useEffect(() => {
     if (adding) newNameRef.current?.focus()
@@ -227,6 +246,14 @@ export function EntrySheet({
     event.preventDefault()
     const input = readInput()
     if (!input) return
+    if (occurrence) {
+      // Enter로 제출하면 더 안전한 '이 내역만 저장'
+      saveOccurrence.mutate(
+        { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date, input },
+        { onSuccess: (saved) => done(saved.date), onError: fail },
+      )
+      return
+    }
     if (isNew && recurring) {
       createRecurring.mutate(
         { frequency, endMonth, transaction: input },
@@ -240,18 +267,54 @@ export function EntrySheet({
     )
   }
 
+  /** '이후 내역도 모두 바꾸기'. 반복 날짜는 바꿀 수 없다 */
+  function saveFromHere() {
+    if (!occurrence) return
+    const input = readInput()
+    if (!input) return
+    if (input.date !== draft.date) {
+      setError('반복 날짜는 바꿀 수 없어요. 이 내역만 저장하거나, 이 회차부터 지우고 새로 등록하세요.')
+      return
+    }
+    const { date: _date, ...content } = input
+    updateFrom.mutate(
+      { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date, content },
+      { onSuccess: () => done(input.date), onError: fail },
+    )
+  }
+
   function deleteTx() {
     if (!entry) return
     if (!confirmingDelete) {
       setConfirmingDelete(true)
       return
     }
+    if (occurrence) {
+      deleteFrom.mutate(
+        { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date },
+        { onSuccess: close, onError: fail },
+      )
+      return
+    }
     remove.mutate(entry.id, { onSuccess: close, onError: fail })
   }
 
-  // 반복 내역 고치기는 다음 작업에서 붙인다. 그때까지는 저장·삭제를 막아 둔다
-  const recurringEntry = entry !== null && entry.recurringRuleId !== null
-  const busy = save.isPending || createRecurring.isPending
+  /** 반복 회차를 지우기 전 안내. 그 회차부터 이후가 모두 지워진다 */
+  function deleteWarning(): string | null {
+    if (!occurrence || !confirmingDelete || !preview.data) return null
+    const { first, endMonth: cutEnd, recordedCount } = preview.data
+    const head =
+      first || cutEnd === null
+        ? '이 반복의 내역이 모두 삭제되고 반복 항목도 없어져요.'
+        : `이 내역부터 이후 반복 내역이 모두 삭제되고, 반복은 ${periodLabel(occurrence.rule.frequency, cutEnd)}로 끝나요.`
+    return recordedCount > 0 ? `${head} 기록된 내역 ${recordedCount}건도 함께 삭제돼요.` : head
+  }
+
+  const busy =
+    save.isPending || createRecurring.isPending || saveOccurrence.isPending || updateFrom.isPending
+  const warning = deleteWarning()
+  const seriesPattern = occurrence ? patternOf(occurrence.rule) : null
+  const seriesEnd = seriesPattern ? endLabel(seriesPattern) : null
 
   return (
     <dialog
@@ -266,11 +329,20 @@ export function EntrySheet({
     >
       <form className="sheet-body" onSubmit={submit} noValidate>
         <header className="sheet-head">
-          <h2 id={`${ids}-title`}>{entry ? '내역 고치기' : '새 내역'}</h2>
+          <h2 id={`${ids}-title`}>
+            {occurrence ? '반복 내역 고치기' : entry ? '내역 고치기' : '새 내역'}
+          </h2>
           <button type="button" className="text-button" onClick={close}>
             닫기
           </button>
         </header>
+
+        {seriesPattern && (
+          <p className="recurring-info">
+            반복 · {scheduleLabel(seriesPattern)} · {monthLabel(monthOf(seriesPattern.anchorDate))}부터
+            {seriesEnd && ` · ${seriesEnd}`}
+          </p>
+        )}
 
         <div className="type-toggle" role="radiogroup" aria-label="구분">
           {(['expense', 'income'] as const).map((value) => (
@@ -431,7 +503,30 @@ export function EntrySheet({
           {error}
         </p>
 
-        {!recurringEntry && (
+        {warning && (
+          <p className="delete-warning" role="alert">
+            {warning}
+          </p>
+        )}
+
+        {occurrence ? (
+          <footer className="sheet-actions sheet-actions-occurrence">
+            <button
+              type="button"
+              className="danger-button"
+              onClick={deleteTx}
+              disabled={deleteFrom.isPending}
+            >
+              {confirmingDelete ? '한 번 더 누르면 삭제' : '삭제'}
+            </button>
+            <button type="submit" className="secondary-button" disabled={busy}>
+              이 내역만 저장
+            </button>
+            <button type="button" className="primary-button" onClick={saveFromHere} disabled={busy}>
+              이후 내역도 모두 바꾸기
+            </button>
+          </footer>
+        ) : (
           <footer className="sheet-actions">
             {entry && (
               <button

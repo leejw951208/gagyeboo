@@ -455,14 +455,20 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       return rule
     },
 
-    async previewDeleteFrom(ruleId: string, occurrenceDate: IsoDate): Promise<DeletePreview> {
+    async previewDeleteFrom(
+      ruleId: string,
+      occurrenceDate: IsoDate,
+      today: IsoDate,
+    ): Promise<DeletePreview> {
       const state = load()
       const rule = findRule(state, ruleId)
       assertOccurrence(rule, occurrenceDate)
       return {
         first: occurrenceDate === rule.anchorDate,
         endMonth: endMonthBefore(patternOf(rule), occurrenceDate),
-        recordedCount: storedFrom(state, ruleId, occurrenceDate).length,
+        // 날짜가 지난 것만 '기록된' 내역이다. 미리 고쳐 둔 예정 회차는 세지 않는다
+        recordedCount: storedFrom(state, ruleId, occurrenceDate).filter((t) => t.date <= today)
+          .length,
       }
     },
 

@@ -472,7 +472,7 @@ describe('반복 회차 고치기·삭제', () => {
   })
 
   it('삭제: 그 회차부터 끝내고 저장된 이후 내역은 휴지통으로', async () => {
-    expect(await ledger.previewDeleteFrom(rule.id, '2026-10-25')).toEqual({
+    expect(await ledger.previewDeleteFrom(rule.id, '2026-10-25', today)).toEqual({
       first: false,
       endMonth: '2026-09',
       recordedCount: 2,
@@ -482,6 +482,11 @@ describe('반복 회차 고치기·삭제', () => {
     expect(await ledger.listMonthEntries('2026-10', today)).toHaveLength(0)
     expect(await ledger.listMonthEntries('2026-12', today)).toHaveLength(0)
     expect(await ledger.runRecurring('2027-05-01')).toBe(0)
+  })
+
+  it('삭제 안내의 기록된 내역 수에는 미리 고쳐 둔 예정 회차를 넣지 않는다', async () => {
+    await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-12-25', amount: 9 })
+    expect((await ledger.previewDeleteFrom(rule.id, '2026-10-25', today)).recordedCount).toBe(2)
   })
 
   it('삭제: 예정 회차에서 지우면 그 전달로 끝난다', async () => {
@@ -495,7 +500,7 @@ describe('반복 회차 고치기·삭제', () => {
   })
 
   it('삭제: 첫 회차면 반복 항목과 내역이 모두 없어진다', async () => {
-    expect(await ledger.previewDeleteFrom(rule.id, '2026-09-25')).toEqual({
+    expect(await ledger.previewDeleteFrom(rule.id, '2026-09-25', today)).toEqual({
       first: true,
       endMonth: null,
       recordedCount: 3,

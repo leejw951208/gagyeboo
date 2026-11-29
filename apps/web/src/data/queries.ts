@@ -147,7 +147,7 @@ export function useDeleteFromOccurrence() {
 export function useDeletePreview(ruleId: string, occurrenceDate: IsoDate, enabled: boolean) {
   return useQuery({
     queryKey: ['ledger', 'delete-preview', ruleId, occurrenceDate],
-    queryFn: () => ledger.previewDeleteFrom(ruleId, occurrenceDate),
+    queryFn: () => ledger.previewDeleteFrom(ruleId, occurrenceDate, todayKST()),
     enabled,
     staleTime: 0,
   })

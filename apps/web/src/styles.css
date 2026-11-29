@@ -1137,3 +1137,40 @@ button:disabled {
   color: var(--ink-soft);
   font-size: 13px;
 }
+
+/* 반복 내역 고치기 화면 맨 위의 반복 정보 */
+.recurring-info {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.delete-warning {
+  margin-top: -6px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.secondary-button {
+  flex: 1;
+  height: 52px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 삭제·이 내역만 저장이 한 줄, 이후 모두 바꾸기는 아래 줄 전체 */
+.sheet-actions-occurrence {
+  flex-wrap: wrap;
+}
+
+.sheet-actions-occurrence .primary-button {
+  flex-basis: 100%;
+}

@@ -1,10 +1,31 @@
-import { isValidIsoDate, isInMonth, type YearMonth } from '../lib/date'
+import {
+  daysInMonth,
+  isInMonth,
+  isValidIsoDate,
+  monthOf,
+  oneYearBefore,
+  type IsoDate,
+  type YearMonth,
+} from '../lib/date'
 import { isValidAmount } from '../lib/money'
+import {
+  endMonthBefore,
+  firstOccurrenceAfter,
+  isOccurrence,
+  occurrencesBetween,
+  type RecurrencePattern,
+} from '../lib/recurring'
 import { defaultCategories } from './defaultCategories'
 import type {
   Category,
   CategoryPatch,
+  DeletePreview,
+  MonthEntry,
   NewCategoryInput,
+  NewRecurringInput,
+  RecurringRule,
+  RuleContent,
+  RuleValues,
   Transaction,
   TransactionInput,
   TransactionType,
@@ -25,10 +46,13 @@ export interface StorageLike {
   setItem(key: string, value: string): void
 }
 
+// version은 올리지 않고 필드만 더한다. 올리면 서비스 워커에 남은 예전 앱이
+// 새 데이터를 깨진 것으로 보고 빈 장부로 시작하기 때문이다.
 interface LedgerState {
   version: 1
   categories: Category[]
   transactions: Transaction[]
+  recurringRules: RecurringRule[]
 }
 
 export interface LedgerOptions {
@@ -54,9 +78,38 @@ function isLedgerState(value: unknown): value is LedgerState {
     v !== null &&
     v.version === 1 &&
     Array.isArray(v.categories) &&
-    Array.isArray(v.transactions)
+    Array.isArray(v.transactions) &&
+    (v.recurringRules === undefined || Array.isArray(v.recurringRules))
   )
 }
+
+/** 반복 기능 이전 데이터에는 없는 필드를 기본값으로 채운다 */
+function normalize(state: LedgerState): LedgerState {
+  return {
+    ...state,
+    recurringRules: state.recurringRules ?? [],
+    transactions: state.transactions.map((t) => ({
+      ...t,
+      recurringRuleId: t.recurringRuleId ?? null,
+      occurrenceDate: t.occurrenceDate ?? null,
+    })),
+  }
+}
+
+export const patternOf = (rule: RecurringRule): RecurrencePattern => ({
+  frequency: rule.frequency,
+  anchorDate: rule.anchorDate,
+  endMonth: rule.endMonth,
+})
+
+/** 회차 date에 쓸 내용. from <= date인 마지막 이력 */
+export function valuesAt(rule: RecurringRule, date: IsoDate): RuleValues {
+  let current = rule.values[0]
+  for (const v of rule.values) if (v.from <= date) current = v
+  return current
+}
+
+const occurrenceKey = (ruleId: string, occurrenceDate: IsoDate) => `${ruleId}|${occurrenceDate}`
 
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
@@ -72,14 +125,19 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     if (raw !== null) {
       try {
         const parsed: unknown = JSON.parse(raw)
-        if (isLedgerState(parsed)) return parsed
+        if (isLedgerState(parsed)) return normalize(parsed)
       } catch {
         // 아래에서 원본을 보관한 뒤 새로 시작한다
       }
       // 읽을 수 없는 데이터는 지우지 않고 따로 보관해 둔다
       storage.setItem(`${STORAGE_KEY}:broken:${now().getTime()}`, raw)
     }
-    const fresh: LedgerState = { version: 1, categories: defaultCategories(), transactions: [] }
+    const fresh: LedgerState = {
+      version: 1,
+      categories: defaultCategories(),
+      transactions: [],
+      recurringRules: [],
+    }
     save(fresh)
     return fresh
   }
@@ -88,22 +146,57 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     storage.setItem(STORAGE_KEY, JSON.stringify(state))
   }
 
-  function validate(state: LedgerState, input: TransactionInput): TransactionInput {
+  /** 날짜를 뺀 내용 검증. 거래와 반복 회차가 같이 쓴다 */
+  function validateContent(state: LedgerState, input: RuleContent): RuleContent {
     if (input.type !== 'income' && input.type !== 'expense') {
       throw new LedgerError('수입인지 지출인지 고르세요.')
     }
     if (!isValidAmount(input.amount)) throw new LedgerError('금액을 1원 이상 정수로 입력하세요.')
-    if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
     const category = state.categories.find((c) => c.id === input.categoryId)
     if (!category || category.type !== input.type) throw new LedgerError('분류를 고르세요.')
     return {
       type: input.type,
       amount: input.amount,
-      date: input.date,
       categoryId: input.categoryId,
       paymentMethod: cleanText(input.paymentMethod, PAYMENT_MAX),
       memo: cleanText(input.memo, MEMO_MAX),
     }
+  }
+
+  function validate(state: LedgerState, input: TransactionInput): TransactionInput {
+    const content = validateContent(state, input)
+    if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
+    return { ...content, date: input.date }
+  }
+
+  /** 날짜가 오늘 이하인 회차 중 아직 없는 것을 저장한다. 지운 회차도 '있는 것'으로 본다 */
+  function fill(state: LedgerState, today: IsoDate): number {
+    const existing = new Set(
+      state.transactions
+        .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
+        .map((t) => occurrenceKey(t.recurringRuleId!, t.occurrenceDate!)),
+    )
+    let created = 0
+    for (const rule of state.recurringRules) {
+      for (const occ of occurrencesBetween(patternOf(rule), rule.anchorDate, today)) {
+        if (existing.has(occurrenceKey(rule.id, occ))) continue
+        const { from: _from, ...content } = valuesAt(rule, occ)
+        const stamp = now().toISOString()
+        state.transactions.push({
+          ...content,
+          date: occ,
+          id: newId(),
+          recurringRuleId: rule.id,
+          occurrenceDate: occ,
+          createdAt: stamp,
+          updatedAt: stamp,
+          deletedAt: null,
+        })
+        existing.add(occurrenceKey(rule.id, occ))
+        created += 1
+      }
+    }
+    return created
   }
 
   /** 다듬은 분류 이름을 돌려준다. 같은 유형 안에서 이름이 겹치면(자기 자신 제외) 막는다 */
@@ -130,6 +223,74 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
   }
 
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
+
+  function findRule(state: LedgerState, ruleId: string): RecurringRule {
+    const rule = state.recurringRules.find((r) => r.id === ruleId)
+    if (!rule) throw new LedgerError('없는 반복 항목입니다.')
+    return rule
+  }
+
+  function assertOccurrence(rule: RecurringRule, occurrenceDate: IsoDate) {
+    if (!isOccurrence(patternOf(rule), occurrenceDate)) throw new LedgerError('반복 회차가 아닙니다.')
+  }
+
+  /**
+   * 그 반복 항목의 살아 있는 저장 내역 중 회차가 from 이후인 것.
+   * keepRecordedBy를 주면 날짜가 그날 이하인(이미 기록된) 내역은 뺀다.
+   * 반복 항목 화면에서 하는 일(고치기·끝내기·종료 변경)은 기록된 내역을 건드리지 않아야 해서 쓴다.
+   * 예: 12월 월급을 '이 내역만'으로 11월 28일로 옮겨 두면, 회차는 12월이지만 이미 기록된 내역이다.
+   */
+  const storedFrom = (
+    state: LedgerState,
+    ruleId: string,
+    from: IsoDate,
+    keepRecordedBy: IsoDate | null = null,
+  ) =>
+    alive(state).filter(
+      (t) =>
+        t.recurringRuleId === ruleId &&
+        t.occurrenceDate !== null &&
+        t.occurrenceDate >= from &&
+        (keepRecordedBy === null || t.date > keepRecordedBy),
+    )
+
+  /** '이후 내역도 모두 바꾸기': 그 회차부터 새 내용. 저장된 이후 내역도 내용만 덮어쓴다(날짜는 그대로) */
+  function applyFrom(
+    state: LedgerState,
+    rule: RecurringRule,
+    from: IsoDate,
+    content: RuleContent,
+    keepRecordedBy: IsoDate | null = null,
+  ) {
+    const stamp = now().toISOString()
+    rule.values = [...rule.values.filter((v) => v.from < from), { from, ...content }]
+    rule.updatedAt = stamp
+    for (const t of storedFrom(state, rule.id, from, keepRecordedBy)) {
+      Object.assign(t, content, { updatedAt: stamp })
+    }
+  }
+
+  /** 그 회차부터 끝낸다. 첫 회차면 반복 항목을 없앤다. 저장된 이후 내역은 휴지통으로 */
+  function cutFrom(
+    state: LedgerState,
+    rule: RecurringRule,
+    from: IsoDate,
+    keepRecordedBy: IsoDate | null = null,
+  ) {
+    const stamp = now().toISOString()
+    for (const t of storedFrom(state, rule.id, from, keepRecordedBy)) t.deletedAt = stamp
+    const endMonth = endMonthBefore(patternOf(rule), from)
+    if (endMonth === null) {
+      state.recurringRules = state.recurringRules.filter((r) => r.id !== rule.id)
+      return
+    }
+    rule.endMonth = endMonth
+    rule.values = rule.values.filter((v) => v.from < from)
+    rule.updatedAt = stamp
+  }
+
+  /** 오늘 이후의 다음 회차. 없으면 끝난 반복 */
+  const nextOf = (rule: RecurringRule, today: IsoDate) => firstOccurrenceAfter(patternOf(rule), today)
 
   return {
     async listCategories(): Promise<Category[]> {
@@ -185,6 +346,243 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       return next
     },
 
+    async listRecurringRules(): Promise<RecurringRule[]> {
+      return [...load().recurringRules].sort((a, b) =>
+        a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+      )
+    },
+
+    /** 반복 항목을 만들고, 날짜가 지난 회차는 바로 채운다 */
+    async createRecurringRule(input: NewRecurringInput, today: IsoDate): Promise<RecurringRule> {
+      if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
+        throw new LedgerError('반복 주기를 고르세요.')
+      }
+      const state = load()
+      const { date: anchorDate, ...content } = validate(state, input.transaction)
+      if (anchorDate < oneYearBefore(today)) {
+        throw new LedgerError('첫 날짜는 1년 전까지 고를 수 있어요.')
+      }
+      const endMonth = input.endMonth
+      if (endMonth !== null) {
+        if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')
+        if (input.frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {
+          throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
+        }
+      }
+      const stamp = now().toISOString()
+      const rule: RecurringRule = {
+        id: newId(),
+        frequency: input.frequency,
+        anchorDate,
+        endMonth,
+        values: [{ from: anchorDate, ...content }],
+        createdAt: stamp,
+        updatedAt: stamp,
+      }
+      state.recurringRules.push(rule)
+      fill(state, today)
+      save(state)
+      return rule
+    },
+
+    /**
+     * 날짜가 지난 회차를 채운다. 앱을 열 때와 다시 화면에 나타날 때 부른다.
+     * 서버가 생기면 이 일은 서버 스케줄러가 맡는다.
+     * 불러오기 → 채우기 → 저장 사이에 await가 없어 한 번에 끝난다.
+     */
+    async runRecurring(today: IsoDate): Promise<number> {
+      const state = load()
+      const created = fill(state, today)
+      if (created > 0) save(state)
+      return created
+    },
+
+    /** 그 달의 내역 + 날짜가 오기 전인 반복 회차(예정, 저장하지 않고 계산) */
+    async listMonthEntries(month: YearMonth, today: IsoDate): Promise<MonthEntry[]> {
+      const state = load()
+      const stored: MonthEntry[] = alive(state)
+        .filter((t) => isInMonth(t.date, month))
+        .map((t) => ({ ...t, planned: t.recurringRuleId !== null && t.date > today }))
+      const existing = new Set(
+        state.transactions
+          .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
+          .map((t) => occurrenceKey(t.recurringRuleId!, t.occurrenceDate!)),
+      )
+      const [y, m] = month.split('-').map(Number)
+      const planned: MonthEntry[] = []
+      for (const rule of state.recurringRules) {
+        const occs = occurrencesBetween(
+          patternOf(rule),
+          `${month}-01`,
+          `${month}-${String(daysInMonth(y, m)).padStart(2, '0')}`,
+        )
+        for (const occ of occs) {
+          if (occ <= today || existing.has(occurrenceKey(rule.id, occ))) continue
+          const { from: _from, ...content } = valuesAt(rule, occ)
+          planned.push({
+            ...content,
+            date: occ,
+            id: `rule:${rule.id}:${occ}`,
+            recurringRuleId: rule.id,
+            occurrenceDate: occ,
+            createdAt: rule.updatedAt,
+            updatedAt: rule.updatedAt,
+            deletedAt: null,
+            planned: true,
+          })
+        }
+      }
+      return [...stored, ...planned]
+    },
+
+    /** '이 내역만 저장': 그 회차 하나만 바꾼다. 예정 회차면 고친 값으로 미리 저장해 둔다 */
+    async saveOccurrence(
+      ruleId: string,
+      occurrenceDate: IsoDate,
+      input: TransactionInput,
+    ): Promise<Transaction> {
+      const state = load()
+      findRule(state, ruleId)
+      const stored = alive(state).find(
+        (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
+      )
+      // 이미 저장된 회차는 반복이 끝난 뒤(종료 밖)에도 그 내역만은 고칠 수 있다
+      if (!stored) assertOccurrence(findRule(state, ruleId), occurrenceDate)
+      const values = validate(state, input)
+      const stamp = now().toISOString()
+      if (stored) {
+        Object.assign(stored, values, { updatedAt: stamp })
+        save(state)
+        return stored
+      }
+      const tx: Transaction = {
+        ...values,
+        id: newId(),
+        recurringRuleId: ruleId,
+        occurrenceDate,
+        createdAt: stamp,
+        updatedAt: stamp,
+        deletedAt: null,
+      }
+      state.transactions.push(tx)
+      save(state)
+      return tx
+    },
+
+    /** '이후 내역도 모두 바꾸기' */
+    async updateFromOccurrence(
+      ruleId: string,
+      occurrenceDate: IsoDate,
+      content: RuleContent,
+    ): Promise<RecurringRule> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      assertOccurrence(rule, occurrenceDate)
+      applyFrom(state, rule, occurrenceDate, validateContent(state, content))
+      save(state)
+      return rule
+    },
+
+    async previewDeleteFrom(
+      ruleId: string,
+      occurrenceDate: IsoDate,
+      today: IsoDate,
+    ): Promise<DeletePreview> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      assertOccurrence(rule, occurrenceDate)
+      return {
+        first: occurrenceDate === rule.anchorDate,
+        endMonth: endMonthBefore(patternOf(rule), occurrenceDate),
+        // 날짜가 지난 것만 '기록된' 내역이다. 미리 고쳐 둔 예정 회차는 세지 않는다
+        recordedCount: storedFrom(state, ruleId, occurrenceDate).filter((t) => t.date <= today)
+          .length,
+      }
+    },
+
+    /** 그 회차부터 이후를 모두 지우고 반복을 끝낸다 */
+    async deleteFromOccurrence(ruleId: string, occurrenceDate: IsoDate): Promise<void> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      assertOccurrence(rule, occurrenceDate)
+      cutFrom(state, rule, occurrenceDate)
+      save(state)
+    },
+
+    /**
+     * 반복 항목 화면에서 고치기. content가 있으면 다음 회차부터 '이후 모두'와 같다.
+     * 종료는 다음 회차의 달보다 이를 수 없다(이미 기록된 내역이 잘리지 않게).
+     */
+    async updateRule(
+      ruleId: string,
+      change: { content: RuleContent | null; endMonth: YearMonth | null },
+      today: IsoDate,
+    ): Promise<RecurringRule> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      const next = nextOf(rule, today)
+      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      const { endMonth } = change
+      if (endMonth !== null) {
+        if (endMonth < monthOf(next)) {
+          throw new LedgerError('종료는 다음 회차가 있는 달보다 이를 수 없어요.')
+        }
+        if (rule.frequency === 'yearly' && endMonth.slice(5) !== rule.anchorDate.slice(5, 7)) {
+          throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
+        }
+      }
+      if (change.content) {
+        applyFrom(state, rule, next, validateContent(state, change.content), today)
+      }
+      const previousEnd = rule.endMonth
+      rule.endMonth = endMonth
+      rule.updatedAt = now().toISOString()
+      // 종료를 앞당겨 범위 밖이 된, 미리 고쳐 둔 예정 회차는 휴지통으로(이미 기록된 내역은 그대로)
+      if (endMonth !== null) {
+        for (const t of storedFrom(state, rule.id, next, today)) {
+          if (monthOf(t.occurrenceDate!) > endMonth) t.deletedAt = rule.updatedAt
+        }
+      }
+      // 종료를 늦추거나 없애면 다시 열린 기간의, 범위 밖이라 지웠던 회차를 비운다.
+      // 지운 회차는 다시 만들지 않는 규칙 때문에 그 자리만 영영 빈 채로 남지 않게 하려는 것이다.
+      // 진행 중인 반복만 여기 오므로 다시 열린 기간은 모두 오늘 이후다.
+      if (previousEnd !== null && (endMonth === null || endMonth > previousEnd)) {
+        state.transactions = state.transactions.filter(
+          (t) =>
+            !(
+              t.recurringRuleId === rule.id &&
+              t.deletedAt !== null &&
+              t.occurrenceDate !== null &&
+              monthOf(t.occurrenceDate) > previousEnd &&
+              (endMonth === null || monthOf(t.occurrenceDate) <= endMonth)
+            ),
+        )
+      }
+      save(state)
+      return rule
+    },
+
+    /** '반복 끝내기': 다음 회차부터 지운다. 이미 기록된 내역은 남는다 */
+    async endRule(ruleId: string, today: IsoDate): Promise<void> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      const next = nextOf(rule, today)
+      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      cutFrom(state, rule, next, today)
+      save(state)
+    },
+
+    /** 끝난 반복을 목록에서 지운다. 이미 기록된 내역은 그대로 둔다 */
+    async removeRule(ruleId: string, today: IsoDate): Promise<void> {
+      const state = load()
+      const rule = findRule(state, ruleId)
+      if (nextOf(rule, today) !== null) {
+        throw new LedgerError('진행 중인 반복은 반복 끝내기로 끝내세요.')
+      }
+      state.recurringRules = state.recurringRules.filter((r) => r.id !== ruleId)
+      save(state)
+    },
+
     async listTransactions(month: YearMonth): Promise<Transaction[]> {
       return alive(load()).filter((t) => isInMonth(t.date, month))
     },
@@ -212,6 +610,8 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       const tx: Transaction = {
         ...validate(state, input),
         id: newId(),
+        recurringRuleId: null,
+        occurrenceDate: null,
         createdAt: stamp,
         updatedAt: stamp,
         deletedAt: null,

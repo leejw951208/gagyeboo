@@ -399,6 +399,16 @@ button:disabled {
   border-left: 0;
 }
 
+.row-planned .row-category,
+.row-planned .row-amount {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.tag-planned {
+  border-style: dashed;
+}
+
 .row-amount {
   grid-area: amount;
   font-size: 15px;
@@ -1069,4 +1079,204 @@ button:disabled {
   .switch-track::after {
     transition: none;
   }
+}
+
+/* ── 반복 ──────────────────────────────────── */
+
+.recurring {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.recurring-switch {
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.recurring-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.recurring-body {
+  display: grid;
+  gap: 10px;
+}
+
+.recurring-frequency {
+  background: var(--bg);
+}
+
+.recurring-hint {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.recurring-end-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recurring-end select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+.recurring-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+/* 반복 내역 고치기 화면 맨 위의 반복 정보 */
+.recurring-info {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.delete-warning {
+  margin-top: -6px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.secondary-button {
+  flex: 1;
+  height: 52px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 삭제·이 내역만 저장이 한 줄, 이후 모두 바꾸기는 아래 줄 전체 */
+.sheet-actions-occurrence {
+  flex-wrap: wrap;
+}
+
+.sheet-actions-occurrence .primary-button {
+  flex-basis: 100%;
+}
+
+/* ── 반복 항목 화면 ──────────────────────────── */
+
+.recurring-summary {
+  margin-top: 0;
+}
+
+.sum-last {
+  border-bottom: 0;
+}
+
+.recurring-summary-note {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.recurring-empty {
+  padding: 24px 4px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.recurring-group h3 {
+  padding-bottom: 6px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recurring-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.recurring-item {
+  border-bottom: 1px solid var(--rule);
+}
+
+.recurring-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'main amount'
+    'sub amount';
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.recurring-row:hover {
+  background: var(--rule-soft);
+}
+
+.recurring-row-main {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.recurring-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.recurring-row-sub {
+  grid-area: sub;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.recurring-row-amount {
+  grid-area: amount;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.recurring-item[data-ended='true'] .recurring-name,
+.recurring-item[data-ended='true'] .recurring-row-amount {
+  color: var(--ink-soft);
+}
+
+.recurring-ended-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--ink-soft);
+  font-size: 13px;
 }

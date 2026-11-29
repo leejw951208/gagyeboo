@@ -1,9 +1,12 @@
-import type { IsoDate } from '../lib/date'
+import type { IsoDate, YearMonth } from '../lib/date'
 
 // docs/features.md 5장 데이터 모델 초안을 따른다.
 // 서버(apps/api)가 생기면 이 타입은 packages/shared의 스키마로 옮긴다.
 
 export type TransactionType = 'income' | 'expense'
+
+/** 반복 주기. 매주는 두지 않는다 (docs/features.md 3장) */
+export type Frequency = 'monthly' | 'yearly'
 
 export interface Category {
   id: string
@@ -38,8 +41,56 @@ export interface TransactionInput {
 
 export interface Transaction extends TransactionInput {
   id: string
+  /** 반복 항목에서 만들어졌으면 그 반복 항목 id */
+  recurringRuleId: string | null
+  /** 몇 번째 회차인지를 그 회차의 원래 날짜로 적는다. '이 내역만'으로 날짜를 옮겨도 그대로다 */
+  occurrenceDate: IsoDate | null
   createdAt: string
   updatedAt: string
   /** 휴지통. 값이 있으면 목록과 합계에서 빠진다 */
   deletedAt: string | null
+}
+
+/** 반복 회차의 내용(날짜 제외) */
+export type RuleContent = Omit<TransactionInput, 'date'>
+
+/** from 날짜의 회차부터 쓰는 내용. '이후 내역도 모두 바꾸기'를 하면 하나씩 늘어난다 */
+export interface RuleValues extends RuleContent {
+  from: IsoDate
+}
+
+export interface RecurringRule {
+  id: string
+  /** 만든 뒤에는 바꾸지 않는다 */
+  frequency: Frequency
+  /** 첫 회차이자 기준. 만든 뒤에는 바꾸지 않는다 */
+  anchorDate: IsoDate
+  /** 이 달까지의 회차만 있다. 매년은 '종료 연도-기준 월'. null이면 계속 */
+  endMonth: YearMonth | null
+  /** from 오름차순. 첫 원소의 from은 anchorDate */
+  values: RuleValues[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** 기록 화면에서 반복을 켜고 저장할 때. 첫 회차 날짜는 transaction.date */
+export interface NewRecurringInput {
+  frequency: Frequency
+  endMonth: YearMonth | null
+  transaction: TransactionInput
+}
+
+/** 월 목록에 보이는 내역. planned면 날짜가 오기 전의 반복 회차라 합계에서 뺀다 */
+export interface MonthEntry extends Transaction {
+  planned: boolean
+}
+
+/** 반복 회차를 지우기 전에 보여 줄 안내 */
+export interface DeletePreview {
+  /** 첫 회차면 반복 항목까지 통째로 없어진다 */
+  first: boolean
+  /** 지운 뒤의 종료 달. 첫 회차면 null */
+  endMonth: YearMonth | null
+  /** 함께 휴지통으로 가는, 이미 기록된 내역 수 */
+  recordedCount: number
 }

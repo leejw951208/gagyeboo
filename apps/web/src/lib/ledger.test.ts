@@ -19,6 +19,8 @@ function tx(input: Partial<TransactionInput> & Pick<TransactionInput, 'amount' |
     memo: null,
     createdAt: `2026-11-29T00:00:${String(seq).padStart(2, '0')}Z`,
     updatedAt: '',
+    recurringRuleId: null,
+    occurrenceDate: null,
     deletedAt: null,
     ...input,
   }
@@ -59,6 +61,13 @@ describe('groupByDay', () => {
     expect(groups[0].items.map((t) => t.amount)).toEqual([48_000, 12_000])
     expect(groups[0].expense).toBe(60_000)
     expect(groups[1]).toMatchObject({ income: 3_500_000, expense: 0, excludedExpense: 500_000 })
+  })
+  it('세지 않을 내역(예정)은 목록에는 두고 일별 합계에서 뺀다', () => {
+    const planned = tx({ amount: 9_999, date: '2026-11-28' })
+    const groups = groupByDay([...sample, planned], categories, (t) => t !== planned)
+    const day = groups.find((g) => g.date === '2026-11-28')!
+    expect(day.items).toContain(planned)
+    expect(day.expense).toBe(60_000)
   })
 })
 

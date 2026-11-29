@@ -1,16 +1,17 @@
-import type { Transaction } from '../data/types'
+import type { MonthEntry } from '../data/types'
 import { dayLabel } from '../lib/date'
 import { groupByDay, isExcluded, type CategoryMap } from '../lib/ledger'
 import { formatWon } from '../lib/money'
 
 interface Props {
-  transactions: readonly Transaction[]
+  /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
+  transactions: readonly MonthEntry[]
   categories: CategoryMap
-  onSelect: (tx: Transaction) => void
+  onSelect: (entry: MonthEntry) => void
 }
 
 export function TransactionList({ transactions, categories, onSelect }: Props) {
-  const days = groupByDay(transactions, categories)
+  const days = groupByDay(transactions, categories, (e) => !e.planned)
 
   if (days.length === 0) {
     return (
@@ -41,9 +42,18 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
               const isIncome = tx.type === 'income'
               return (
                 <li key={tx.id}>
-                  <button type="button" className="row" onClick={() => onSelect(tx)}>
+                  <button
+                    type="button"
+                    className={`row${tx.planned ? ' row-planned' : ''}`}
+                    onClick={() => onSelect(tx)}
+                  >
                     <span className="row-main">
                       <span className="row-category">{category?.name ?? '분류 없음'}</span>
+                      {tx.planned ? (
+                        <span className="tag tag-planned">예정</span>
+                      ) : (
+                        tx.recurringRuleId && <span className="tag">반복</span>
+                      )}
                       {excluded && <span className="tag">합계 제외</span>}
                     </span>
                     {(tx.memo || tx.paymentMethod) && (
@@ -53,7 +63,10 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
                       </span>
                     )}
                     <span className={`row-amount amount${isIncome ? ' income' : ''}`}>
-                      <span className="sr-only">{isIncome ? '수입' : '지출'} </span>
+                      <span className="sr-only">
+                        {tx.planned ? '예정 ' : ''}
+                        {isIncome ? '수입' : '지출'}{' '}
+                      </span>
                       {isIncome ? '+' : ''}
                       {formatWon(tx.amount)}
                     </span>

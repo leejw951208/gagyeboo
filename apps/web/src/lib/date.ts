@@ -61,3 +61,14 @@ export function dayLabel(date: IsoDate): string {
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
   return `${d}일 ${weekday}요일`
 }
+
+/** 그달의 날짜 수. month는 1~12 */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+}
+
+/** 1년 전 같은 날. 2월 29일은 전년 2월 28일 */
+export function oneYearBefore(date: IsoDate): IsoDate {
+  const [y, m, d] = date.split('-').map(Number)
+  return `${y - 1}-${pad2(m)}-${pad2(Math.min(d, daysInMonth(y - 1, m)))}`
+}

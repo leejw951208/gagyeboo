@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STORAGE_KEY, createLocalLedger, uuidV4, type StorageLike } from './localLedger'
-import type { TransactionInput } from './types'
+import { defaultCategories } from './defaultCategories'
+import type { RecurringRule, RuleContent, TransactionInput } from './types'
 
 class MemoryStorage implements StorageLike {
   data = new Map<string, string>()
@@ -213,5 +214,383 @@ describe('createLocalLedger', () => {
 describe('uuidV4', () => {
   it('UUID v4 형식이다', () => {
     expect(uuidV4()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+})
+
+describe('반복', () => {
+  const today = '2026-11-29'
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  let storage: MemoryStorage
+  let ids: number
+  const make = () =>
+    createLocalLedger(storage, { now: () => new Date('2026-11-29T01:00:00Z'), newId: () => `id-${++ids}` })
+
+  beforeEach(() => {
+    storage = new MemoryStorage()
+    ids = 0
+  })
+
+  it('예전 데이터에 새 필드를 채워 읽는다', async () => {
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        categories: defaultCategories(),
+        transactions: [
+          {
+            id: 'old',
+            type: 'expense',
+            amount: 1000,
+            date: '2026-11-01',
+            categoryId: 'expense-1',
+            paymentMethod: null,
+            memo: null,
+            createdAt: 'x',
+            updatedAt: 'x',
+            deletedAt: null,
+          },
+        ],
+      }),
+    )
+    const ledger = make()
+    expect(await ledger.listRecurringRules()).toEqual([])
+    expect((await ledger.listMonthEntries('2026-11', today))[0]).toMatchObject({
+      id: 'old',
+      recurringRuleId: null,
+      occurrenceDate: null,
+      planned: false,
+    })
+  })
+
+  it('지난 날짜로 등록하면 첫 회차부터 오늘까지 채운다', async () => {
+    const ledger = make()
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    expect(rule).toMatchObject({
+      anchorDate: '2026-09-25',
+      values: [{ from: '2026-09-25', amount: 3_500_000, memo: '월급' }],
+    })
+    const nov = await ledger.listMonthEntries('2026-11', today)
+    expect(nov).toHaveLength(1)
+    expect(nov[0]).toMatchObject({
+      date: '2026-11-25',
+      occurrenceDate: '2026-11-25',
+      recurringRuleId: rule.id,
+      planned: false,
+    })
+    expect(await ledger.listMonthEntries('2026-09', today)).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2026-08', today)).toHaveLength(0)
+  })
+
+  it('오늘 이후 회차는 저장하지 않고 예정으로 계산한다', async () => {
+    const ledger = make()
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: '2027-01', transaction: salary },
+      today,
+    )
+    expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
+      expect.objectContaining({ id: `rule:${rule.id}:2026-12-25`, planned: true, date: '2026-12-25' }),
+    ])
+    expect(await ledger.listMonthEntries('2027-02', today)).toEqual([])
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY)!)
+    expect(raw.transactions).toHaveLength(3) // 9·10·11월만 저장
+  })
+
+  it('계속 항목은 먼 미래 달에도 예정이 보인다', async () => {
+    const ledger = make()
+    await ledger.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction: salary }, today)
+    expect(await ledger.listMonthEntries('2035-03', today)).toEqual([
+      expect.objectContaining({ date: '2035-03-25', planned: true }),
+    ])
+  })
+
+  it('오늘이 회차 날짜면 예정이 아니라 저장된 내역이다', async () => {
+    const ledger = make()
+    await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, date: '2026-11-29' } },
+      today,
+    )
+    expect(await ledger.listMonthEntries('2026-11', today)).toEqual([
+      expect.objectContaining({
+        date: '2026-11-29',
+        planned: false,
+        id: expect.not.stringMatching(/^rule:/),
+      }),
+    ])
+  })
+
+  it('채우기를 여러 번, 여러 인스턴스에서 불러도 회차는 하나', async () => {
+    const a = make()
+    await a.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction: salary }, today)
+    const b = make()
+    expect(await a.runRecurring('2026-12-26')).toBe(1)
+    expect(await b.runRecurring('2026-12-26')).toBe(0)
+    expect(await a.listMonthEntries('2026-12', '2026-12-26')).toHaveLength(1)
+  })
+
+  it('지운 회차는 다시 만들지 않는다', async () => {
+    const ledger = make()
+    await ledger.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction: salary }, today)
+    const [nov] = await ledger.listMonthEntries('2026-11', today)
+    await ledger.deleteTransaction(nov.id)
+    expect(await ledger.runRecurring(today)).toBe(0)
+    expect(await ledger.listMonthEntries('2026-11', today)).toHaveLength(0)
+  })
+
+  it('매년 반복', async () => {
+    const ledger = make()
+    await ledger.createRecurringRule(
+      {
+        frequency: 'yearly',
+        endMonth: '2028-06',
+        transaction: { ...salary, type: 'expense', categoryId: 'expense-4', date: '2026-06-30', amount: 240_000 },
+      },
+      today,
+    )
+    expect(await ledger.listMonthEntries('2027-06', today)).toEqual([
+      expect.objectContaining({ planned: true, date: '2027-06-30' }),
+    ])
+    expect(await ledger.listMonthEntries('2029-06', today)).toEqual([])
+  })
+
+  it('등록 검증', async () => {
+    const ledger = make()
+    await expect(
+      ledger.createRecurringRule(
+        { frequency: 'monthly', endMonth: null, transaction: { ...salary, date: '2025-11-28' } },
+        today,
+      ),
+    ).rejects.toThrow('1년 전까지')
+    await expect(
+      ledger.createRecurringRule({ frequency: 'monthly', endMonth: '2026-08', transaction: salary }, today),
+    ).rejects.toThrow('시작보다 이를 수 없어요')
+    await expect(
+      ledger.createRecurringRule({ frequency: 'yearly', endMonth: '2027-07', transaction: salary }, today),
+    ).rejects.toThrow('연도로 고르세요')
+    await expect(
+      ledger.createRecurringRule(
+        { frequency: 'monthly', endMonth: null, transaction: { ...salary, amount: 0 } },
+        today,
+      ),
+    ).rejects.toThrow('금액')
+    expect(await ledger.listRecurringRules()).toEqual([])
+  })
+})
+
+describe('반복 회차 고치기·삭제', () => {
+  const today = '2026-11-29'
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  const { date: _date, ...content } = salary
+  const c: RuleContent = content
+  let storage: MemoryStorage
+  let ids: number
+  let ledger: ReturnType<typeof createLocalLedger>
+  let rule: RecurringRule
+
+  beforeEach(async () => {
+    storage = new MemoryStorage()
+    ids = 0
+    ledger = createLocalLedger(storage, {
+      now: () => new Date('2026-11-29T01:00:00Z'),
+      newId: () => `id-${++ids}`,
+    })
+    rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+  })
+
+  const amountIn = async (month: string) => (await ledger.listMonthEntries(month, today))[0]?.amount
+
+  it('이 내역만: 저장된 회차는 그것만 바뀐다', async () => {
+    const s = await ledger.saveOccurrence(rule.id, '2026-10-25', {
+      ...salary,
+      date: '2026-10-24',
+      amount: 4_000_000,
+    })
+    expect(s).toMatchObject({ date: '2026-10-24', occurrenceDate: '2026-10-25', amount: 4_000_000 })
+    expect(await amountIn('2026-11')).toBe(3_500_000)
+  })
+
+  it('이 내역만: 예정 회차는 고친 값으로 저장되고 여전히 예정', async () => {
+    await ledger.saveOccurrence(rule.id, '2027-01-25', { ...salary, date: '2027-02-01', amount: 4_000_000 })
+    expect(await ledger.listMonthEntries('2027-01', today)).toEqual([])
+    const feb = await ledger.listMonthEntries('2027-02', today)
+    expect(feb).toHaveLength(2)
+    expect(feb).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ date: '2027-02-01', amount: 4_000_000, planned: true }),
+        expect.objectContaining({ date: '2027-02-25', amount: 3_500_000, planned: true }),
+      ]),
+    )
+    expect(await ledger.runRecurring('2027-02-02')).toBe(1) // 12월만 새로 저장. 1월 회차는 이미 있음
+  })
+
+  it('이후 모두: 그 회차부터 저장·예정이 모두 바뀌고 이전은 그대로', async () => {
+    await ledger.saveOccurrence(rule.id, '2026-11-25', { ...salary, date: '2026-11-21', amount: 1 })
+    await ledger.updateFromOccurrence(rule.id, '2026-10-25', { ...c, amount: 3_800_000 })
+    expect(await amountIn('2026-09')).toBe(3_500_000)
+    expect(await amountIn('2026-10')).toBe(3_800_000)
+    expect((await ledger.listMonthEntries('2026-11', today))[0]).toMatchObject({
+      amount: 3_800_000,
+      date: '2026-11-21',
+    })
+    expect(await amountIn('2027-05')).toBe(3_800_000)
+  })
+
+  it('이후 모두를 앞쪽에서 다시 하면 뒤쪽 이력은 덮인다', async () => {
+    await ledger.updateFromOccurrence(rule.id, '2027-03-25', { ...c, amount: 3_800_000 })
+    await ledger.updateFromOccurrence(rule.id, '2026-12-25', { ...c, amount: 3_600_000 })
+    expect(await amountIn('2027-04')).toBe(3_600_000)
+    expect((await ledger.listRecurringRules())[0].values.map((v) => v.from)).toEqual([
+      '2026-09-25',
+      '2026-12-25',
+    ])
+  })
+
+  it('이후 모두를 첫 회차에서 하면 첫 이력을 바꾼다', async () => {
+    await ledger.updateFromOccurrence(rule.id, '2026-09-25', { ...c, amount: 3_300_000 })
+    const [r] = await ledger.listRecurringRules()
+    expect(r.values).toEqual([expect.objectContaining({ from: '2026-09-25', amount: 3_300_000 })])
+    expect(await amountIn('2026-09')).toBe(3_300_000)
+  })
+
+  it('삭제: 그 회차부터 끝내고 저장된 이후 내역은 휴지통으로', async () => {
+    expect(await ledger.previewDeleteFrom(rule.id, '2026-10-25', today)).toEqual({
+      first: false,
+      endMonth: '2026-09',
+      recordedCount: 2,
+    })
+    await ledger.deleteFromOccurrence(rule.id, '2026-10-25')
+    expect(await ledger.listMonthEntries('2026-09', today)).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2026-10', today)).toHaveLength(0)
+    expect(await ledger.listMonthEntries('2026-12', today)).toHaveLength(0)
+    expect(await ledger.runRecurring('2027-05-01')).toBe(0)
+  })
+
+  it('삭제 안내의 기록된 내역 수에는 미리 고쳐 둔 예정 회차를 넣지 않는다', async () => {
+    await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-12-25', amount: 9 })
+    expect((await ledger.previewDeleteFrom(rule.id, '2026-10-25', today)).recordedCount).toBe(2)
+  })
+
+  it('삭제: 예정 회차에서 지우면 그 전달로 끝난다', async () => {
+    await ledger.updateFromOccurrence(rule.id, '2027-03-25', { ...c, amount: 9 })
+    await ledger.deleteFromOccurrence(rule.id, '2027-02-25')
+    const [r] = await ledger.listRecurringRules()
+    expect(r.endMonth).toBe('2027-01')
+    expect(r.values).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2027-01', today)).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2027-02', today)).toHaveLength(0)
+  })
+
+  it('삭제: 첫 회차면 반복 항목과 내역이 모두 없어진다', async () => {
+    expect(await ledger.previewDeleteFrom(rule.id, '2026-09-25', today)).toEqual({
+      first: true,
+      endMonth: null,
+      recordedCount: 3,
+    })
+    await ledger.deleteFromOccurrence(rule.id, '2026-09-25')
+    expect(await ledger.listRecurringRules()).toEqual([])
+    expect(await ledger.listMonthEntries('2026-11', today)).toHaveLength(0)
+    expect(await ledger.listMonthEntries('2026-12', today)).toHaveLength(0)
+  })
+
+  it('회차가 아닌 날짜나 없는 반복 항목은 막는다', async () => {
+    await expect(ledger.deleteFromOccurrence(rule.id, '2026-10-24')).rejects.toThrow('반복 회차가 아닙니다')
+    await expect(ledger.saveOccurrence(rule.id, '2026-08-25', salary)).rejects.toThrow('반복 회차가 아닙니다')
+    await expect(ledger.updateFromOccurrence('nope', '2026-10-25', c)).rejects.toThrow('없는 반복 항목')
+  })
+
+  it('반복 항목 고치기: 내용은 다음 회차부터, 종료만 바꾸면 미리 고친 회차는 그대로', async () => {
+    await ledger.saveOccurrence(rule.id, '2027-01-25', { ...salary, date: '2027-01-25', amount: 9 })
+    await ledger.updateRule(rule.id, { content: null, endMonth: '2027-06' }, today)
+    expect(await amountIn('2027-01')).toBe(9)
+    await ledger.updateRule(rule.id, { content: { ...c, amount: 3_700_000 }, endMonth: '2027-06' }, today)
+    expect(await amountIn('2026-11')).toBe(3_500_000)
+    expect(await amountIn('2026-12')).toBe(3_700_000)
+    expect(await amountIn('2027-01')).toBe(3_700_000)
+    expect(await ledger.listMonthEntries('2027-07', today)).toEqual([])
+  })
+
+  it('반복 항목 고치기: 종료는 다음 회차 달보다 이를 수 없고, 앞당기면 범위 밖 미리 고친 회차는 휴지통', async () => {
+    await expect(ledger.updateRule(rule.id, { content: null, endMonth: '2026-11' }, today)).rejects.toThrow(
+      '다음 회차가 있는 달보다',
+    )
+    await ledger.saveOccurrence(rule.id, '2027-03-25', { ...salary, date: '2027-03-25', amount: 9 })
+    await ledger.updateRule(rule.id, { content: null, endMonth: '2027-01' }, today)
+    expect(await ledger.listMonthEntries('2027-03', today)).toEqual([])
+  })
+
+  it('반복 끝내기와 목록에서 지우기', async () => {
+    await expect(ledger.removeRule(rule.id, today)).rejects.toThrow('반복 끝내기로')
+    await ledger.endRule(rule.id, today)
+    expect(await ledger.listMonthEntries('2026-11', today)).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2026-12', today)).toHaveLength(0)
+    await expect(ledger.endRule(rule.id, today)).rejects.toThrow('이미 끝난 반복')
+    await expect(ledger.updateRule(rule.id, { content: null, endMonth: null }, today)).rejects.toThrow(
+      '이미 끝난 반복',
+    )
+    await ledger.removeRule(rule.id, today)
+    expect(await ledger.listRecurringRules()).toEqual([])
+    expect((await ledger.listMonthEntries('2026-11', today))[0].recurringRuleId).toBe(rule.id)
+  })
+
+  it('반복 항목 고치기·끝내기는 날짜를 앞당겨 이미 기록된 회차를 건드리지 않는다', async () => {
+    // 12월 월급이 일찍 들어와 11월 28일로 옮겨 둔 경우
+    await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-11-28' })
+    await ledger.updateRule(rule.id, { content: { ...c, amount: 3_700_000 }, endMonth: null }, today)
+    const amounts = async () =>
+      (await ledger.listMonthEntries('2026-11', today)).map((e) => `${e.date}:${e.amount}`).sort()
+    expect(await amounts()).toEqual(['2026-11-25:3500000', '2026-11-28:3500000'])
+    await ledger.endRule(rule.id, today)
+    expect(await amounts()).toEqual(['2026-11-25:3500000', '2026-11-28:3500000'])
+    // 반복이 끝난 뒤에도 그 내역은 '이 내역만'으로 고칠 수 있다
+    await expect(
+      ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-11-28', amount: 3_600_000 }),
+    ).resolves.toMatchObject({ amount: 3_600_000 })
+  })
+
+  it('종료를 앞당겼다가 다시 늘려도 미리 고쳐 둔 회차 자리가 비지 않는다', async () => {
+    await ledger.saveOccurrence(rule.id, '2027-05-25', { ...salary, date: '2027-05-25', amount: 9 })
+    await ledger.updateRule(rule.id, { content: null, endMonth: '2027-03' }, today)
+    await ledger.updateRule(rule.id, { content: null, endMonth: null }, today)
+    expect(await ledger.listMonthEntries('2027-05', today)).toEqual([
+      expect.objectContaining({ date: '2027-05-25', amount: 3_500_000, planned: true }),
+    ])
+    expect(await ledger.runRecurring('2027-05-26')).toBe(6) // 12·1·2·3·4·5월
+    expect(await ledger.listMonthEntries('2027-05', '2027-05-26')).toHaveLength(1)
+  })
+
+  it('예정 회차에서 지운 뒤 종료를 늘려도 자리가 비지 않는다', async () => {
+    await ledger.saveOccurrence(rule.id, '2027-04-25', { ...salary, date: '2027-04-25', amount: 9 })
+    await ledger.deleteFromOccurrence(rule.id, '2027-03-25')
+    await ledger.updateRule(rule.id, { content: null, endMonth: null }, today)
+    expect(await ledger.listMonthEntries('2027-03', today)).toHaveLength(1)
+    expect(await ledger.listMonthEntries('2027-04', today)).toHaveLength(1)
+  })
+
+  it('시작 전인 반복을 끝내면 반복 항목이 통째로 없어진다', async () => {
+    const future = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, date: '2027-01-10' } },
+      today,
+    )
+    await ledger.endRule(future.id, today)
+    expect((await ledger.listRecurringRules()).map((r) => r.id)).toEqual([rule.id])
   })
 })

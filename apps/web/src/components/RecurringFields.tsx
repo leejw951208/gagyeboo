@@ -1,0 +1,137 @@
+import { useId } from 'react'
+import type { Frequency } from '../data/types'
+import type { IsoDate, YearMonth } from '../lib/date'
+import { scheduleLabel } from '../lib/recurring'
+
+interface Props {
+  /** new: 새 내역(스위치로 켜고 끔, 주기 선택) / rule: 반복 항목 고치기(항상 켜짐, 주기·날짜 읽기 전용) */
+  mode: 'new' | 'rule'
+  enabled: boolean
+  onEnabledChange: (enabled: boolean) => void
+  frequency: Frequency
+  onFrequencyChange: (frequency: Frequency) => void
+  /** 첫 회차(기준) 날짜 */
+  anchorDate: IsoDate
+  endMonth: YearMonth | null
+  onEndMonthChange: (endMonth: YearMonth | null) => void
+  /** 고를 수 있는 가장 이른 종료 달 */
+  minEndMonth: YearMonth
+  /** 저장하면 바로 기록될 지난 회차 수(첫 회차 포함) */
+  pastCount: number
+}
+
+const YEARS_AHEAD = 10
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** 기록 화면의 '반복' 칸. 꺼져 있으면 한 줄만 보인다 */
+export function RecurringFields({
+  mode,
+  enabled,
+  onEnabledChange,
+  frequency,
+  onFrequencyChange,
+  anchorDate,
+  endMonth,
+  onEndMonthChange,
+  minEndMonth,
+  pastCount,
+}: Props) {
+  const ids = useId()
+  const open = mode === 'rule' || enabled
+  const anchorDay = Number(anchorDate.slice(8, 10))
+  const anchorMonth = anchorDate.slice(5, 7)
+  const minYear = Number(minEndMonth.slice(0, 4))
+  const minMonth = Number(minEndMonth.slice(5, 7))
+  const endYear = endMonth === null ? null : Number(endMonth.slice(0, 4))
+  const endMonthNumber = endMonth === null ? null : Number(endMonth.slice(5, 7))
+  const years = Array.from({ length: YEARS_AHEAD + 1 }, (_, i) => minYear + i)
+
+  function chooseYear(value: string) {
+    if (value === '') return onEndMonthChange(null)
+    const year = Number(value)
+    if (frequency === 'yearly') return onEndMonthChange(`${year}-${anchorMonth}`)
+    const month = Math.max(endMonthNumber ?? 12, year === minYear ? minMonth : 1)
+    onEndMonthChange(`${year}-${pad2(month)}`)
+  }
+
+  const hint = `${scheduleLabel({ frequency, anchorDate, endMonth })}에 기록돼요${
+    frequency === 'monthly' && anchorDay >= 29 ? ' · 없는 달은 말일에 기록돼요' : ''
+  }`
+
+  return (
+    <section className="recurring" aria-label="반복">
+      {mode === 'new' ? (
+        <button
+          type="button"
+          role="switch"
+          className="switch recurring-switch"
+          aria-checked={enabled}
+          onClick={() => onEnabledChange(!enabled)}
+        >
+          <span className="recurring-title">반복</span>
+          <span className="switch-track" aria-hidden="true" />
+        </button>
+      ) : (
+        <p className="recurring-title">반복</p>
+      )}
+
+      {open && (
+        <div className="recurring-body">
+          {mode === 'new' && (
+            <div className="type-toggle recurring-frequency" role="radiogroup" aria-label="반복 주기">
+              {(['monthly', 'yearly'] as const).map((value) => (
+                <label key={value} className="type-option">
+                  <input
+                    type="radio"
+                    name={`${ids}-frequency`}
+                    value={value}
+                    checked={frequency === value}
+                    onChange={() => onFrequencyChange(value)}
+                  />
+                  <span>{value === 'monthly' ? '매월' : '매년'}</span>
+                </label>
+              ))}
+            </div>
+          )}
+
+          <p className="recurring-hint">{hint}</p>
+
+          <div className="recurring-end">
+            <span className="field-label">종료 (선택)</span>
+            <div className="recurring-end-selects">
+              <select
+                aria-label="종료 연도"
+                value={endYear ?? ''}
+                onChange={(e) => chooseYear(e.target.value)}
+              >
+                <option value="">없음(계속)</option>
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}년
+                  </option>
+                ))}
+              </select>
+              {frequency === 'monthly' && endYear !== null && (
+                <select
+                  aria-label="종료 월"
+                  value={endMonthNumber ?? minMonth}
+                  onChange={(e) => onEndMonthChange(`${endYear}-${pad2(Number(e.target.value))}`)}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                    <option key={month} value={month} disabled={endYear === minYear && month < minMonth}>
+                      {month}월
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          {pastCount >= 2 && (
+            <p className="recurring-note">지난 회차를 포함해 {pastCount}건이 바로 기록돼요</p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

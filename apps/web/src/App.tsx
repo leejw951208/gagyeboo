@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
-import { EntrySheet } from './components/EntrySheet'
+import { RecurringManager } from './components/RecurringManager'
+import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionList } from './components/TransactionList'
@@ -11,18 +12,19 @@ import {
   useCategories,
   useCategoryUsage,
   useCrossTabSync,
+  useMonthEntries,
   usePaymentMethods,
-  useTransactions,
+  useRecurringCatchUp,
+  useRecurringRules,
+  useToday,
 } from './data/queries'
 import type { Transaction } from './data/types'
 import { transactionsToCsv } from './lib/csv'
-import { addMonths, monthOf, todayKST, type YearMonth } from './lib/date'
+import { addMonths, monthOf, type YearMonth } from './lib/date'
 import { summarize, type CategoryMap } from './lib/ledger'
 
 type Panel = 'list' | 'categories'
 
-/** 새 내역이면 tx가 null */
-type Editing = { tx: Transaction | null } | null
 
 function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: CategoryMap) {
   const blob = new Blob([transactionsToCsv(txs, categories)], { type: 'text/csv;charset=utf-8' })
@@ -37,23 +39,35 @@ function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: 
 
 export default function App() {
   useCrossTabSync(useQueryClient())
+  const today = useToday()
+  useRecurringCatchUp(today)
 
-  const currentMonth = monthOf(todayKST())
+  const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
-  const [editing, setEditing] = useState<Editing>(null)
+  const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
+  const [managingRecurring, setManagingRecurring] = useState(false)
+  // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
+  const [returnToRecurring, setReturnToRecurring] = useState(false)
 
   const categories = useCategories()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
-  const current = useTransactions(month)
-  const previous = useTransactions(addMonths(month, -1))
+  const rules = useRecurringRules().data ?? []
+  const entries = useMonthEntries(month, today).data ?? []
+  const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
+  const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
 
-  const txs = current.data ?? []
+  // 예정(날짜가 오기 전의 반복 회차)은 목록에만 보이고 합계·통계·CSV에서는 뺀다
+  const txs = entries.filter((e) => !e.planned)
+  const previousTxs = previousEntries.filter((e) => !e.planned)
   const totals = summarize(txs, categories.byId)
-  const previousTotals =
-    previous.data && previous.data.length > 0 ? summarize(previous.data, categories.byId) : null
+  const plannedTotals = summarize(
+    entries.filter((e) => e.planned),
+    categories.byId,
+  )
+  const previousTotals = previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
   return (
     <div className="app">
@@ -62,10 +76,17 @@ export default function App() {
           <p className="brand">가계부</p>
           <MonthNav month={month} currentMonth={currentMonth} onChange={setMonth} />
         </header>
-        <MonthSummary totals={totals} previous={previousTotals} />
+        <MonthSummary totals={totals} previous={previousTotals} planned={plannedTotals} />
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>
             분류 관리
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setManagingRecurring(true)}
+          >
+            반복 항목
           </button>
           <button
             type="button"
@@ -102,9 +123,9 @@ export default function App() {
             내역
           </h2>
           <TransactionList
-            transactions={txs}
+            transactions={entries}
             categories={categories.byId}
-            onSelect={(tx) => setEditing({ tx })}
+            onSelect={(entry) => setEditing({ kind: 'entry', entry })}
           />
         </section>
 
@@ -124,19 +145,46 @@ export default function App() {
         type="button"
         className="record-button"
         aria-label="새 내역 기록"
-        onClick={() => setEditing({ tx: null })}
+        onClick={() => setEditing({ kind: 'new', recurring: false })}
       >
         <span aria-hidden="true">+</span>기록
       </button>
 
       {editing && (
         <EntrySheet
-          tx={editing.tx}
+          target={editing}
           categories={categories.data ?? []}
           usage={usage.data ?? {}}
           paymentMethods={paymentMethods.data ?? []}
-          onClose={() => setEditing(null)}
-          onSaved={(saved) => setMonth(monthOf(saved.date))}
+          rules={rules}
+          today={today}
+          onClose={() => {
+            setEditing(null)
+            if (returnToRecurring) {
+              setReturnToRecurring(false)
+              setManagingRecurring(true)
+            }
+          }}
+          onSaved={(savedDate) => setMonth(monthOf(savedDate))}
+        />
+      )}
+
+      {managingRecurring && (
+        <RecurringManager
+          rules={rules}
+          categories={categories.byId}
+          monthEntries={thisMonthEntries}
+          today={today}
+          onClose={() => setManagingRecurring(false)}
+          onAdd={() => {
+            setManagingRecurring(false)
+            setEditing({ kind: 'new', recurring: true })
+          }}
+          onEdit={(rule) => {
+            setManagingRecurring(false)
+            setReturnToRecurring(true)
+            setEditing({ kind: 'rule', rule })
+          }}
         />
       )}
 

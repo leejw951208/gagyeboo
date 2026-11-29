@@ -84,3 +84,13 @@ export interface NewRecurringInput {
 export interface MonthEntry extends Transaction {
   planned: boolean
 }
+
+/** 반복 회차를 지우기 전에 보여 줄 안내 */
+export interface DeletePreview {
+  /** 첫 회차면 반복 항목까지 통째로 없어진다 */
+  first: boolean
+  /** 지운 뒤의 종료 달. 첫 회차면 null */
+  endMonth: YearMonth | null
+  /** 함께 휴지통으로 가는, 이미 기록된 내역 수 */
+  recordedCount: number
+}

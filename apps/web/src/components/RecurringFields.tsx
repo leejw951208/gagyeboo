@@ -18,6 +18,8 @@ interface Props {
   minEndMonth: YearMonth
   /** 저장하면 바로 기록될 지난 회차 수(첫 회차 포함) */
   pastCount: number
+  /** 첫 날짜가 너무 이를 때 미리 보여 줄 오류 */
+  dateError?: string | null
 }
 
 const YEARS_AHEAD = 10
@@ -35,6 +37,7 @@ export function RecurringFields({
   onEndMonthChange,
   minEndMonth,
   pastCount,
+  dateError = null,
 }: Props) {
   const ids = useId()
   const open = mode === 'rule' || enabled
@@ -127,6 +130,11 @@ export function RecurringFields({
             </div>
           </div>
 
+          {dateError && (
+            <p className="inline-error" role="alert">
+              {dateError}
+            </p>
+          )}
           {pastCount >= 2 && (
             <p className="recurring-note">지난 회차를 포함해 {pastCount}건이 바로 기록돼요</p>
           )}

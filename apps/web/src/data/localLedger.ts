@@ -3,13 +3,13 @@ import {
   isInMonth,
   isValidIsoDate,
   monthOf,
-  oneYearBefore,
   type IsoDate,
   type YearMonth,
 } from '../lib/date'
 import { isValidAmount } from '../lib/money'
 import {
   endMonthBefore,
+  firstDateError,
   firstOccurrenceAfter,
   isOccurrence,
   occurrencesBetween,
@@ -414,9 +414,8 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       }
       const state = load()
       const { date: anchorDate, ...content } = validate(state, input.transaction)
-      if (anchorDate < oneYearBefore(today)) {
-        throw new LedgerError('첫 날짜는 1년 전까지 고를 수 있어요.')
-      }
+      const tooOld = firstDateError(anchorDate, today)
+      if (tooOld) throw new LedgerError(tooOld)
       const endMonth = input.endMonth
       if (endMonth !== null) {
         if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')

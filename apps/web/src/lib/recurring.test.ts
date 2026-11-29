@@ -3,11 +3,13 @@ import { oneYearBefore } from './date'
 import {
   endLabel,
   endMonthBefore,
+  firstDateError,
   firstOccurrenceAfter,
   isOccurrence,
   occurrenceAt,
   occurrencesBetween,
   periodLabel,
+  periodRangeLabel,
   scheduleLabel,
 } from './recurring'
 
@@ -89,6 +91,19 @@ describe('반복 회차', () => {
     expect(endLabel(monthly('2026-11-25'))).toBeNull()
     expect(periodLabel('monthly', '2027-01')).toBe('2027년 1월')
     expect(periodLabel('yearly', '2027-06')).toBe('2027년')
+  })
+
+  it('기간 문구는 시작과 끝이 같으면 하나만 쓴다', () => {
+    expect(periodRangeLabel('yearly', '2026-06', '2026-06')).toBe('2026년')
+    expect(periodRangeLabel('monthly', '2026-11', '2026-11')).toBe('2026년 11월')
+    expect(periodRangeLabel('monthly', '2026-10', '2026-11')).toBe('2026년 10월 ~ 2026년 11월')
+    expect(periodRangeLabel('yearly', '2026-06', '2028-06')).toBe('2026년 ~ 2028년')
+  })
+
+  it('첫 날짜가 1년보다 이전이면 오류 문구', () => {
+    expect(firstDateError('2025-11-28', '2026-11-29')).toBe('첫 날짜는 1년 전까지 고를 수 있어요.')
+    expect(firstDateError('2025-11-29', '2026-11-29')).toBeNull()
+    expect(firstDateError('2027-01-01', '2026-11-29')).toBeNull()
   })
 
   it('1년 전 날짜', () => {

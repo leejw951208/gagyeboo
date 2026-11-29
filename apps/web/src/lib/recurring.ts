@@ -1,5 +1,13 @@
 import type { Frequency } from '../data/types'
-import { addMonths, daysInMonth, monthLabel, monthOf, type IsoDate, type YearMonth } from './date'
+import {
+  addMonths,
+  daysInMonth,
+  monthLabel,
+  monthOf,
+  oneYearBefore,
+  type IsoDate,
+  type YearMonth,
+} from './date'
 
 // 반복 회차 계산. 화면·저장소와 무관한 순수 함수만 둔다.
 // 회차는 항상 기준일(anchorDate)에서 몇 번째(k)인지로 계산한다.
@@ -85,4 +93,19 @@ export function scheduleLabel(p: RecurrencePattern): string {
 /** '2027년 3월까지' / '2030년까지'. 계속이면 null */
 export function endLabel(p: RecurrencePattern): string | null {
   return p.endMonth === null ? null : `${periodLabel(p.frequency, p.endMonth)}까지`
+}
+
+/** '2026년 10월 ~ 2026년 11월'. 시작과 끝이 같은 기간이면 하나만('2026년') */
+export function periodRangeLabel(frequency: Frequency, start: YearMonth, end: YearMonth): string {
+  const from = periodLabel(frequency, start)
+  const to = periodLabel(frequency, end)
+  return from === to ? from : `${from} ~ ${to}`
+}
+
+/**
+ * 첫 회차 날짜는 1년 전까지만 고를 수 있다. 연도를 잘못 쳐서 지난 회차가 한꺼번에
+ * 수십 건 생기는 일을 막는다. 기록 화면의 안내와 저장소 검증이 같은 문구를 쓴다.
+ */
+export function firstDateError(anchorDate: IsoDate, today: IsoDate): string | null {
+  return anchorDate < oneYearBefore(today) ? '첫 날짜는 1년 전까지 고를 수 있어요.' : null
 }

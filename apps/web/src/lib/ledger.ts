@@ -133,3 +133,8 @@ export function moveTotalWarning(
       : null
   return [past, future].filter(Boolean).join(' ') || null
 }
+
+/** 이 내역들 중 지출 합계에서 뺀 분류 이름. 금액이 큰 순서 */
+export function excludedCategoryNames(txs: readonly Transaction[], categories: CategoryMap): string[] {
+  return expenseByCategory(txs, categories).excluded.map((row) => row.name)
+}

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { defaultCategories } from '../data/defaultCategories'
 import type { Transaction, TransactionInput } from '../data/types'
-import { expenseByCategory, groupByDay, moveTotalWarning, summarize } from './ledger'
+import {
+  excludedCategoryNames,
+  expenseByCategory,
+  groupByDay,
+  moveTotalWarning,
+  summarize,
+} from './ledger'
 
 const categories = new Map(defaultCategories().map((c) => [c.id, c]))
 const idOf = (type: 'income' | 'expense', name: string) =>
@@ -106,5 +112,15 @@ describe('moveTotalWarning', () => {
     expect(moveTotalWarning(etc, saving, { transactions: 0, rules: 1 })).toBe(
       '옮긴 반복 항목은 앞으로 지출 합계에서 빠져요.',
     )
+  })
+})
+
+describe('excludedCategoryNames', () => {
+  it('지출 합계에서 뺀 분류 이름을 금액이 큰 순서로', () => {
+    expect(excludedCategoryNames(sample, categories)).toEqual(['저축'])
+    const eatingOut = { ...categories.get(idOf('expense', '외식'))!, excludeFromTotal: true }
+    const withEatingOut = new Map(categories).set(eatingOut.id, eatingOut)
+    expect(excludedCategoryNames(sample, withEatingOut)).toEqual(['저축', '외식'])
+    expect(excludedCategoryNames([], categories)).toEqual([])
   })
 })

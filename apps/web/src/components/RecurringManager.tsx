@@ -5,7 +5,7 @@ import type { MonthEntry, RecurringRule, RuleValues, TransactionType } from '../
 import { monthOf, type IsoDate } from '../lib/date'
 import { summarize, type CategoryMap } from '../lib/ledger'
 import { formatWon } from '../lib/money'
-import { endLabel, firstOccurrenceAfter, periodLabel, scheduleLabel } from '../lib/recurring'
+import { endLabel, firstOccurrenceAfter, periodRangeLabel, scheduleLabel } from '../lib/recurring'
 
 interface Props {
   rules: readonly RecurringRule[]
@@ -131,9 +131,11 @@ export function RecurringManager({
                     const sub = ended
                       ? [
                           scheduleLabel(pattern),
-                          `${periodLabel(rule.frequency, monthOf(rule.anchorDate))} ~ ${
-                            rule.endMonth ? periodLabel(rule.frequency, rule.endMonth) : ''
-                          }`,
+                          periodRangeLabel(
+                            rule.frequency,
+                            monthOf(rule.anchorDate),
+                            rule.endMonth ?? monthOf(rule.anchorDate),
+                          ),
                         ]
                       : [
                           scheduleLabel(pattern),

@@ -199,14 +199,28 @@ button:disabled {
 }
 
 .sum-row dt {
+  flex-shrink: 0;
   color: var(--ink-soft);
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .sum-row dd {
+  min-width: 0;
   margin: 0;
   font-size: 17px;
   font-weight: 600;
+  text-align: right;
+}
+
+/* 아주 큰 금액은 칸을 넘치지 않고 줄을 바꾼다 */
+.sum-row dd.amount {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.amount-error {
+  margin-top: -10px;
 }
 
 .sum-total {

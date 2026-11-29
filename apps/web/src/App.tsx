@@ -21,7 +21,7 @@ import {
 import type { Transaction } from './data/types'
 import { transactionsToCsv } from './lib/csv'
 import { addMonths, monthOf, type YearMonth } from './lib/date'
-import { summarize, type CategoryMap } from './lib/ledger'
+import { excludedCategoryNames, summarize, type CategoryMap } from './lib/ledger'
 
 type Panel = 'list' | 'categories'
 
@@ -67,7 +67,9 @@ export default function App() {
     entries.filter((e) => e.planned),
     categories.byId,
   )
-  const previousTotals = previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
+  // 이번 달에 실제 기록이 없으면(예정만 있는 미래 달 등) 지난달과 비교하지 않는다
+  const previousTotals =
+    txs.length > 0 && previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
   return (
     <div className="app">
@@ -76,7 +78,12 @@ export default function App() {
           <p className="brand">가계부</p>
           <MonthNav month={month} currentMonth={currentMonth} onChange={setMonth} />
         </header>
-        <MonthSummary totals={totals} previous={previousTotals} planned={plannedTotals} />
+        <MonthSummary
+          totals={totals}
+          previous={previousTotals}
+          planned={plannedTotals}
+          excludedNames={excludedCategoryNames(txs, categories.byId)}
+        />
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>
             분류 관리

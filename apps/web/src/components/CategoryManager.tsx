@@ -47,6 +47,19 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
   )
 
   if (!references.data) return null
+  // 같은 유형에 보이는 다른 분류가 없으면 지울 수 없다(유형마다 하나는 남긴다)
+  if (targets.length === 0) {
+    return (
+      <div className="category-delete">
+        <p className="category-delete-warning">보이는 분류가 하나는 있어야 해요.</p>
+        <div className="category-delete-actions">
+          <button type="button" className="category-action" onClick={onCancel}>
+            닫기
+          </button>
+        </div>
+      </div>
+    )
+  }
   const { transactions, rules } = references.data
   const used = transactions > 0 || rules > 0
   const target = targets.find((c) => c.id === moveTo)

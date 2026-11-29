@@ -22,9 +22,10 @@ import type {
 } from '../data/types'
 import { isValidIsoDate, monthLabel, monthOf, type IsoDate, type YearMonth } from '../lib/date'
 import { withRo } from '../lib/korean'
-import { addAmount, formatNumber, parseAmountInput } from '../lib/money'
+import { MAX_AMOUNT, addAmount, formatNumber, formatWon, parseAmountInput } from '../lib/money'
 import {
   endLabel,
+  firstDateError,
   firstOccurrenceAfter,
   occurrencesBetween,
   periodLabel,
@@ -133,6 +134,8 @@ export function EntrySheet({
   const [paymentMethod, setPaymentMethod] = useState(draft.paymentMethod)
   const [memo, setMemo] = useState(draft.memo)
   const [error, setError] = useState<string | null>(null)
+  // 최대 금액을 넘게 붙여 넣으면 입력을 받지 않으므로, 왜 안 들어가는지 알려 준다
+  const [amountError, setAmountError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // 기록하다가 맞는 분류가 없으면 그 자리에서 만든다
   const [adding, setAdding] = useState(false)
@@ -188,9 +191,11 @@ export function EntrySheet({
   )
 
   const validDate = isValidIsoDate(date)
+  // 1년보다 이전이면 저장이 막히므로 건수 대신 그 이유를 보여 준다
+  const dateError = recurring && validDate ? firstDateError(date, today) : null
   // 날짜가 오늘보다 이전이면 저장하자마자 기록될 회차 수(첫 회차 포함)
   const pastCount =
-    recurring && validDate && date < today
+    recurring && validDate && !dateError && date < today
       ? occurrencesBetween({ frequency, anchorDate: date, endMonth }, date, today).length
       : 0
 
@@ -442,11 +447,21 @@ export function EntrySheet({
               value={amount === null ? '' : formatNumber(amount)}
               onChange={(event) => {
                 const next = parseAmountInput(event.target.value)
-                if (next !== undefined) setAmount(next)
+                if (next === undefined) {
+                  setAmountError(`금액은 ${formatWon(MAX_AMOUNT)}까지 입력할 수 있어요.`)
+                  return
+                }
+                setAmountError(null)
+                setAmount(next)
               }}
             />
           </span>
         </label>
+        {amountError && (
+          <p className="inline-error amount-error" role="alert">
+            {amountError}
+          </p>
+        )}
         <div className="quick-amounts">
           {QUICK_AMOUNTS.map((quick) => (
             <button
@@ -532,7 +547,7 @@ export function EntrySheet({
             <input
               list={`${ids}-payments`}
               maxLength={30}
-              placeholder="현금, 신한카드 등"
+              placeholder="현금, 카드"
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
             />
@@ -565,6 +580,7 @@ export function EntrySheet({
             onEndMonthChange={setEndMonth}
             minEndMonth={monthOf(date)}
             pastCount={pastCount}
+            dateError={dateError}
           />
         )}
 

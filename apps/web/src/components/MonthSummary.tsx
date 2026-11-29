@@ -7,6 +7,8 @@ interface Props {
   previous: Totals | null
   /** 날짜가 오기 전의 반복 회차 합. 합계에는 넣지 않고 안내만 한다 */
   planned: Totals
+  /** 지출 합계에서 뺀 분류 이름(금액이 큰 순서) */
+  excludedNames: readonly string[]
 }
 
 function signedWon(amount: number) {
@@ -28,7 +30,7 @@ function plannedNote(planned: Totals): string | null {
   return parts.length > 0 ? `예정 반복 ${parts.join(' · ')}` : null
 }
 
-export function MonthSummary({ totals, previous, planned }: Props) {
+export function MonthSummary({ totals, previous, planned, excludedNames }: Props) {
   const note = plannedNote(planned)
   return (
     <section className="summary" aria-label="이번 달 합계">
@@ -51,7 +53,10 @@ export function MonthSummary({ totals, previous, planned }: Props) {
       <div className="sum-notes">
         {previous && <p>{comparison(totals.expense, previous.expense)}</p>}
         {totals.excludedExpense > 0 && (
-          <p>저축처럼 지출 합계에서 뺀 기록 {formatWon(totals.excludedExpense)}</p>
+          <p>
+            지출 합계에서 뺀 기록 {formatWon(totals.excludedExpense)}
+            {excludedNames.length > 0 && ` (${excludedNames.join(', ')})`}
+          </p>
         )}
         {note && <p>{note}</p>}
       </div>

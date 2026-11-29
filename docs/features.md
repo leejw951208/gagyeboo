@@ -106,7 +106,7 @@
 
 | 우선순위 | 기능 | 비고 |
 |---|---|---|
-| P1 | 월 예산, 사용률, 남은 일수 ★ | |
+| P1 | 항목별 분배(계획 대비 실제) ★ | 생활비·고정비·저축·투자·용돈·비상금 기본 항목, 지출 분류를 항목에 묶어 그 기록으로 실제를 셈, 달마다 따로 저장, 이월 없음. 첫 화면 '분배' 탭 완료 |
 | P2 | 분류별 한도, 넘으면 빨간색 표시 ★ | |
 | P2 | 하루에 써도 되는 금액 | 남은 예산 ÷ 남은 일수 |
 | P2 | 두 사람 몫을 나눠 보여 주는 게이지 ★ | |
@@ -172,6 +172,7 @@
 | 다크 모드 | 흰 바탕 한 가지로 결정 |
 | 매주 반복, 횟수로 끝내기 | 매월·매년만 쓰기로 결정 |
 | 반복 일시 중지, 끝난 반복 다시 살리기 | 삭제·종료 월로 대신하기로 결정 |
+| 항목별 이월(봉투 방식) | 매달 새로 시작하는 계획 대비 실제로 결정 |
 | 분류 숨기기 | 삭제(내역은 다른 분류로 옮김)로 대신하기로 결정 |
 
 ---
@@ -182,7 +183,7 @@
 - 가입·로그인, 초대 코드로 부부 공유, 실시간 동기화
 - 지출·수입 직접 입력, 분류 관리(합계 제외 속성 포함), 결제수단 라벨
 - 반복 지출·수입 등록과 자동 기록(매월·매년), 반복 항목 목록
-- 내역 목록, 달력, 월 요약, 월 예산
+- 내역 목록, 달력, 월 요약, 항목별 분배
 - CSV 내보내기, PWA 설치
 
 **2단계: 입력이 빨라지고 관리가 쉬워진다**
@@ -212,7 +213,7 @@
 | `categories` | id, household_id, type(수입/지출), name, sort_order, exclude_from_total |
 | `transactions` | id, household_id, type, amount, date, category_id, payment_method, merchant, memo, created_by, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
 | `recurring_rules` | id, household_id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date, created_by |
-| `budgets` | household_id, category_id(비어 있으면 전체 예산), amount |
+| `allocations` | household_id, from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록) — 그 달부터 적용되는 분배 한 벌 |
 | `merchant_categories` | household_id, merchant, category_id (붙여넣기 분류 추천용) |
 
 - `transactions`의 (`recurring_rule_id`, `occurrence_date`)에 유니크 제약을 걸어 같은 회차가 두 번 기록되지 않게 한다.

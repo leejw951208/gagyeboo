@@ -7,3 +7,7 @@ coverage/
 !.env.example
 .DS_Store
 *.log
+
+# Claude Code 개인 로컬 설정 (공유하지 않음)
+.claude/settings.local.json
+CLAUDE.local.md

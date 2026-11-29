@@ -1,4 +1,4 @@
-import type { Category, Transaction } from '../data/types'
+import type { Category, CategoryReferences, Transaction } from '../data/types'
 import type { IsoDate } from './date'
 
 // 월 집계 규칙
@@ -108,4 +108,28 @@ export function expenseByCategory(
     b.amount - a.amount || a.name.localeCompare(b.name, 'ko')
   for (const row of counted) row.share = total > 0 ? row.amount / total : 0
   return { counted: counted.sort(byAmount), excluded: excluded.sort(byAmount), total }
+}
+
+/**
+ * 분류를 지우며 내역을 옮길 때, 지출 합계 제외 설정이 달라 합계가 바뀌면 알려 줄 문구.
+ * 지난 내역은 지난 달 합계를, 반복 항목은 앞으로 기록될 회차의 합계를 바꾼다.
+ */
+export function moveTotalWarning(
+  source: Category,
+  target: Category,
+  refs: CategoryReferences,
+): string | null {
+  if (source.excludeFromTotal === target.excludeFromTotal) return null
+  const added = source.excludeFromTotal // 제외 → 포함이면 합계에 더해진다
+  const past =
+    refs.transactions > 0
+      ? added
+        ? '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요.'
+        : '옮긴 내역이 지출 합계에서 빠져서 지난 달 지출 합계가 줄어요.'
+      : null
+  const future =
+    refs.rules > 0
+      ? `${past ? '반복 항목도' : '옮긴 반복 항목은'} 앞으로 지출 합계${added ? '에 더해져요.' : '에서 빠져요.'}`
+      : null
+  return [past, future].filter(Boolean).join(' ') || null
 }

@@ -7,6 +7,7 @@ import {
   useUpdateCategory,
 } from '../data/queries'
 import type { Category, CategoryPatch, TransactionType } from '../data/types'
+import { moveTotalWarning } from '../lib/ledger'
 
 interface Props {
   categories: readonly Category[]
@@ -58,13 +59,8 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
         ? `이 분류의 내역 ${transactions}건을 어느 분류로 옮길까요?`
         : `이 분류를 쓰는 반복 항목 ${rules}개를 어느 분류로 옮길까요?`
 
-  // 지출 합계 제외 설정이 다르면 지난 달 합계가 바뀐다
-  const totalWarning =
-    used && transactions > 0 && target && category.excludeFromTotal !== target.excludeFromTotal
-      ? category.excludeFromTotal
-        ? '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요.'
-        : '옮긴 내역이 지출 합계에서 빠져서 지난 달 지출 합계가 줄어요.'
-      : null
+  // 지출 합계 제외 설정이 다르면 지난 달 합계(내역)나 앞으로의 합계(반복 항목)가 바뀐다
+  const totalWarning = used && target ? moveTotalWarning(category, target, references.data) : null
 
   return (
     <div className="category-delete">

@@ -1,0 +1,7 @@
+<!-- apple-touch-icon 원본. iOS가 모서리를 깎으므로 바탕을 꽉 채운다 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#FFFFFF"/>
+  <path d="M12 19h40M12 29h40M12 39h20" stroke="#191F28" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="44" cy="44" r="13" fill="#1D4ED8"/>
+  <path d="M44 38.5v11M38.5 44h11" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+</svg>

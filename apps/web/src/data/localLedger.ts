@@ -1,7 +1,14 @@
 import { isValidIsoDate, isInMonth, type YearMonth } from '../lib/date'
 import { isValidAmount } from '../lib/money'
 import { defaultCategories } from './defaultCategories'
-import type { Category, Transaction, TransactionInput } from './types'
+import type {
+  Category,
+  CategoryPatch,
+  NewCategoryInput,
+  Transaction,
+  TransactionInput,
+  TransactionType,
+} from './types'
 
 // 서버(apps/api)가 생기기 전까지 쓰는 브라우저 저장소.
 // 함수 모양을 나중의 API 호출과 같게(Promise 반환) 맞춰 두어,
@@ -11,6 +18,7 @@ export const STORAGE_KEY = 'gagyeboo:v1'
 
 const MEMO_MAX = 200
 const PAYMENT_MAX = 30
+export const CATEGORY_NAME_MAX = 20
 
 export interface StorageLike {
   getItem(key: string): string | null
@@ -98,11 +106,83 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     }
   }
 
+  /** 다듬은 분류 이름을 돌려준다. 같은 유형 안에서 이름이 겹치면(자기 자신 제외) 막는다 */
+  function validateCategoryName(
+    state: LedgerState,
+    type: TransactionType,
+    name: string,
+    selfId?: string,
+  ): string {
+    const trimmed = name.trim()
+    if (trimmed === '') throw new LedgerError('분류 이름을 입력하세요.')
+    if ([...trimmed].length > CATEGORY_NAME_MAX) {
+      throw new LedgerError(`분류 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
+    }
+    const key = trimmed.toLowerCase()
+    const same = state.categories.find(
+      (c) => c.type === type && c.id !== selfId && c.name.trim().toLowerCase() === key,
+    )
+    if (same?.hidden) {
+      throw new LedgerError('숨긴 분류에 같은 이름이 있어요. 분류 관리에서 다시 보이게 하세요.')
+    }
+    if (same) throw new LedgerError('이미 있는 분류예요.')
+    return trimmed
+  }
+
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
 
   return {
     async listCategories(): Promise<Category[]> {
       return [...load().categories].sort((a, b) => a.sortOrder - b.sortOrder)
+    },
+
+    /** 같은 유형 맨 뒤에 새 분류를 붙인다 */
+    async createCategory(input: NewCategoryInput): Promise<Category> {
+      if (input.type !== 'income' && input.type !== 'expense') {
+        throw new LedgerError('수입인지 지출인지 고르세요.')
+      }
+      const state = load()
+      const name = validateCategoryName(state, input.type, input.name)
+      const orders = state.categories.filter((c) => c.type === input.type).map((c) => c.sortOrder)
+      const category: Category = {
+        id: newId(),
+        type: input.type,
+        name,
+        sortOrder: orders.length > 0 ? Math.max(...orders) + 1 : 0,
+        hidden: false,
+        excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
+      }
+      state.categories.push(category)
+      save(state)
+      return category
+    },
+
+    /** 이름·숨김·합계 제외를 고친다. 분류는 지우지 않는다(내역이 가리키고 있으므로) */
+    async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
+      const state = load()
+      const index = state.categories.findIndex((c) => c.id === id)
+      if (index < 0) throw new LedgerError('없는 분류입니다.')
+      const current = state.categories[index]
+      const next: Category = { ...current }
+      if (patch.name !== undefined) {
+        next.name = validateCategoryName(state, current.type, patch.name, id)
+      }
+      if (patch.hidden !== undefined) {
+        // 모두 숨기면 그 유형으로 기록할 수 없으니 마지막 하나는 남긴다
+        const othersVisible = state.categories.some(
+          (c) => c.type === current.type && c.id !== id && !c.hidden,
+        )
+        if (patch.hidden && !current.hidden && !othersVisible) {
+          throw new LedgerError('보이는 분류가 하나는 있어야 해요.')
+        }
+        next.hidden = patch.hidden
+      }
+      if (patch.excludeFromTotal !== undefined) {
+        next.excludeFromTotal = current.type === 'expense' && patch.excludeFromTotal
+      }
+      state.categories[index] = next
+      save(state)
+      return next
     },
 
     async listTransactions(month: YearMonth): Promise<Transaction[]> {

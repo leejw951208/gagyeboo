@@ -1,0 +1,9 @@
+<!-- pwa-maskable-512 원본. 안드로이드가 잘라 내도 그림이 남게 가운데 80% 안에 넣는다 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#FFFFFF"/>
+  <g transform="translate(6.4 6.4) scale(0.8)">
+    <path d="M12 19h40M12 29h40M12 39h20" stroke="#191F28" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="44" cy="44" r="13" fill="#1D4ED8"/>
+    <path d="M44 38.5v11M38.5 44h11" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

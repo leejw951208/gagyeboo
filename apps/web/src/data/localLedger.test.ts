@@ -101,6 +101,113 @@ describe('createLocalLedger', () => {
     expect(await ledger.categoryUsage()).toEqual({ 'expense-2': 2, 'expense-1': 1 })
     expect(await ledger.paymentMethods()).toEqual(['현금', '신한카드'])
   })
+
+  it('분류를 추가하면 같은 유형 맨 뒤에 붙고 기록에 쓸 수 있다', async () => {
+    const ledger = make()
+    const coffee = await ledger.createCategory({ type: 'expense', name: '  커피 ' })
+    expect(coffee).toMatchObject({
+      id: 'id-1',
+      type: 'expense',
+      name: '커피',
+      hidden: false,
+      excludeFromTotal: false,
+    })
+    const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
+    expect(expenses.at(-1)?.id).toBe('id-1')
+    expect(coffee.sortOrder).toBe(Math.max(...expenses.slice(0, -1).map((c) => c.sortOrder)) + 1)
+    await expect(
+      ledger.createTransaction({ ...lunch, categoryId: coffee.id }),
+    ).resolves.toMatchObject({ categoryId: 'id-1' })
+  })
+
+  it('분류 이름이 비었거나 길거나 겹치면 만들지 않는다', async () => {
+    const ledger = make()
+    await expect(ledger.createCategory({ type: 'expense', name: '   ' })).rejects.toThrow(
+      '분류 이름을 입력하세요',
+    )
+    await expect(ledger.createCategory({ type: 'expense', name: '가'.repeat(21) })).rejects.toThrow(
+      '20자',
+    )
+    await expect(ledger.createCategory({ type: 'expense', name: ' 외식 ' })).rejects.toThrow(
+      '이미 있는 분류',
+    )
+    // 다른 유형에는 같은 이름을 쓸 수 있다 (기본 '기타'가 양쪽에 있음)
+    await expect(ledger.createCategory({ type: 'income', name: '외식' })).resolves.toMatchObject({
+      type: 'income',
+    })
+    await expect(
+      ledger.createCategory({ type: 'expense', name: '가'.repeat(20) }),
+    ).resolves.toBeTruthy()
+  })
+
+  it('숨긴 분류와 이름이 겹치면 다시 보이게 하라고 알려 준다', async () => {
+    const ledger = make()
+    await ledger.updateCategory('expense-10', { hidden: true }) // 교육
+    await expect(ledger.createCategory({ type: 'expense', name: '교육' })).rejects.toThrow(
+      '숨긴 분류에 같은 이름',
+    )
+  })
+
+  it('수입 분류는 지출 합계 제외를 켤 수 없다', async () => {
+    const ledger = make()
+    const bonus = await ledger.createCategory({
+      type: 'income',
+      name: '상여',
+      excludeFromTotal: true,
+    })
+    expect(bonus.excludeFromTotal).toBe(false)
+    expect((await ledger.updateCategory(bonus.id, { excludeFromTotal: true })).excludeFromTotal).toBe(
+      false,
+    )
+  })
+
+  it('분류 이름을 바꾸거나 숨겨도 그 분류의 내역은 그대로 남는다', async () => {
+    const ledger = make()
+    await ledger.createTransaction(lunch) // expense-2 외식
+    const renamed = await ledger.updateCategory('expense-2', { name: '외식·배달' })
+    expect(renamed.name).toBe('외식·배달')
+    await ledger.updateCategory('expense-2', { hidden: true })
+    expect(await ledger.listTransactions('2026-11')).toHaveLength(1)
+    expect((await ledger.listCategories()).find((c) => c.id === 'expense-2')).toMatchObject({
+      name: '외식·배달',
+      hidden: true,
+    })
+    // 자기 이름 그대로 저장하는 건 중복이 아니다
+    await expect(ledger.updateCategory('expense-2', { name: '외식·배달' })).resolves.toBeTruthy()
+    await expect(ledger.updateCategory('expense-1', { name: '외식·배달' })).rejects.toThrow(
+      '숨긴 분류에 같은 이름',
+    )
+  })
+
+  it('지출 합계 제외를 켜고 끌 수 있다', async () => {
+    const ledger = make()
+    expect((await ledger.updateCategory('expense-1', { excludeFromTotal: true })).excludeFromTotal).toBe(
+      true,
+    )
+    expect(
+      (await ledger.updateCategory('expense-1', { excludeFromTotal: false })).excludeFromTotal,
+    ).toBe(false)
+  })
+
+  it('유형마다 보이는 분류를 하나는 남긴다', async () => {
+    const ledger = make()
+    await ledger.updateCategory('income-1', { hidden: true })
+    await ledger.updateCategory('income-2', { hidden: true })
+    await ledger.updateCategory('income-3', { hidden: true })
+    await expect(ledger.updateCategory('income-4', { hidden: true })).rejects.toThrow(
+      '보이는 분류가 하나는',
+    )
+    await expect(ledger.updateCategory('income-1', { hidden: false })).resolves.toMatchObject({
+      hidden: false,
+    })
+    await expect(ledger.updateCategory('income-4', { hidden: true })).resolves.toMatchObject({
+      hidden: true,
+    })
+  })
+
+  it('없는 분류는 고칠 수 없다', async () => {
+    await expect(make().updateCategory('nope', { name: '새 이름' })).rejects.toThrow('없는 분류')
+  })
 })
 
 describe('uuidV4', () => {

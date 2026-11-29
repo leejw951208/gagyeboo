@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
+import { CategoryManager } from './components/CategoryManager'
 import { EntrySheet } from './components/EntrySheet'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
@@ -41,6 +42,7 @@ export default function App() {
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
   const [editing, setEditing] = useState<Editing>(null)
+  const [managing, setManaging] = useState(false)
 
   const categories = useCategories()
   const usage = useCategoryUsage()
@@ -62,6 +64,9 @@ export default function App() {
         </header>
         <MonthSummary totals={totals} previous={previousTotals} />
         <div className="sidebar-foot">
+          <button type="button" className="text-button" onClick={() => setManaging(true)}>
+            분류 관리
+          </button>
           <button
             type="button"
             className="text-button"
@@ -117,11 +122,11 @@ export default function App() {
 
       <button
         type="button"
-        className="seal"
+        className="record-button"
         aria-label="새 내역 기록"
         onClick={() => setEditing({ tx: null })}
       >
-        <span aria-hidden="true">기록</span>
+        <span aria-hidden="true">+</span>기록
       </button>
 
       {editing && (
@@ -133,6 +138,10 @@ export default function App() {
           onClose={() => setEditing(null)}
           onSaved={(saved) => setMonth(monthOf(saved.date))}
         />
+      )}
+
+      {managing && (
+        <CategoryManager categories={categories.data ?? []} onClose={() => setManaging(false)} />
       )}
     </div>
   )

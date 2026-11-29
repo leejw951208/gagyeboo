@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useEffect, useMemo } from 'react'
 import type { YearMonth } from '../lib/date'
 import { STORAGE_KEY, createLocalLedger, type StorageLike } from './localLedger'
-import type { Category, TransactionInput } from './types'
+import type { Category, CategoryPatch, NewCategoryInput, TransactionInput } from './types'
 
 // 데이터는 모두 TanStack Query로 읽는다. 지금은 브라우저 저장소를 쓰지만,
 // API가 생기면 ledger 구현만 fetch로 바꾸고 이 훅들은 그대로 쓴다.
@@ -72,6 +72,23 @@ export function useSaveTransaction() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string | null; input: TransactionInput }) =>
       id === null ? ledger.createTransaction(input) : ledger.updateTransaction(id, input),
+    onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
+  })
+}
+
+export function useCreateCategory() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: NewCategoryInput) => ledger.createCategory(input),
+    onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
+  })
+}
+
+export function useUpdateCategory() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: CategoryPatch }) =>
+      ledger.updateCategory(id, patch),
     onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
   })
 }

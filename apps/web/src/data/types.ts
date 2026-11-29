@@ -15,6 +15,16 @@ export interface Category {
   excludeFromTotal: boolean
 }
 
+/** 새 분류. 수입 분류의 excludeFromTotal은 항상 false로 저장된다 */
+export interface NewCategoryInput {
+  type: TransactionType
+  name: string
+  excludeFromTotal?: boolean
+}
+
+/** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다 */
+export type CategoryPatch = Partial<Pick<Category, 'name' | 'hidden' | 'excludeFromTotal'>>
+
 export interface TransactionInput {
   type: TransactionType
   /** 원 단위 양의 정수 */

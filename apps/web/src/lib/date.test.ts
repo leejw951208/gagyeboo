@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMonths,
+  calendarWeeks,
   dayLabel,
   isValidIsoDate,
   monthLabel,
@@ -54,5 +55,36 @@ describe('라벨', () => {
     expect(monthLabel('2026-03')).toBe('2026년 3월')
     expect(dayLabel('2026-11-28')).toBe('28일 토요일')
     expect(monthOf('2026-11-28')).toBe('2026-11')
+  })
+})
+
+describe('calendarWeeks', () => {
+  it('1일이 일요일인 달은 빈칸 없이 시작한다', () => {
+    const weeks = calendarWeeks('2026-11')
+    expect(weeks).toHaveLength(5)
+    expect(weeks[0]).toEqual([
+      '2026-11-01',
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+      '2026-11-06',
+      '2026-11-07',
+    ])
+    expect(weeks[4]).toEqual(['2026-11-29', '2026-11-30', null, null, null, null, null])
+  })
+
+  it('1일이 토요일이면 앞에 빈칸 6개', () => {
+    const weeks = calendarWeeks('2026-08')
+    expect(weeks).toHaveLength(6)
+    expect(weeks[0]).toEqual([null, null, null, null, null, null, '2026-08-01'])
+    expect(weeks.every((w) => w.length === 7)).toBe(true)
+  })
+
+  it('2월 말일 뒤는 빈칸', () => {
+    const weeks = calendarWeeks('2027-02')
+    expect(weeks[0][0]).toBeNull()
+    expect(weeks[0][1]).toBe('2027-02-01')
+    expect(weeks.at(-1)).toEqual(['2027-02-28', null, null, null, null, null, null])
   })
 })

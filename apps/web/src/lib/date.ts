@@ -80,3 +80,15 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000
 export function msUntilNextKstMidnight(now: Date = new Date()): number {
   return DAY_MS - ((now.getTime() + KST_OFFSET_MS) % DAY_MS)
 }
+
+/** 달력 칸: 일요일 시작, 주마다 7칸. 그달이 아닌 칸은 null */
+export function calendarWeeks(month: YearMonth): (IsoDate | null)[][] {
+  const [y, m] = month.split('-').map(Number)
+  const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
+  const cells: (IsoDate | null)[] = Array.from({ length: firstWeekday }, () => null)
+  for (let d = 1; d <= daysInMonth(y, m); d++) cells.push(`${month}-${pad2(d)}`)
+  while (cells.length % 7 !== 0) cells.push(null)
+  const weeks: (IsoDate | null)[][] = []
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
+  return weeks
+}

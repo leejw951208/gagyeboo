@@ -29,6 +29,7 @@ interface DeletePanelProps {
   category: Category
   categories: readonly Category[]
   onCancel: () => void
+  onDeleted: () => void
   onError: (message: string) => void
 }
 
@@ -36,7 +37,13 @@ interface DeletePanelProps {
  * 분류 삭제 확인. 그 분류를 쓰는 내역·반복 항목이 있으면 같은 유형의 다른 분류로 옮긴 뒤 지운다.
  * 기록이 사라지거나 지난 합계가 조용히 바뀌지 않게 하려는 것이다.
  */
-function CategoryDeletePanel({ category, categories, onCancel, onError }: DeletePanelProps) {
+function CategoryDeletePanel({
+  category,
+  categories,
+  onCancel,
+  onDeleted,
+  onError,
+}: DeletePanelProps) {
   const ids = useId()
   const references = useCategoryReferences(category.id, true)
   const remove = useDeleteCategory()
@@ -104,7 +111,10 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
           disabled={remove.isPending}
           onClick={() =>
             // 휴지통 내역만 있어도 옮겨야 하므로 고른 분류를 늘 함께 보낸다(쓰지 않으면 무시된다)
-            remove.mutate({ id: category.id, moveTo }, { onError: (err) => onError(err.message) })
+            remove.mutate(
+              { id: category.id, moveTo },
+              { onSuccess: onDeleted, onError: (err) => onError(err.message) },
+            )
           }
         >
           {used ? '옮기고 삭제' : '삭제'}
@@ -124,13 +134,22 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
 export function CategoryManager({ categories, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const editRef = useRef<HTMLInputElement>(null)
-  // 고치는 줄의 연필 버튼. 입력칸이 사라질 때 포커스를 여기로 돌린다
-  const pencilRef = useRef<HTMLButtonElement>(null)
+  // 줄마다 연필·휴지통 버튼. 누른 버튼이나 입력칸이 사라질 때 포커스를 돌려줄 곳이다
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
+  const rowButton = (key: string) => (el: HTMLButtonElement) => {
+    rowButtons.current.set(key, el)
+    return () => {
+      rowButtons.current.delete(key)
+    }
+  }
+  const focusRowButton = (key: string) => rowButtons.current.get(key)?.focus()
   const addRef = useRef<HTMLInputElement>(null)
   const ids = useId()
 
   const [type, setType] = useState<TransactionType>('expense')
   const [editingId, setEditingId] = useState<string | null>(null)
+  // 저장이 끝났을 때 그 줄이 아직 열려 있는지 보려고 최신 값을 둔다
+  const editingRef = useRef(editingId)
   const [draftName, setDraftName] = useState('')
   const [draftExclude, setDraftExclude] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -150,6 +169,7 @@ export function CategoryManager({ categories, onClose }: Props) {
   }, [])
 
   useEffect(() => {
+    editingRef.current = editingId
     if (editingId) editRef.current?.focus()
   }, [editingId])
 
@@ -170,8 +190,8 @@ export function CategoryManager({ categories, onClose }: Props) {
   }
 
   /** 고치던 내용은 버리고 닫는다. 입력칸에 있던 포커스는 그 줄 연필로 옮긴다 */
-  function closeEdit() {
-    pencilRef.current?.focus()
+  function closeEdit(id: string) {
+    focusRowButton(`${id}:pencil`)
     setEditingId(null)
     setError(null)
   }
@@ -179,7 +199,7 @@ export function CategoryManager({ categories, onClose }: Props) {
   /** 연필: 열려 있으면 닫고, 아니면 그 줄을 연다. 한 번에 한 줄만 */
   function toggleEdit(category: Category) {
     if (editingId === category.id) {
-      closeEdit()
+      closeEdit(category.id)
       return
     }
     setEditingId(category.id)
@@ -206,16 +226,28 @@ export function CategoryManager({ categories, onClose }: Props) {
       category.type === 'expense'
         ? { name: draftName, excludeFromTotal: draftExclude }
         : { name: draftName }
+    // 저장하는 사이 다른 줄을 열었으면 그 줄은 건드리지 않는다
+    const stillOpen = () => editingRef.current === category.id
     update.mutate(
       { id: category.id, patch },
       {
-        onSuccess: closeEdit,
+        onSuccess: () => {
+          if (stillOpen()) closeEdit(category.id)
+        },
         onError: (err) => {
           setError({ where: category.id, message: err.message })
-          editRef.current?.focus()
+          if (stillOpen()) editRef.current?.focus()
         },
       },
     )
+  }
+
+  /** 지운 줄 대신 옆 줄(아래, 없으면 위) 연필로 포커스를 옮긴다 */
+  function afterDelete(category: Category) {
+    const index = list.findIndex((c) => c.id === category.id)
+    const neighbor = list[index + 1] ?? list[index - 1]
+    if (neighbor) focusRowButton(`${neighbor.id}:pencil`)
+    setDeletingId(null)
   }
 
   const deletePanel = (category: Category) =>
@@ -223,7 +255,11 @@ export function CategoryManager({ categories, onClose }: Props) {
       <CategoryDeletePanel
         category={category}
         categories={categories}
-        onCancel={() => setDeletingId(null)}
+        onCancel={() => {
+          focusRowButton(`${category.id}:trash`)
+          setDeletingId(null)
+        }}
+        onDeleted={() => afterDelete(category)}
         onError={(message) => setError({ where: category.id, message })}
       />
     )
@@ -294,7 +330,21 @@ export function CategoryManager({ categories, onClose }: Props) {
               editing && category.type === 'expense' && draftExclude !== category.excludeFromTotal
             // 연필 버튼은 늘 같은 자리에 둬서, 열고 닫아도 포커스가 그대로 남게 한다
             return (
-              <li key={category.id} className="category-item" data-editing={editing}>
+              <li
+                key={category.id}
+                className="category-item"
+                // 고치는 줄 안 어디서든(입력칸·칩·저장·연필) Escape는 시트가 아니라 고치기만 닫는다
+                onKeyDown={
+                  editing
+                    ? (event) => {
+                        if (event.key !== 'Escape') return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        closeEdit(category.id)
+                      }
+                    : undefined
+                }
+              >
                 {editing ? (
                   <form id={formId} className="category-edit" onSubmit={(e) => save(e, category)}>
                     <input
@@ -305,7 +355,6 @@ export function CategoryManager({ categories, onClose }: Props) {
                       autoComplete="off"
                       value={draftName}
                       onChange={(e) => setDraftName(e.target.value)}
-                      onKeyDown={onEscape(closeEdit)}
                     />
                     {category.type === 'expense' && (
                       <button
@@ -336,10 +385,10 @@ export function CategoryManager({ categories, onClose }: Props) {
                   </button>
                 )}
                 <button
-                  ref={editing ? pencilRef : undefined}
+                  ref={rowButton(`${category.id}:pencil`)}
                   type="button"
                   className="row-icon"
-                  aria-label={`${category.name} 수정`}
+                  aria-label={editing ? `${category.name} 수정 취소` : `${category.name} 수정`}
                   aria-expanded={editing}
                   onClick={() => toggleEdit(category)}
                 >
@@ -347,6 +396,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                 </button>
                 {!editing && (
                   <button
+                    ref={rowButton(`${category.id}:trash`)}
                     type="button"
                     className="row-icon row-icon-danger"
                     aria-label={`${category.name} 삭제`}

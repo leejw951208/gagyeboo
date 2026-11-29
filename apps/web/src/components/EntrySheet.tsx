@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useDeleteTransaction, useSaveTransaction } from '../data/queries'
+import { CATEGORY_NAME_MAX } from '../data/localLedger'
+import { useCreateCategory, useDeleteTransaction, useSaveTransaction } from '../data/queries'
 import type { Category, Transaction, TransactionType } from '../data/types'
 import { todayKST } from '../lib/date'
 import { addAmount, formatNumber, parseAmountInput } from '../lib/money'
@@ -26,6 +27,7 @@ const SUGGESTED_PAYMENTS = ['현금', '체크카드', '신용카드', '계좌이
 export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onSaved }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
+  const newNameRef = useRef<HTMLInputElement>(null)
   const ids = useId()
 
   const [type, setType] = useState<TransactionType>(tx?.type ?? 'expense')
@@ -36,9 +38,17 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
   const [memo, setMemo] = useState(tx?.memo ?? '')
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // 기록하다가 맞는 분류가 없으면 그 자리에서 만든다
+  const [adding, setAdding] = useState(false)
+  const [newName, setNewName] = useState('')
 
   const save = useSaveTransaction()
   const remove = useDeleteTransaction()
+  const createCategory = useCreateCategory()
+
+  useEffect(() => {
+    if (adding) newNameRef.current?.focus()
+  }, [adding])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -66,6 +76,25 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
   function changeType(next: TransactionType) {
     setType(next)
     if (categories.find((c) => c.id === categoryId)?.type !== next) setCategoryId(null)
+  }
+
+  function addCategory() {
+    if (createCategory.isPending) return
+    createCategory.mutate(
+      { type, name: newName },
+      {
+        onSuccess: (created) => {
+          setCategoryId(created.id)
+          setNewName('')
+          setAdding(false)
+          setError(null)
+        },
+        onError: (err) => {
+          setError(err.message)
+          newNameRef.current?.focus()
+        },
+      },
+    )
   }
 
   function submit(event: FormEvent) {
@@ -189,7 +218,49 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
               <span>{category.name}</span>
             </label>
           ))}
+          <button
+            type="button"
+            className="chip-add"
+            aria-expanded={adding}
+            onClick={() => setAdding((open) => !open)}
+          >
+            + 새 분류
+          </button>
         </fieldset>
+        {adding && (
+          <div className="category-add">
+            <div className="category-add-row">
+              <input
+                ref={newNameRef}
+                aria-label="새 분류 이름"
+                maxLength={CATEGORY_NAME_MAX}
+                placeholder="예: 커피"
+                enterKeyHint="done"
+                autoComplete="off"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    // 바깥 기록 폼이 제출되지 않게 막는다. 한글 조합 중 Enter는 조합만 끝낸다
+                    e.preventDefault()
+                    if (!e.nativeEvent.isComposing) addCategory()
+                  } else if (e.key === 'Escape') {
+                    // 시트는 그대로 두고 입력 줄만 닫는다
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setAdding(false)
+                  }
+                }}
+              />
+              <button type="button" onClick={addCategory} disabled={createCategory.isPending}>
+                추가
+              </button>
+            </div>
+            <p className="category-add-hint">
+              {type === 'expense' ? '지출' : '수입'} 분류로 추가돼요
+            </p>
+          </div>
+        )}
 
         <div className="fields">
           <label className="field">

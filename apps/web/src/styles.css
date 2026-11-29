@@ -699,6 +699,71 @@ button:disabled {
   border-color: var(--ink-soft);
 }
 
+.chip {
+  max-width: 100%;
+}
+
+.chip-add {
+  padding: 7px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.chip-add[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+
+/* 새 분류 입력 줄: 기록 화면과 분류 관리 화면이 같이 쓴다 */
+.category-add {
+  display: grid;
+  gap: 4px;
+}
+
+.sheet-body > .category-add {
+  margin-top: -8px;
+}
+
+.category-add-row {
+  display: flex;
+  gap: 8px;
+}
+
+.category-add-row input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: 10px;
+  background: var(--field);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+.category-add-row input:focus-visible {
+  outline: none;
+}
+
+.category-add-row button {
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.category-add-hint {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
 .chip input:checked + span {
   border-color: var(--accent);
   background: var(--accent);

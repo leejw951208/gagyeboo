@@ -689,7 +689,7 @@ button:disabled {
   outline: none;
 }
 
-.alloc-amount input:disabled {
+.alloc-amount input:read-only {
   background: var(--rule-soft);
 }
 
@@ -700,6 +700,7 @@ button:disabled {
 }
 
 .alloc-chip {
+  display: inline-block;
   max-width: 100%;
   padding: 6px 12px;
   border: 1px solid var(--rule);
@@ -713,10 +714,6 @@ button:disabled {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-.alloc-chip:disabled {
-  color: var(--ink-soft);
 }
 
 .alloc-chip-plain {

@@ -31,8 +31,13 @@ interface Picking {
   from: string | null
 }
 
-const toDraft = (allocation: Allocation): DraftGroup[] =>
-  allocation.groups.map((g) => ({ key: g.id, ...g, categoryIds: [...g.categoryIds] }))
+/** 지금 없는 분류(옛 앱 버전에서 지운 분류 등)는 빼고 시작한다. 남기면 빈 칩이 생기고 저장이 막힌다 */
+const toDraft = (allocation: Allocation, expenseIds: ReadonlySet<string>): DraftGroup[] =>
+  allocation.groups.map((g) => ({
+    key: g.id,
+    ...g,
+    categoryIds: g.categoryIds.filter((id) => expenseIds.has(id)),
+  }))
 
 const snapshot = (groups: readonly DraftGroup[]) =>
   JSON.stringify(groups.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds })))
@@ -47,8 +52,12 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   const ids = useId()
   const save = useSaveAllocation()
 
-  const [initial] = useState(() => snapshot(toDraft(allocation)))
-  const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(allocation))
+  const expenses = categories
+    .filter((c) => c.type === 'expense')
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+  const [initialDraft] = useState(() => toDraft(allocation, new Set(expenses.map((c) => c.id))))
+  const [initial] = useState(() => snapshot(initialDraft))
+  const [groups, setGroups] = useState<DraftGroup[]>(initialDraft)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
   const [picking, setPicking] = useState<Picking | null>(null)
@@ -56,6 +65,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   const [error, setError] = useState<string | null>(null)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const newKeys = useRef(0)
+  const keepEditingRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -66,9 +76,10 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     if (editingKey) nameRef.current?.focus()
   }, [editingKey])
 
-  const expenses = categories
-    .filter((c) => c.type === 'expense')
-    .sort((a, b) => a.sortOrder - b.sortOrder)
+  // 버릴지 묻는 칸은 시트 맨 아래라, 긴 시트에서도 보이게 그 칸으로 스크롤하고 포커스를 옮긴다
+  useEffect(() => {
+    if (confirmingDiscard) keepEditingRef.current?.focus()
+  }, [confirmingDiscard])
   const nameOf = new Map(expenses.map((c) => [c.id, c.name]))
   const bound = new Set(groups.flatMap((g) => g.categoryIds))
   const unmapped = expenses.filter((c) => !bound.has(c.id))
@@ -90,19 +101,21 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   }
 
   function startEdit(group: DraftGroup) {
-    closeEdit(false)
+    // 고치던 이름은 버리지 않고 반영한 뒤 다른 줄로 옮긴다(저장 버튼과 같은 기준)
+    closeEdit(true)
     setEditingKey(group.key)
     setDraftName(group.name)
     setPicking(null)
   }
 
-  /** 이름 고치기를 닫는다. 이름 없이 새로 만든 항목은 없던 일로 한다 */
+  /** 이름 고치기를 닫는다. 아무것도 넣지 않은 새 항목은 없던 일로 한다 */
   function closeEdit(apply: boolean) {
     const key = editingKey
     if (!key) return
     const group = groups.find((g) => g.key === key)
     const name = apply ? draftName.trim() : (group?.name ?? '')
-    if (group && group.id === null && name === '' && group.categoryIds.length === 0) {
+    const untouched = group && group.amount === 0 && group.categoryIds.length === 0
+    if (group && group.id === null && name === '' && untouched) {
       setGroups((prev) => prev.filter((g) => g.key !== key))
     } else if (apply) {
       update(key, { name })
@@ -124,7 +137,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   }
 
   function addGroup() {
-    closeEdit(false)
+    closeEdit(true)
     newKeys.current += 1
     const key = `new-${newKeys.current}`
     setGroups((prev) => [...prev, { key, id: null, name: '', amount: 0, categoryIds: [] }])
@@ -196,18 +209,23 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     )
   }
 
-  const chip = (categoryId: string, from: string | null) => (
-    <button
-      key={categoryId}
-      type="button"
-      className="alloc-chip"
-      aria-expanded={picking?.categoryId === categoryId}
-      disabled={readOnly}
-      onClick={() => togglePick(categoryId, from)}
-    >
-      {nameOf.get(categoryId)}
-    </button>
-  )
+  // 읽기 전용(지난달)에서는 묶음을 또렷하게 보여 주려고 버튼 대신 글자로 둔다
+  const chip = (categoryId: string, from: string | null) =>
+    readOnly ? (
+      <span key={categoryId} className="alloc-chip">
+        {nameOf.get(categoryId)}
+      </span>
+    ) : (
+      <button
+        key={categoryId}
+        type="button"
+        className="alloc-chip"
+        aria-expanded={picking?.categoryId === categoryId}
+        onClick={() => togglePick(categoryId, from)}
+      >
+        {nameOf.get(categoryId)}
+      </button>
+    )
 
   return (
     <dialog
@@ -264,22 +282,22 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
                       <CheckIcon />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="row-icon"
-                    aria-label={editing ? `${label} 이름 수정 취소` : `${label} 이름 수정`}
-                    aria-expanded={editing}
-                    disabled={readOnly}
-                    onClick={() => (editing ? closeEdit(false) : startEdit(group))}
-                  >
-                    <PencilIcon />
-                  </button>
-                  {!editing && (
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="row-icon"
+                      aria-label={editing ? `${label} 이름 수정 취소` : `${label} 이름 수정`}
+                      aria-expanded={editing}
+                      onClick={() => (editing ? closeEdit(false) : startEdit(group))}
+                    >
+                      <PencilIcon />
+                    </button>
+                  )}
+                  {!editing && !readOnly && (
                     <button
                       type="button"
                       className="row-icon row-icon-danger"
                       aria-label={`${label} 삭제`}
-                      disabled={readOnly}
                       onClick={() => removeGroup(group.key)}
                     >
                       <TrashIcon />
@@ -294,7 +312,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
                     autoComplete="off"
                     aria-label={`${label} 계획 금액`}
                     placeholder="0"
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     value={group.amount === 0 ? '' : formatNumber(group.amount)}
                     onChange={(event) => {
                       const next = parseAmountInput(event.target.value)
@@ -361,6 +379,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
                   버리기
                 </button>
                 <button
+                  ref={keepEditingRef}
                   type="button"
                   className="secondary-button"
                   onClick={() => setConfirmingDiscard(false)}

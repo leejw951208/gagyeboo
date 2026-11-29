@@ -1,0 +1,104 @@
+import type { Category, Transaction } from '../data/types'
+import type { IsoDate } from './date'
+
+// 월 집계 규칙
+// - 수입: income 거래의 합
+// - 지출: expense 거래 중 `excludeFromTotal`이 꺼진 분류의 합
+// - 합계 제외: expense 거래 중 `excludeFromTotal`이 켜진 분류의 합 (저축 등)
+// - 남은 돈: 수입 - 지출
+
+export type CategoryMap = ReadonlyMap<string, Category>
+
+export interface Totals {
+  income: number
+  expense: number
+  excludedExpense: number
+  remaining: number
+}
+
+export function isExcluded(tx: Transaction, categories: CategoryMap): boolean {
+  return tx.type === 'expense' && categories.get(tx.categoryId)?.excludeFromTotal === true
+}
+
+export function summarize(txs: readonly Transaction[], categories: CategoryMap): Totals {
+  let income = 0
+  let expense = 0
+  let excludedExpense = 0
+  for (const tx of txs) {
+    if (tx.type === 'income') income += tx.amount
+    else if (isExcluded(tx, categories)) excludedExpense += tx.amount
+    else expense += tx.amount
+  }
+  return { income, expense, excludedExpense, remaining: income - expense }
+}
+
+export interface DayGroup extends Totals {
+  date: IsoDate
+  items: Transaction[]
+}
+
+/** 날짜별로 묶는다. 최근 날짜가 위, 같은 날은 나중에 적은 것이 위 */
+export function groupByDay(txs: readonly Transaction[], categories: CategoryMap): DayGroup[] {
+  const byDate = new Map<IsoDate, Transaction[]>()
+  for (const tx of txs) {
+    const list = byDate.get(tx.date)
+    if (list) list.push(tx)
+    else byDate.set(tx.date, [tx])
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, items]) => {
+      const sorted = [...items].sort((a, b) =>
+        a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+      )
+      return { date, items: sorted, ...summarize(sorted, categories) }
+    })
+}
+
+export interface CategoryShare {
+  categoryId: string
+  name: string
+  amount: number
+  count: number
+  /** 지출 합계 대비 비율(0~1). 합계 제외 분류는 0 */
+  share: number
+}
+
+export interface CategoryBreakdown {
+  counted: CategoryShare[]
+  excluded: CategoryShare[]
+  total: number
+}
+
+/** 분류별 지출. 금액이 큰 순서 */
+export function expenseByCategory(
+  txs: readonly Transaction[],
+  categories: CategoryMap,
+): CategoryBreakdown {
+  const sums = new Map<string, { amount: number; count: number }>()
+  for (const tx of txs) {
+    if (tx.type !== 'expense') continue
+    const cur = sums.get(tx.categoryId) ?? { amount: 0, count: 0 }
+    cur.amount += tx.amount
+    cur.count += 1
+    sums.set(tx.categoryId, cur)
+  }
+
+  const counted: CategoryShare[] = []
+  const excluded: CategoryShare[] = []
+  let total = 0
+  for (const [categoryId, { amount, count }] of sums) {
+    const category = categories.get(categoryId)
+    const row = { categoryId, name: category?.name ?? '분류 없음', amount, count, share: 0 }
+    if (category?.excludeFromTotal) excluded.push(row)
+    else {
+      counted.push(row)
+      total += amount
+    }
+  }
+
+  const byAmount = (a: CategoryShare, b: CategoryShare) =>
+    b.amount - a.amount || a.name.localeCompare(b.name, 'ko')
+  for (const row of counted) row.share = total > 0 ? row.amount / total : 0
+  return { counted: counted.sort(byAmount), excluded: excluded.sort(byAmount), total }
+}

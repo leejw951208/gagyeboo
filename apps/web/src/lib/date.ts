@@ -1,0 +1,63 @@
+// 거래일은 시간 없는 날짜(YYYY-MM-DD)이고 한국 시간 기준이다.
+// 한 달은 1일부터 말일까지로 고정한다.
+
+/** 'YYYY-MM-DD' */
+export type IsoDate = string
+/** 'YYYY-MM' */
+export type YearMonth = string
+
+const KST_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** 한국 시간 기준 오늘 날짜 */
+export function todayKST(now: Date = new Date()): IsoDate {
+  const parts = KST_PARTS.formatToParts(now)
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+export function isValidIsoDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  return (
+    date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+  )
+}
+
+export function monthOf(date: IsoDate): YearMonth {
+  return date.slice(0, 7)
+}
+
+export function isInMonth(date: IsoDate, month: YearMonth): boolean {
+  return monthOf(date) === month
+}
+
+export function addMonths(month: YearMonth, delta: number): YearMonth {
+  const [y, m] = month.split('-').map(Number)
+  const index = y * 12 + (m - 1) + delta
+  return `${Math.floor(index / 12)}-${pad2((index % 12) + 1)}`
+}
+
+/** '2026-11' → '2026년 11월' */
+export function monthLabel(month: YearMonth): string {
+  const [y, m] = month.split('-').map(Number)
+  return `${y}년 ${m}월`
+}
+
+/** '2026-11-28' → '28일 토요일' */
+export function dayLabel(date: IsoDate): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+  return `${d}일 ${weekday}요일`
+}

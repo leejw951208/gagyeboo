@@ -1,0 +1,12 @@
+{
+  "name": "gagyeboo",
+  "private": true,
+  "packageManager": "pnpm@12.9.1",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "preview": "pnpm --filter web preview",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint"
+  }
+}

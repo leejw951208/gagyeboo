@@ -1,0 +1,62 @@
+# 가계부 (gagyeboo)
+
+부부 두 사람이 한 장부를 함께 쓰는 PWA 가계부입니다.
+
+지금은 **첫 화면 버전**입니다. 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
+둘이 함께 쓰기(가입·초대·실시간 반영)는 API 서버(`apps/api`)를 붙이면서 만들 예정입니다.
+
+| PC | 휴대폰 | 기록 화면 |
+|---|---|---|
+| ![PC 화면](screenshots/desktop.png) | ![휴대폰 화면](screenshots/mobile.png) | ![기록 화면](screenshots/mobile-entry.png) |
+
+## 실행
+
+필요한 것: Node 24, pnpm 12 (pnpm 버전은 `package.json`의 `packageManager`에 고정)
+
+```sh
+pnpm install     # 의존성 설치 (처음 한 번)
+pnpm dev         # 개발 서버 → http://localhost:5173
+```
+
+같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고, 터미널에 나오는 `Network:` 주소로 접속합니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `pnpm dev` | 개발 서버 |
+| `pnpm test` | 단위 테스트 (Vitest) |
+| `pnpm lint` | 린트 (oxlint) |
+| `pnpm build` | 타입 검사 후 배포용 빌드 (`apps/web/dist`) |
+| `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함) |
+
+## 지금 되는 것
+
+- 지출·수입 기록: 금액 → 분류 → 저장. 빠른 금액 버튼(+1천 / +5천 / +1만), 자주 쓴 분류가 앞에 옴
+- 날짜(기본 오늘, 한국 시간), 결제수단 라벨(선택), 메모(선택)
+- 내역 고치기, 삭제(휴지통 방식으로 `deletedAt`만 기록)
+- 월별 내역: 날짜별로 묶고 일별 합계 표시, 지난달·다음 달 이동
+- 이번 달 합계: 수입 / 지출 / 남은 돈, 지난달 대비 지출 증감
+- 분류별 지출 비중
+- `지출 합계에서 제외` 분류(기본값: 저축)는 기록은 남기고 지출 합계에서 뺌
+- 이 달 내역 CSV 내보내기 (UTF-8 BOM, 엑셀에서 한글이 깨지지 않음)
+- 모바일 우선 화면, PC에서는 사이드바 레이아웃, 다크 모드(시스템 설정을 따름)
+- PWA 설치용 manifest·서비스 워커 (`pnpm build` 결과물에서 동작)
+
+전체 기능 범위와 단계(P1~P3)는 기획 문서 `docs/features.md`를 따릅니다.
+
+## 데이터
+
+- 브라우저 `localStorage`의 `gagyeboo:v1` 키 하나에 저장합니다. 다른 브라우저·기기와는 공유되지 않습니다.
+- 금액은 원 단위 정수, 날짜는 `YYYY-MM-DD`(한국 시간)로 다룹니다.
+- 저장된 데이터를 읽을 수 없으면 지우지 않고 `gagyeboo:v1:broken:<시각>` 키로 옮겨 둔 뒤 새로 시작합니다.
+
+## 구조
+
+```
+apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
+  src/lib                날짜(한국 시간)·금액·월 집계·CSV — 화면과 무관한 계산
+  src/data               데이터 모델, 브라우저 저장소(localLedger), TanStack Query 훅
+  src/components         화면 조각
+```
+
+화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 읽습니다.
+API 서버가 생기면 `localLedger.ts` 자리를 `fetch` 호출로 바꾸고, 화면 코드는 그대로 둡니다.

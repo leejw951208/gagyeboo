@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { addMonths, dayLabel, isValidIsoDate, monthLabel, monthOf, todayKST } from './date'
+
+describe('todayKST', () => {
+  it('UTC로는 전날이어도 한국 시간 날짜를 돌려준다', () => {
+    // 2026-11-30 00:30 KST = 2026-11-29 15:30 UTC
+    expect(todayKST(new Date('2026-11-29T15:30:00Z'))).toBe('2026-11-30')
+  })
+
+  it('한국 시간 자정 직전은 그날이다', () => {
+    // 2026-11-29 23:59 KST
+    expect(todayKST(new Date('2026-11-29T14:59:00Z'))).toBe('2026-11-29')
+  })
+})
+
+describe('addMonths', () => {
+  it('연도를 넘겨 앞뒤로 움직인다', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01')
+    expect(addMonths('2026-01', -1)).toBe('2025-12')
+    expect(addMonths('2026-11', 0)).toBe('2026-11')
+    expect(addMonths('2026-11', -23)).toBe('2024-12')
+  })
+})
+
+describe('isValidIsoDate', () => {
+  it('없는 날짜는 거른다', () => {
+    expect(isValidIsoDate('2026-02-28')).toBe(true)
+    expect(isValidIsoDate('2026-02-29')).toBe(false)
+    expect(isValidIsoDate('2028-02-29')).toBe(true)
+    expect(isValidIsoDate('2026-13-01')).toBe(false)
+    expect(isValidIsoDate('2026-1-01')).toBe(false)
+  })
+})
+
+describe('라벨', () => {
+  it('달과 날짜를 한국어로 쓴다', () => {
+    expect(monthLabel('2026-03')).toBe('2026년 3월')
+    expect(dayLabel('2026-11-28')).toBe('28일 토요일')
+    expect(monthOf('2026-11-28')).toBe('2026-11')
+  })
+})

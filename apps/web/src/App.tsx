@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
+import { RecurringManager } from './components/RecurringManager'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
@@ -46,6 +47,9 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>('list')
   const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
+  const [managingRecurring, setManagingRecurring] = useState(false)
+  // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
+  const [returnToRecurring, setReturnToRecurring] = useState(false)
 
   const categories = useCategories()
   const usage = useCategoryUsage()
@@ -53,6 +57,7 @@ export default function App() {
   const rules = useRecurringRules().data ?? []
   const entries = useMonthEntries(month, today).data ?? []
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
+  const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
 
   // 예정(날짜가 오기 전의 반복 회차)은 목록에만 보이고 합계·통계·CSV에서는 뺀다
   const txs = entries.filter((e) => !e.planned)
@@ -75,6 +80,13 @@ export default function App() {
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>
             분류 관리
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setManagingRecurring(true)}
+          >
+            반복 항목
           </button>
           <button
             type="button"
@@ -146,8 +158,33 @@ export default function App() {
           paymentMethods={paymentMethods.data ?? []}
           rules={rules}
           today={today}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null)
+            if (returnToRecurring) {
+              setReturnToRecurring(false)
+              setManagingRecurring(true)
+            }
+          }}
           onSaved={(savedDate) => setMonth(monthOf(savedDate))}
+        />
+      )}
+
+      {managingRecurring && (
+        <RecurringManager
+          rules={rules}
+          categories={categories.byId}
+          monthEntries={thisMonthEntries}
+          today={today}
+          onClose={() => setManagingRecurring(false)}
+          onAdd={() => {
+            setManagingRecurring(false)
+            setEditing({ kind: 'new', recurring: true })
+          }}
+          onEdit={(rule) => {
+            setManagingRecurring(false)
+            setReturnToRecurring(true)
+            setEditing({ kind: 'rule', rule })
+          }}
         />
       )}
 

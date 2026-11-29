@@ -35,14 +35,8 @@
 
 | 우선순위 | 기능 | 비고 |
 |---|---|---|
-| P1 | 이메일·비밀번호 가입, 표시 이름 ★ | |
-| P1 | 로그인 유지 ★ | |
-| P1 | 가계부 만들기 → 6자리 초대 코드로 배우자 초대 ★ | 1회용, 24시간 후 만료 |
-| P1 | 실시간 동기화 ★ | 한 명이 적으면 상대 화면에 바로 반영 |
-| P1 | 거래마다 작성자 표시 ★ | |
-| P2 | 멤버 내보내기 ★, 가계부 나가기 | |
-| P2 | 누가 더 썼나 보기 ★ | 참고용, 정산 기능 없음 |
-| P3 | 카카오·구글 로그인 | |
+| P1 | 로그인 없이 같은 장부 사용 ★ | 집 와이파이 안의 기기는 모두 서버(이 맥)의 장부 하나를 읽고 씀. 서버 기초와 분류 API 완료(백엔드 1단계) |
+| P1 | 실시간 동기화 ★ | 한 기기에서 적으면 다른 기기에 바로 반영 |
 
 ### 2.2 직접 입력
 
@@ -120,7 +114,7 @@
 | P1 | 달력 보기 ★ | 일별 합계 표시. 날짜를 누르면 그날 내역이 펼쳐지고 바로 입력 가능. 첫 화면 버전: 내역 위 버튼으로 목록↔달력, 칸에 줄인 금액(1.2만), 날짜를 누르면 그날 내역과 '+ 이 날 기록' 완료 |
 | P1 | 월 요약: 수입, 지출, 남은 돈, 지난달 대비 증감 ★ | |
 | P2 | 분류별 비중 ★, 최근 6개월 추이 ★ | |
-| P2 | 필터: 지출 / 수입 / 작성자 / 분류 / 결제수단 / 반복 / 휴지통 ★ | |
+| P2 | 필터: 지출 / 수입 / 분류 / 결제수단 / 반복 / 휴지통 ★ | |
 | P2 | 검색 | 메모, 가맹점 |
 | P2 | 살림 습관 지표 ★ | 돈 안 쓴 날 수, 하루 평균 지출, 가장 많이 쓴 날, 이번 달 기록 횟수 |
 | P2 | 고정 지출과 변동 지출 나눠 보기 | 반복 항목에서 온 지출과 그 외 지출 |
@@ -173,6 +167,7 @@
 | 매주 반복, 횟수로 끝내기 | 매월·매년만 쓰기로 결정 |
 | 반복 일시 중지, 끝난 반복 다시 살리기 | 삭제·종료 월로 대신하기로 결정 |
 | 항목별 이월(봉투 방식) | 매달 새로 시작하는 계획 대비 실제로 결정 |
+| 가입·로그인, 초대 코드, 작성자 표시, 멤버 관리, 누가 더 썼나, 소셜 로그인 | 집 와이파이 안에서만 쓰고 로그인을 두지 않기로 결정(서버 하나에 장부 하나) |
 | 분류 숨기기 | 삭제(내역은 다른 분류로 옮김)로 대신하기로 결정 |
 
 ---
@@ -180,7 +175,7 @@
 ## 4. 단계별 범위
 
 **1단계 (MVP): 둘이 함께 적고, 고정 수입·지출은 자동으로 쌓이고, 한 달을 볼 수 있다**
-- 가입·로그인, 초대 코드로 부부 공유, 실시간 동기화
+- 서버에 장부 저장(로그인 없음), 실시간 동기화
 - 지출·수입 직접 입력, 분류 관리(합계 제외 속성 포함), 결제수단 라벨
 - 반복 지출·수입 등록과 자동 기록(매월·매년), 반복 항목 목록
 - 내역 목록, 달력, 월 요약, 항목별 분배
@@ -202,19 +197,15 @@
 
 ## 5. 데이터 모델 초안
 
-금액은 모두 원 단위 정수로 저장한다. 월 집계는 달력 기준 1일~말일로 한다.
+금액은 모두 원 단위 정수로 저장한다. 월 집계는 달력 기준 1일~말일로 한다. 서버(이 맥) 하나에 장부 하나라 가계부·사용자 구분 컬럼이 없다. 표 정의는 `packages/shared/src/db/schema`에 있다.
 
 | 테이블 | 주요 컬럼 |
 |---|---|
-| `users` | id, email, display_name |
-| `households` | id, name |
-| `household_members` | household_id, user_id, joined_at (가계부당 최대 2명) |
-| `invites` | code, household_id, created_by, expires_at, used_at |
-| `categories` | id, household_id, type(수입/지출), name, sort_order, exclude_from_total |
-| `transactions` | id, household_id, type, amount, date, category_id, payment_method, merchant, memo, created_by, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
-| `recurring_rules` | id, household_id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date, created_by |
-| `allocations` | household_id, from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록) — 그 달부터 적용되는 분배 한 벌 |
-| `merchant_categories` | household_id, merchant, category_id (붙여넣기 분류 추천용) |
+| `categories` | id, type(수입/지출), name, sort_order, exclude_from_total |
+| `transactions` | id, type, amount, date, category_id, payment_method, merchant, memo, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
+| `recurring_rules` | id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date |
+| `allocations` | from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록) — 그 달부터 적용되는 분배 한 벌 |
+| `merchant_categories` | merchant, category_id (붙여넣기 분류 추천용) |
 
 - `transactions`의 (`recurring_rule_id`, `occurrence_date`)에 유니크 제약을 걸어 같은 회차가 두 번 기록되지 않게 한다.
 

@@ -7,8 +7,9 @@
 - pnpm 모노레포
   - `apps/web` — React + Vite SPA, PWA(`vite-plugin-pwa`)
   - `apps/api` — NestJS
-  - `packages/shared` — web·api 공통 타입과 zod 스키마
-- DB는 PostgreSQL + Drizzle ORM, 인증은 Better Auth(쿠키 세션), 실시간 반영은 SSE
+  - `packages/shared` — web·api 공통 DB 표 정의, 타입, zod 스키마
+- DB는 PostgreSQL + Drizzle ORM(Docker, 루트 `docker-compose.yml`), 실시간 반영은 SSE
+- 로그인 없음. 집 와이파이 안에서만 쓰고, 서버(이 맥) 하나에 장부 하나
 - Node·pnpm 버전은 `mise.toml`로 관리한다
 
 ## 사용자 동의 없이 건드리지 말 것
@@ -25,14 +26,13 @@
 - 기능 범위가 바뀌면 `docs/features.md`도 같이 고친다.
 
 ## 도메인 용어
-- **가계부(household)** — 부부가 함께 쓰는 장부 1개. 멤버는 최대 2명(`household_members`)
+- **가계부** — 장부 하나. 서버(이 맥)에 하나만 있고, 집 와이파이 안의 기기가 함께 쓴다
 - **거래(transaction)** — 수입 또는 지출 1건. `type`은 `income` / `expense` 두 가지뿐
 - **분류(category)** — 1단계 분류. `exclude_from_total`이 켜진 분류(저축, 카드대금 등)는 기록은 남지만 지출 합계에서 빠진다
 - **결제수단(payment_method)** — 필터·통계용 라벨. 잔액을 관리하지 않는다
 - **반복 항목(recurring_rule)** — 정해진 날짜에 거래를 자동으로 만든다. 만들어진 거래는 `recurring_rule_id` + `occurrence_date`로 회차를 구분한다
 - **확인 필요(needs_confirm)** — 금액이 바뀌는 반복 항목이 지난 금액으로 만든 거래. 사용자가 금액을 확인하기 전까지 '예상'으로 표시한다
 - **붙여넣기 인식** — 금융 문자를 공통 규칙으로 해석해 거래 초안을 만든다. 카드사별 해석기는 만들지 않는다
-- **초대 코드(invite)** — 배우자를 가계부에 들이는 6자리 코드. 1회용, 24시간 후 만료
 
 ## 브라우저·테스트
 - 브라우저로 화면을 확인하거나 디버깅할 때는 `agent-browser`를 쓴다. 처음 쓰기 전에 `agent-browser skills get core`를 실행해 따른다.

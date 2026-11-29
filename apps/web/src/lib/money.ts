@@ -15,6 +15,22 @@ export function formatWon(amount: number): string {
   return `${NUMBER.format(amount)}원`
 }
 
+const round1 = (value: number) => Math.round(value * 10) / 10
+
+/**
+ * 달력 칸처럼 좁은 곳에 쓰는 줄인 금액: 4,500 / 1.2만 / 350만 / 1.5억.
+ * 만·억 단위는 100(만)·10(억) 미만에서만 소수 첫째 자리까지 쓰고 끝의 .0은 뺀다.
+ */
+export function shortWon(amount: number): string {
+  if (amount < 10_000) return formatNumber(amount)
+  const man = amount / 10_000
+  const manShown = man < 100 ? round1(man) : Math.round(man)
+  // 반올림해서 1억이 되면 억 단위로 쓴다(9999.99만 → 1억)
+  if (manShown < 10_000) return `${manShown}만`
+  const eok = amount / 100_000_000
+  return `${eok < 10 ? round1(eok) : Math.round(eok)}억`
+}
+
 export function isValidAmount(amount: number): boolean {
   return Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_AMOUNT
 }

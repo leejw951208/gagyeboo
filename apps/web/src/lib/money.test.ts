@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_AMOUNT, addAmount, formatWon, isValidAmount, parseAmountInput } from './money'
+import {
+  MAX_AMOUNT,
+  addAmount,
+  formatWon,
+  isValidAmount,
+  parseAmountInput,
+  shortWon,
+} from './money'
 
 describe('parseAmountInput', () => {
   it('쉼표와 기호를 빼고 정수로 읽는다', () => {
@@ -39,5 +46,26 @@ describe('금액 검증과 표시', () => {
 
   it('천 단위 쉼표와 원을 붙인다', () => {
     expect(formatWon(1234567)).toBe('1,234,567원')
+  })
+})
+
+describe('shortWon', () => {
+  it('1만 원 미만은 그대로, 이상은 만·억 단위로 줄인다', () => {
+    const cases: [number, string][] = [
+      [0, '0'],
+      [4500, '4,500'],
+      [9999, '9,999'],
+      [10000, '1만'],
+      [12000, '1.2만'],
+      [125000, '12.5만'],
+      [99999, '10만'],
+      [999999, '100만'],
+      [3500000, '350만'],
+      [12340000, '1234만'],
+      [100000000, '1억'],
+      [150000000, '1.5억'],
+      [MAX_AMOUNT, '21억'],
+    ]
+    for (const [amount, expected] of cases) expect(shortWon(amount)).toBe(expected)
   })
 })

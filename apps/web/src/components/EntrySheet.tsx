@@ -35,7 +35,7 @@ import { RecurringFields } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
 export type EntryTarget =
-  | { kind: 'new'; recurring: boolean }
+  | { kind: 'new'; recurring: boolean; date?: IsoDate }
   | { kind: 'entry'; entry: MonthEntry }
   | { kind: 'rule'; rule: RecurringRule }
 
@@ -94,7 +94,9 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       memo: values.memo ?? '',
     }
   }
-  return { type: 'expense', amount: null, categoryId: null, date: today, paymentMethod: '', memo: '' }
+  // 달력에서 '이 날 기록'으로 열면 그 날짜로 시작한다
+  const date = target.date ?? today
+  return { type: 'expense', amount: null, categoryId: null, date, paymentMethod: '', memo: '' }
 }
 
 /** 기록 화면: 금액 → 분류 → 저장 순서로 적는다 */

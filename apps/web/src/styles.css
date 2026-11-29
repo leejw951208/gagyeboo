@@ -486,6 +486,135 @@ button:disabled {
   margin-top: 28px;
 }
 
+/* ── 내역 보기 전환과 달력 ─────────────────── */
+
+/* 좁은 화면에서는 제목이 숨겨져 버튼만 오른쪽에 남는다 */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.calendar {
+  display: grid;
+  gap: 4px;
+}
+
+.calendar-weekdays,
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.calendar-weekdays span {
+  padding: 4px 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.calendar-weekdays [data-weekday='0'],
+.calendar-day[data-weekday='0'] .calendar-date {
+  color: var(--danger);
+}
+
+.calendar-weekdays [data-weekday='6'],
+.calendar-day[data-weekday='6'] .calendar-date {
+  color: var(--accent);
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 4px 1px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+}
+
+.calendar-day[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.calendar-date {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 오늘: 날짜 숫자를 파란 동그라미로 */
+.calendar-day[data-today='true'] .calendar-date {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.calendar-amount {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.calendar-amount.income {
+  color: var(--income);
+}
+
+.calendar-planned {
+  color: var(--ink-soft);
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.calendar-detail {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.calendar-detail .days {
+  margin: 0;
+}
+
+.calendar-empty {
+  padding: 20px 0 4px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.calendar-empty strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (min-width: 900px) {
+  .calendar-day {
+    min-height: 76px;
+  }
+
+  .calendar-amount {
+    font-size: 12px;
+  }
+}
+
 /* ── 분배 ─────────────────────────────────── */
 
 .allocation-start .primary-button {
@@ -1473,6 +1602,11 @@ button:disabled {
 
   .panel[data-active='false'] {
     display: block;
+  }
+
+  .panel-head {
+    justify-content: space-between;
+    margin-top: 0;
   }
 
   .panel-title {

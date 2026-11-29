@@ -8,7 +8,9 @@ import { RecurringManager } from './components/RecurringManager'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
+import { TransactionCalendar } from './components/TransactionCalendar'
 import { TransactionList } from './components/TransactionList'
+import { CalendarIcon, ListIcon } from './components/icons'
 import {
   isPersistent,
   useAllocation,
@@ -48,6 +50,8 @@ export default function App() {
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
+  // 내역 보기 방식. 앱을 열 때마다 목록으로 시작한다
+  const [listView, setListView] = useState<'list' | 'calendar'>('list')
   const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
   const [managingRecurring, setManagingRecurring] = useState(false)
@@ -139,14 +143,36 @@ export default function App() {
         </div>
 
         <section className="panel panel-list" data-active={panel === 'list'} aria-labelledby="h-list">
-          <h2 id="h-list" className="panel-title">
-            내역
-          </h2>
-          <TransactionList
-            transactions={entries}
-            categories={categories.byId}
-            onSelect={(entry) => setEditing({ kind: 'entry', entry })}
-          />
+          <div className="panel-head">
+            <h2 id="h-list" className="panel-title">
+              내역
+            </h2>
+            <button
+              type="button"
+              className="row-icon"
+              aria-label={listView === 'list' ? '달력으로 보기' : '목록으로 보기'}
+              onClick={() => setListView(listView === 'list' ? 'calendar' : 'list')}
+            >
+              {listView === 'list' ? <CalendarIcon /> : <ListIcon />}
+            </button>
+          </div>
+          {listView === 'list' ? (
+            <TransactionList
+              transactions={entries}
+              categories={categories.byId}
+              onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+            />
+          ) : (
+            <TransactionCalendar
+              key={month}
+              month={month}
+              today={today}
+              transactions={entries}
+              categories={categories.byId}
+              onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+              onAdd={(date) => setEditing({ kind: 'new', recurring: false, date })}
+            />
+          )}
         </section>
 
         {/* 넓은 화면에서는 오른쪽 열에 분배 → 분류별 지출 순으로 쌓는다 */}

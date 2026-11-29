@@ -633,6 +633,12 @@ button:disabled {
   color: var(--on-accent);
 }
 
+/* 분류 관리처럼 목록만 바꾸는 탭은 수입·지출을 같은 색으로 */
+.type-toggle-plain .type-option input[value='income']:checked + span {
+  background: var(--ink);
+  color: var(--bg);
+}
+
 .type-option input:focus-visible + span,
 .chip input:focus-visible + span {
   outline: 2px solid var(--accent);

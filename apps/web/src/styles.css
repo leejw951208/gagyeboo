@@ -268,7 +268,7 @@ button:disabled {
 
 .panel-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   margin: 12px 0 4px;
   border-bottom: 1px solid var(--rule);
 }
@@ -484,6 +484,155 @@ button:disabled {
 
 .excluded {
   margin-top: 28px;
+}
+
+/* ── 분배 ─────────────────────────────────── */
+
+.allocation-start .primary-button {
+  flex: none;
+  justify-self: center;
+  margin-top: 12px;
+  padding: 0 24px;
+}
+
+.allocation {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.allocation-head {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.allocation-head > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.allocation-head dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.allocation-head dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.allocation-note {
+  font-size: 12px;
+}
+
+.allocation-over {
+  color: var(--danger);
+}
+
+.allocation-overplan {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.allocation-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allocation-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.allocation-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.allocation-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.allocation-figures {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.allocation-plan {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.allocation-track {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: var(--rule-soft);
+}
+
+.allocation-bar {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.allocation-row[data-over='true'] .allocation-bar {
+  background: var(--danger);
+}
+
+.allocation-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.allocation-unmapped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.allocation-unmapped .amount {
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.allocation-unmapped .text-button {
+  flex-basis: 100%;
+  justify-self: start;
+  text-align: left;
+}
+
+.allocation-empty-groups {
+  padding: 16px 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.allocation-settings-open {
+  justify-self: start;
+  margin-top: 8px;
 }
 
 .excluded h3 {
@@ -1196,9 +1345,10 @@ button:disabled {
     letter-spacing: -0.02em;
   }
 
-  .panel-categories {
-    position: sticky;
-    top: 40px;
+  /* 분배와 분류별 지출을 함께 쌓으면 화면보다 길어질 수 있어 고정(sticky)하지 않는다 */
+  .side-panels {
+    display: grid;
+    gap: 40px;
   }
 }
 

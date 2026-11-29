@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { AllocationPanel } from './components/AllocationPanel'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
 import { RecurringManager } from './components/RecurringManager'
@@ -23,7 +24,7 @@ import { transactionsToCsv } from './lib/csv'
 import { addMonths, monthOf, type YearMonth } from './lib/date'
 import { excludedCategoryNames, summarize, type CategoryMap } from './lib/ledger'
 
-type Panel = 'list' | 'categories'
+type Panel = 'list' | 'allocation' | 'categories'
 
 
 function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: CategoryMap) {
@@ -48,6 +49,8 @@ export default function App() {
   const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
   const [managingRecurring, setManagingRecurring] = useState(false)
+  // 분배 설정 시트(다음 단계에서 연결)
+  const [, setAllocating] = useState(false)
   // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
   const [returnToRecurring, setReturnToRecurring] = useState(false)
 
@@ -119,6 +122,13 @@ export default function App() {
           </button>
           <button
             type="button"
+            aria-pressed={panel === 'allocation'}
+            onClick={() => setPanel('allocation')}
+          >
+            분배
+          </button>
+          <button
+            type="button"
             aria-pressed={panel === 'categories'}
             onClick={() => setPanel('categories')}
           >
@@ -137,16 +147,35 @@ export default function App() {
           />
         </section>
 
-        <section
-          className="panel panel-categories"
-          data-active={panel === 'categories'}
-          aria-labelledby="h-categories"
-        >
-          <h2 id="h-categories" className="panel-title">
-            분류별 지출
-          </h2>
-          <CategoryBreakdown transactions={txs} categories={categories.byId} />
-        </section>
+        {/* 넓은 화면에서는 오른쪽 열에 분배 → 분류별 지출 순으로 쌓는다 */}
+        <div className="side-panels">
+          <section
+            className="panel panel-allocation"
+            data-active={panel === 'allocation'}
+            aria-labelledby="h-allocation"
+          >
+            <h2 id="h-allocation" className="panel-title">
+              분배
+            </h2>
+            <AllocationPanel
+              month={month}
+              currentMonth={currentMonth}
+              today={today}
+              entries={entries}
+              onOpenSettings={() => setAllocating(true)}
+            />
+          </section>
+          <section
+            className="panel panel-categories"
+            data-active={panel === 'categories'}
+            aria-labelledby="h-categories"
+          >
+            <h2 id="h-categories" className="panel-title">
+              분류별 지출
+            </h2>
+            <CategoryBreakdown transactions={txs} categories={categories.byId} />
+          </section>
+        </div>
       </main>
 
       <button

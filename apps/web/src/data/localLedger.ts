@@ -19,6 +19,7 @@ import { defaultCategories } from './defaultCategories'
 import type {
   Category,
   CategoryPatch,
+  CategoryReferences,
   DeletePreview,
   MonthEntry,
   NewCategoryInput,
@@ -79,7 +80,8 @@ function isLedgerState(value: unknown): value is LedgerState {
     v.version === 1 &&
     Array.isArray(v.categories) &&
     Array.isArray(v.transactions) &&
-    (v.recurringRules === undefined || Array.isArray(v.recurringRules))
+    // 반복 항목 칸 하나가 비정상이라고 장부 전체를 버리지 않는다. normalize가 []로 채운다
+    (v.recurringRules == null || Array.isArray(v.recurringRules))
   )
 }
 
@@ -110,6 +112,14 @@ export function valuesAt(rule: RecurringRule, date: IsoDate): RuleValues {
 }
 
 const occurrenceKey = (ruleId: string, occurrenceDate: IsoDate) => `${ruleId}|${occurrenceDate}`
+
+/** 저장하지 않고 계산한 예정 회차의 id 머리 */
+const VIRTUAL_ID_PREFIX = 'rule:'
+
+/** 저장하지 않고 계산한 예정 회차인지. 이런 내역은 id로 고치거나 지울 수 없다 */
+export const isVirtualEntry = (tx: Pick<Transaction, 'id'>) => tx.id.startsWith(VIRTUAL_ID_PREFIX)
+
+const QUOTA_ERRORS = new Set(['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'])
 
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
@@ -143,7 +153,14 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
   }
 
   function save(state: LedgerState) {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state))
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(state))
+    } catch (err) {
+      if (err instanceof DOMException && QUOTA_ERRORS.has(err.name)) {
+        throw new LedgerError('저장 공간이 부족해요. 브라우저 저장 공간을 정리한 뒤 다시 시도하세요.')
+      }
+      throw err
+    }
   }
 
   /** 날짜를 뺀 내용 검증. 거래와 반복 회차가 같이 쓴다 */
@@ -346,6 +363,44 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       return next
     },
 
+    async categoryReferences(id: string): Promise<CategoryReferences> {
+      const state = load()
+      return {
+        transactions: alive(state).filter((t) => t.categoryId === id).length,
+        rules: state.recurringRules.filter((r) => r.values.some((v) => v.categoryId === id)).length,
+      }
+    },
+
+    /**
+     * 분류를 지운다. 그 분류를 쓰는 내역(휴지통 포함)과 반복 항목 이력이 있으면 moveTo로 옮긴 뒤 지운다.
+     * 옮긴 내역의 updatedAt은 그대로 둔다(분류 정리일 뿐이고, 결제수단 추천 순서가 흔들리지 않게).
+     */
+    async deleteCategory(id: string, moveTo: string | null): Promise<void> {
+      const state = load()
+      const category = state.categories.find((c) => c.id === id)
+      if (!category) throw new LedgerError('없는 분류입니다.')
+      const othersVisible = state.categories.some(
+        (c) => c.type === category.type && c.id !== id && !c.hidden,
+      )
+      if (!othersVisible) throw new LedgerError('보이는 분류가 하나는 있어야 해요.')
+      const used =
+        state.transactions.some((t) => t.categoryId === id) ||
+        state.recurringRules.some((r) => r.values.some((v) => v.categoryId === id))
+      if (used) {
+        if (moveTo === null) throw new LedgerError('옮길 분류를 고르세요.')
+        const target = state.categories.find((c) => c.id === moveTo)
+        if (!target || target.type !== category.type || target.id === id) {
+          throw new LedgerError('같은 유형의 다른 분류를 고르세요.')
+        }
+        for (const t of state.transactions) if (t.categoryId === id) t.categoryId = moveTo
+        for (const rule of state.recurringRules) {
+          for (const v of rule.values) if (v.categoryId === id) v.categoryId = moveTo
+        }
+      }
+      state.categories = state.categories.filter((c) => c.id !== id)
+      save(state)
+    },
+
     async listRecurringRules(): Promise<RecurringRule[]> {
       return [...load().recurringRules].sort((a, b) =>
         a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
@@ -422,7 +477,7 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
           planned.push({
             ...content,
             date: occ,
-            id: `rule:${rule.id}:${occ}`,
+            id: `${VIRTUAL_ID_PREFIX}${rule.id}:${occ}`,
             recurringRuleId: rule.id,
             occurrenceDate: occ,
             createdAt: rule.updatedAt,

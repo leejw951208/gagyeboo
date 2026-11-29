@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, dayLabel, isValidIsoDate, monthLabel, monthOf, todayKST } from './date'
+import {
+  addMonths,
+  dayLabel,
+  isValidIsoDate,
+  monthLabel,
+  monthOf,
+  msUntilNextKstMidnight,
+  todayKST,
+} from './date'
 
 describe('todayKST', () => {
   it('UTC로는 전날이어도 한국 시간 날짜를 돌려준다', () => {
@@ -10,6 +18,15 @@ describe('todayKST', () => {
   it('한국 시간 자정 직전은 그날이다', () => {
     // 2026-11-29 23:59 KST
     expect(todayKST(new Date('2026-11-29T14:59:00Z'))).toBe('2026-11-29')
+  })
+})
+
+describe('msUntilNextKstMidnight', () => {
+  it('한국 시간 다음 자정까지 남은 시간', () => {
+    // 2026-11-29 23:59 KST
+    expect(msUntilNextKstMidnight(new Date('2026-11-29T14:59:00Z'))).toBe(60_000)
+    // 정확히 자정이면 다음 날 자정까지
+    expect(msUntilNextKstMidnight(new Date('2026-11-29T15:00:00Z'))).toBe(86_400_000)
   })
 })
 

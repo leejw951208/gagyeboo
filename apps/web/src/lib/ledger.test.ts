@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultCategories } from '../data/defaultCategories'
 import type { Transaction, TransactionInput } from '../data/types'
-import { expenseByCategory, groupByDay, summarize } from './ledger'
+import { expenseByCategory, groupByDay, moveTotalWarning, summarize } from './ledger'
 
 const categories = new Map(defaultCategories().map((c) => [c.id, c]))
 const idOf = (type: 'income' | 'expense', name: string) =>
@@ -84,5 +84,27 @@ describe('expenseByCategory', () => {
     expect(excluded).toEqual([
       { categoryId: idOf('expense', '저축'), name: '저축', amount: 500_000, count: 1, share: 0 },
     ])
+  })
+})
+
+describe('moveTotalWarning', () => {
+  const saving = categories.get(idOf('expense', '저축'))!
+  const etc = categories.get(idOf('expense', '기타'))!
+  it('합계 제외가 같으면 경고하지 않는다', () => {
+    expect(moveTotalWarning(etc, categories.get(idOf('expense', '식비'))!, { transactions: 3, rules: 1 })).toBeNull()
+  })
+  it('지난 내역이 있으면 지난 달 합계, 반복 항목이 있으면 앞으로의 합계를 알려 준다', () => {
+    expect(moveTotalWarning(saving, etc, { transactions: 2, rules: 0 })).toBe(
+      '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요.',
+    )
+    expect(moveTotalWarning(saving, etc, { transactions: 0, rules: 1 })).toBe(
+      '옮긴 반복 항목은 앞으로 지출 합계에 더해져요.',
+    )
+    expect(moveTotalWarning(saving, etc, { transactions: 2, rules: 1 })).toBe(
+      '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요. 반복 항목도 앞으로 지출 합계에 더해져요.',
+    )
+    expect(moveTotalWarning(etc, saving, { transactions: 0, rules: 1 })).toBe(
+      '옮긴 반복 항목은 앞으로 지출 합계에서 빠져요.',
+    )
   })
 })

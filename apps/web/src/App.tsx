@@ -40,7 +40,7 @@ function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: 
 export default function App() {
   useCrossTabSync(useQueryClient())
   const today = useToday()
-  useRecurringCatchUp(today)
+  const catchUpError = useRecurringCatchUp(today)
 
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
@@ -96,6 +96,7 @@ export default function App() {
           >
             이 달 내역 CSV로 받기
           </button>
+          {catchUpError && <p className="notice">{catchUpError}</p>}
           {!isPersistent && (
             <p className="notice">
               이 브라우저는 저장을 막아 두어서, 탭을 닫으면 적은 내역이 사라져요.

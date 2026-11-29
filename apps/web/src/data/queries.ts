@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { todayKST, type IsoDate, type YearMonth } from '../lib/date'
+import { msUntilNextKstMidnight, todayKST, type IsoDate, type YearMonth } from '../lib/date'
 import { STORAGE_KEY, createLocalLedger, type StorageLike } from './localLedger'
 import type {
   Category,
@@ -72,7 +72,10 @@ export function useRecurringRules() {
   return useQuery({ queryKey: ledgerKeys.recurring, queryFn: ledger.listRecurringRules })
 }
 
-/** 한국 시간 오늘. 앱이 다시 화면에 나타나면 다시 계산한다 */
+/**
+ * 한국 시간 오늘. 앱이 다시 화면에 나타날 때와, 화면을 계속 켜 둔 채 자정이 지날 때 다시 계산한다.
+ * (PC에서 탭을 띄워 둔 채 밤을 넘기면 어제의 예정이 실제 내역으로 바뀌어야 한다)
+ */
 export function useToday(): IsoDate {
   const [today, setToday] = useState(() => todayKST())
   useEffect(() => {
@@ -81,11 +84,14 @@ export function useToday(): IsoDate {
     }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
+    // 자정 직후에 넉넉히 1초 뒤 다시 계산한다. today가 바뀌면 이 타이머도 새로 건다
+    const timer = window.setTimeout(() => setToday(todayKST()), msUntilNextKstMidnight() + 1000)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('focus', refresh)
+      window.clearTimeout(timer)
     }
-  }, [])
+  }, [today])
   return today
 }
 
@@ -93,17 +99,29 @@ export function useToday(): IsoDate {
  * 날짜가 지난 반복 회차를 채운다. 앱이 뜰 때와 날짜가 바뀌어 다시 보일 때 돈다.
  * 서버가 생기면 서버 스케줄러가 맡고, 이 훅은 SSE 무효화로 바뀐다.
  */
-export function useRecurringCatchUp(today: IsoDate) {
+export function useRecurringCatchUp(today: IsoDate): string | null {
   const client = useQueryClient()
+  // 채우기에 실패하면(저장 공간 부족 등) 날짜가 지난 회차가 목록에서 조용히 사라지므로 알린다
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let cancelled = false
-    void ledger.runRecurring(today).then((created) => {
-      if (!cancelled && created > 0) void client.invalidateQueries({ queryKey: ledgerKeys.all })
-    })
+    ledger.runRecurring(today).then(
+      (created) => {
+        if (cancelled) return
+        setError(null)
+        if (created > 0) void client.invalidateQueries({ queryKey: ledgerKeys.all })
+      },
+      (err: unknown) => {
+        if (cancelled) return
+        const reason = err instanceof Error ? err.message : String(err)
+        setError(`반복 내역을 기록하지 못했어요. ${reason}`)
+      },
+    )
     return () => {
       cancelled = true
     }
   }, [client, today])
+  return error
 }
 
 /** 장부를 바꾸는 뮤테이션. 성공하면 장부 쿼리를 모두 다시 불러온다 */
@@ -113,6 +131,22 @@ function useLedgerMutation<I, O>(mutationFn: (input: I) => Promise<O>) {
     mutationFn,
     onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
   })
+}
+
+export function useCategoryReferences(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['ledger', 'category-references', id],
+    queryFn: () => ledger.categoryReferences(id),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+/** 분류 삭제. 쓰는 데이터가 있으면 moveTo로 옮긴 뒤 지운다 */
+export function useDeleteCategory() {
+  return useLedgerMutation(({ id, moveTo }: { id: string; moveTo: string | null }) =>
+    ledger.deleteCategory(id, moveTo),
+  )
 }
 
 export function useCreateRecurring() {

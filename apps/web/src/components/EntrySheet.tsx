@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { CATEGORY_NAME_MAX, patternOf, valuesAt } from '../data/localLedger'
+import { CATEGORY_NAME_MAX, isVirtualEntry, patternOf, valuesAt } from '../data/localLedger'
 import {
   useCreateCategory,
   useCreateRecurring,
@@ -21,6 +21,7 @@ import type {
   TransactionType,
 } from '../data/types'
 import { isValidIsoDate, monthLabel, monthOf, type IsoDate, type YearMonth } from '../lib/date'
+import { withRo } from '../lib/korean'
 import { addAmount, formatNumber, parseAmountInput } from '../lib/money'
 import {
   endLabel,
@@ -121,6 +122,8 @@ export function EntrySheet({
       ? (rules.find((r) => r.id === entry.recurringRuleId) ?? null)
       : null
   const occurrence = series && entry?.occurrenceDate ? { rule: series, date: entry.occurrenceDate } : null
+  // 계산한 예정 회차인데 반복 항목을 못 찾으면(아직 못 불러왔거나 다른 탭에서 지움) 고칠 수 없다
+  const missingSeries = entry !== null && isVirtualEntry(entry) && series === null
 
   const [draft] = useState(() => initialDraft(target, today))
   const [type, setType] = useState<TransactionType>(draft.type)
@@ -356,7 +359,7 @@ export function EntrySheet({
     const head =
       first || cutEnd === null
         ? '이 반복의 내역이 모두 삭제되고 반복 항목도 없어져요.'
-        : `이 내역부터 이후 반복 내역이 모두 삭제되고, 반복은 ${periodLabel(occurrence.rule.frequency, cutEnd)}로 끝나요.`
+        : `이 내역부터 이후 반복 내역이 모두 삭제되고, 반복은 ${withRo(periodLabel(occurrence.rule.frequency, cutEnd))} 끝나요.`
     return recordedCount > 0 ? `${head} 기록된 내역 ${recordedCount}건도 함께 삭제돼요.` : head
   }
 
@@ -590,7 +593,11 @@ export function EntrySheet({
           </p>
         )}
 
-        {ruleTarget ? (
+        {missingSeries ? (
+          <p className="delete-warning" role="alert">
+            이 반복 항목을 찾을 수 없어요. 닫았다가 다시 열어 주세요.
+          </p>
+        ) : ruleTarget ? (
           <footer className="sheet-actions">
             <button
               type="button"

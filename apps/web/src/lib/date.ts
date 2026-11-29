@@ -72,3 +72,11 @@ export function oneYearBefore(date: IsoDate): IsoDate {
   const [y, m, d] = date.split('-').map(Number)
   return `${y - 1}-${pad2(m)}-${pad2(Math.min(d, daysInMonth(y - 1, m)))}`
 }
+
+const DAY_MS = 86_400_000
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000
+
+/** 한국 시간 다음 자정까지 남은 밀리초. 한국은 서머타임이 없어 UTC+9로 고정이다 */
+export function msUntilNextKstMidnight(now: Date = new Date()): number {
+  return DAY_MS - ((now.getTime() + KST_OFFSET_MS) % DAY_MS)
+}

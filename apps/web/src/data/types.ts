@@ -5,6 +5,9 @@ import type { IsoDate } from '../lib/date'
 
 export type TransactionType = 'income' | 'expense'
 
+/** 반복 주기. 매주는 두지 않는다 (docs/features.md 3장) */
+export type Frequency = 'monthly' | 'yearly'
+
 export interface Category {
   id: string
   type: TransactionType

@@ -2,7 +2,7 @@ import { Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/comm
 import { tables } from '@gagyeboo/shared/schema'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
-import { databaseUrl } from '../config'
+import { databaseUrl } from '../config.js'
 
 export const DB = Symbol('DB')
 const PG_POOL = Symbol('PG_POOL')

@@ -1,9 +1,9 @@
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { sql } from 'drizzle-orm'
-import { AppModule } from '../src/app.module'
-import { configureApp } from '../src/configure-app'
-import { DB, type Database } from '../src/db/db.module'
+import { AppModule } from '../src/app.module.js'
+import { configureApp } from '../src/configure-app.js'
+import { DB, type Database } from '../src/db/db.module.js'
 
 /** main.ts와 같은 설정(접두사·오류 처리)으로 앱을 띄운다 */
 export async function createTestApp(): Promise<{ app: INestApplication; db: Database }> {

@@ -4,7 +4,7 @@ import { categories } from './categories.js'
 export * from './categories.js'
 
 /**
- * Drizzle 연결에 넘길 표 목록. 표를 더하면 여기에도 더한다.
- * (모듈을 통째로 넘기면 CommonJS 변환이 끼워 넣는 `default` 같은 값 때문에 Drizzle이 깨진다)
+ * Drizzle 연결(apps/api)에 넘길 표 목록. 표를 더하면 여기에도 더한다.
+ * 모듈을 통째로 넘기지 않는 건, 표가 아닌 값(enum 등)이 섞이지 않게 하려는 것이다
  */
 export const tables = { categories }

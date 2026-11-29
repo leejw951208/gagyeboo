@@ -2,10 +2,19 @@
   "$schema": "https://swc.rs/schema.json",
   "sourceMaps": true,
   "jsc": {
-    "parser": { "syntax": "typescript", "decorators": true, "dynamicImport": true },
-    "transform": { "legacyDecorator": true, "decoratorMetadata": true },
+    "parser": {
+      "syntax": "typescript",
+      "decorators": true,
+      "dynamicImport": true
+    },
+    "transform": {
+      "legacyDecorator": true,
+      "decoratorMetadata": true
+    },
     "target": "es2023",
     "keepClassNames": true
   },
-  "module": { "type": "commonjs" }
+  "module": {
+    "type": "es6"
+  }
 }

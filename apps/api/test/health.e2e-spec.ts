@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
-import { createTestApp } from './app'
+import { createTestApp } from './app.js'
 
 describe('서버 상태', () => {
   let app: INestApplication

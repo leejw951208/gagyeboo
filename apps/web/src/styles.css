@@ -895,6 +895,62 @@ button:disabled {
   color: var(--accent);
 }
 
+.category-action-danger {
+  color: var(--danger);
+}
+
+/* 숨기기·삭제가 나란히 있을 때는 첫 버튼만 오른쪽으로 민다 */
+.category-edit-options > .category-action + .category-action {
+  margin-left: 0;
+}
+
+.category-item {
+  flex-wrap: wrap;
+}
+
+/* 분류 삭제 확인: 펼친 행이나 숨긴 행 아래로 한 줄 전체 */
+.category-delete,
+.category-row-error {
+  flex-basis: 100%;
+}
+
+.category-delete {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.category-delete-question {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.category-delete-warning {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.category-delete-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.category-delete-confirm {
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .category-item-editing {
   display: grid;
   gap: 10px;

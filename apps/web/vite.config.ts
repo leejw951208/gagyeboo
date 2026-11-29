@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // 화면 색은 src/styles.css의 --paper와 맞춘다.
-const PAPER = '#E9F0EC'
+const PAPER = '#F2EFE8'
 
 export default defineConfig({
   plugins: [

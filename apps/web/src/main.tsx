@@ -1,7 +1,5 @@
-import '@fontsource/ibm-plex-sans-kr/400.css'
-import '@fontsource/ibm-plex-sans-kr/500.css'
-import '@fontsource/ibm-plex-sans-kr/600.css'
-import '@fontsource-variable/hahmlet'
+// Pretendard 가변 글꼴(OFL). 글자 범위별로 잘게 나뉜 파일 중 화면에 쓰인 글자의 조각만 내려받는다
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './styles.css'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

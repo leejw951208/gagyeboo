@@ -17,7 +17,7 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
       <div className="empty">
         <p>이 달에 적은 내역이 없어요.</p>
         <p>
-          오른쪽 아래 <strong>기록</strong> 도장을 눌러 첫 내역을 적어 보세요.
+          <strong>새 내역 기록</strong>을 눌러 첫 내역을 적어 보세요.
         </p>
       </div>
     )

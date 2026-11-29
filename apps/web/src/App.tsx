@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { EntrySheet } from './components/EntrySheet'
+import { BrandMark, DownloadIcon, PlusIcon } from './components/Icons'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionList } from './components/TransactionList'
@@ -57,17 +58,32 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <header className="masthead">
-          <p className="brand">가계부</p>
+          <p className="brand">
+            <BrandMark />
+            가계부
+          </p>
           <MonthNav month={month} currentMonth={currentMonth} onChange={setMonth} />
         </header>
         <MonthSummary totals={totals} previous={previousTotals} />
+        {/* 휴대폰에서는 화면 아래에 붙고, PC에서는 합계 바로 아래에 놓인다 */}
+        <div className="record-bar">
+          <button
+            type="button"
+            className="primary-button record-button"
+            onClick={() => setEditing({ tx: null })}
+          >
+            <PlusIcon />
+            새 내역 기록
+          </button>
+        </div>
         <div className="sidebar-foot">
           <button
             type="button"
-            className="text-button"
+            className="link-button"
             disabled={txs.length === 0}
             onClick={() => downloadCsv(month, txs, categories.byId)}
           >
+            <DownloadIcon size={18} />
             이 달 내역 CSV로 받기
           </button>
           {!isPersistent && (
@@ -114,15 +130,6 @@ export default function App() {
           <CategoryBreakdown transactions={txs} categories={categories.byId} />
         </section>
       </main>
-
-      <button
-        type="button"
-        className="seal"
-        aria-label="새 내역 기록"
-        onClick={() => setEditing({ tx: null })}
-      >
-        <span aria-hidden="true">기록</span>
-      </button>
 
       {editing && (
         <EntrySheet

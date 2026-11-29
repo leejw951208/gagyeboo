@@ -3,6 +3,7 @@ import { useDeleteTransaction, useSaveTransaction } from '../data/queries'
 import type { Category, Transaction, TransactionType } from '../data/types'
 import { todayKST } from '../lib/date'
 import { addAmount, formatNumber, parseAmountInput } from '../lib/money'
+import { CloseIcon } from './Icons'
 
 interface Props {
   /** null이면 새 내역 */
@@ -118,8 +119,13 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
       <form className="sheet-body" onSubmit={submit} noValidate>
         <header className="sheet-head">
           <h2 id={`${ids}-title`}>{tx ? '내역 고치기' : '새 내역'}</h2>
-          <button type="button" className="text-button" onClick={close}>
-            닫기
+          <button
+            type="button"
+            className="icon-button icon-button-quiet"
+            aria-label="닫기"
+            onClick={close}
+          >
+            <CloseIcon />
           </button>
         </header>
 
@@ -138,12 +144,9 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
           ))}
         </div>
 
-        <label className="amount-field" htmlFor={`${ids}-amount`}>
+        <label className="amount-field" data-type={type} htmlFor={`${ids}-amount`}>
           <span className="field-label">금액</span>
           <span className="amount-input">
-            <span className="won-sign" aria-hidden="true">
-              ₩
-            </span>
             <input
               ref={amountRef}
               id={`${ids}-amount`}
@@ -157,9 +160,12 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
                 if (next !== undefined) setAmount(next)
               }}
             />
+            <span className="won-unit" aria-hidden="true">
+              원
+            </span>
           </span>
         </label>
-        <div className="quick-amounts">
+        <div className="quick-amounts" role="group" aria-label="빠른 금액">
           {QUICK_AMOUNTS.map((quick) => (
             <button
               key={quick.value}
@@ -196,7 +202,7 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
             <span className="field-label">날짜</span>
             <input type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
           </label>
-          <label className="field">
+          <label className="field field-optional">
             <span className="field-label">결제수단 (선택)</span>
             <input
               list={`${ids}-payments`}
@@ -211,7 +217,7 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
               ))}
             </datalist>
           </label>
-          <label className="field field-wide">
+          <label className="field field-optional field-wide">
             <span className="field-label">메모 (선택)</span>
             <input
               maxLength={200}

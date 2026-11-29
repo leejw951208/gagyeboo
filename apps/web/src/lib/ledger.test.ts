@@ -19,6 +19,8 @@ function tx(input: Partial<TransactionInput> & Pick<TransactionInput, 'amount' |
     memo: null,
     createdAt: `2026-11-29T00:00:${String(seq).padStart(2, '0')}Z`,
     updatedAt: '',
+    recurringRuleId: null,
+    occurrenceDate: null,
     deletedAt: null,
     ...input,
   }

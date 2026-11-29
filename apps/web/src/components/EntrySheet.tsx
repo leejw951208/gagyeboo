@@ -175,14 +175,13 @@ export function EntrySheet({
     if (isNew) amountRef.current?.focus()
   }, [isNew])
 
-  // 자주 쓴 분류가 앞에 온다. 숨긴 분류는 고쳐 쓰는 내역의 원래 분류일 때만 보인다
-  const originalCategoryId = draft.categoryId
+  // 자주 쓴 분류가 앞에 온다
   const choices = useMemo(
     () =>
       categories
-        .filter((c) => c.type === type && (!c.hidden || c.id === originalCategoryId))
+        .filter((c) => c.type === type)
         .sort((a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0) || a.sortOrder - b.sortOrder),
-    [categories, type, usage, originalCategoryId],
+    [categories, type, usage],
   )
 
   const payments = useMemo(

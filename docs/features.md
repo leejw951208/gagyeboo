@@ -95,7 +95,7 @@
 | 우선순위 | 기능 | 비고 |
 |---|---|---|
 | P1 | 기본 분류 제공 | 지출: 식비, 외식, 생활, 교통, 주거·관리비, 통신, 의료, 쇼핑, 문화·여가, 교육, 경조사, 저축, 기타 / 수입: 급여, 부수입, 용돈, 기타 |
-| P1 | 추가, 이름 변경, 순서 변경, 숨기기 ★ | 분류는 1단계(대분류만). 첫 화면 버전: 추가(기록 화면에서 바로 추가 포함)·이름 변경·숨기기 완료, 순서 변경은 아직 · 삭제(내역·반복 항목은 같은 유형의 다른 분류로 옮김) |
+| P1 | 추가, 이름 변경, 순서 변경, 삭제 ★ | 분류는 1단계(대분류만). 첫 화면 버전: 추가(기록 화면에서 바로 추가 포함)·이름 변경·지출 합계 제외 켜고 끄기·삭제(내역·반복 항목은 같은 유형의 다른 분류로 옮김) 완료, 순서 변경은 아직. 분류 관리 목록의 각 줄에서 바로 고치고 지운다 |
 | P1 | `지출 합계에서 제외` 속성 | 저축, 카드대금 등 |
 | P2 | 분류별 아이콘·색상 | |
 | P3 | 태그 | 여행, 명절처럼 여러 분류에 걸친 지출을 묶어 볼 때 |
@@ -172,6 +172,7 @@
 | 다크 모드 | 흰 바탕 한 가지로 결정 |
 | 매주 반복, 횟수로 끝내기 | 매월·매년만 쓰기로 결정 |
 | 반복 일시 중지, 끝난 반복 다시 살리기 | 삭제·종료 월로 대신하기로 결정 |
+| 분류 숨기기 | 삭제(내역은 다른 분류로 옮김)로 대신하기로 결정 |
 
 ---
 
@@ -208,7 +209,7 @@
 | `households` | id, name |
 | `household_members` | household_id, user_id, joined_at (가계부당 최대 2명) |
 | `invites` | code, household_id, created_by, expires_at, used_at |
-| `categories` | id, household_id, type(수입/지출), name, sort_order, hidden, exclude_from_total |
+| `categories` | id, household_id, type(수입/지출), name, sort_order, exclude_from_total |
 | `transactions` | id, household_id, type, amount, date, category_id, payment_method, merchant, memo, created_by, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
 | `recurring_rules` | id, household_id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date, created_by |
 | `budgets` | household_id, category_id(비어 있으면 전체 예산), amount |

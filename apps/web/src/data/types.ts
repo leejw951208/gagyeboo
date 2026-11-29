@@ -13,7 +13,6 @@ export interface Category {
   type: TransactionType
   name: string
   sortOrder: number
-  hidden: boolean
   /** 켜져 있으면 기록은 남지만 지출 합계에서 빠진다 (저축, 카드대금 등) */
   excludeFromTotal: boolean
 }
@@ -34,7 +33,7 @@ export interface CategoryReferences {
 }
 
 /** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다 */
-export type CategoryPatch = Partial<Pick<Category, 'name' | 'hidden' | 'excludeFromTotal'>>
+export type CategoryPatch = Partial<Pick<Category, 'name' | 'excludeFromTotal'>>
 
 export interface TransactionInput {
   type: TransactionType

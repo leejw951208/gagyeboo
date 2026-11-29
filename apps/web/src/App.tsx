@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
-import { EntrySheet } from './components/EntrySheet'
+import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionList } from './components/TransactionList'
@@ -14,6 +14,7 @@ import {
   useMonthEntries,
   usePaymentMethods,
   useRecurringCatchUp,
+  useRecurringRules,
   useToday,
 } from './data/queries'
 import type { Transaction } from './data/types'
@@ -23,8 +24,6 @@ import { summarize, type CategoryMap } from './lib/ledger'
 
 type Panel = 'list' | 'categories'
 
-/** 새 내역이면 tx가 null */
-type Editing = { tx: Transaction | null } | null
 
 function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: CategoryMap) {
   const blob = new Blob([transactionsToCsv(txs, categories)], { type: 'text/csv;charset=utf-8' })
@@ -45,12 +44,13 @@ export default function App() {
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
-  const [editing, setEditing] = useState<Editing>(null)
+  const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
 
   const categories = useCategories()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
+  const rules = useRecurringRules().data ?? []
   const entries = useMonthEntries(month, today).data ?? []
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
 
@@ -113,7 +113,7 @@ export default function App() {
           <TransactionList
             transactions={entries}
             categories={categories.byId}
-            onSelect={(tx) => setEditing({ tx })}
+            onSelect={(entry) => setEditing({ kind: 'entry', entry })}
           />
         </section>
 
@@ -133,19 +133,21 @@ export default function App() {
         type="button"
         className="record-button"
         aria-label="새 내역 기록"
-        onClick={() => setEditing({ tx: null })}
+        onClick={() => setEditing({ kind: 'new', recurring: false })}
       >
         <span aria-hidden="true">+</span>기록
       </button>
 
       {editing && (
         <EntrySheet
-          tx={editing.tx}
+          target={editing}
           categories={categories.data ?? []}
           usage={usage.data ?? {}}
           paymentMethods={paymentMethods.data ?? []}
+          rules={rules}
+          today={today}
           onClose={() => setEditing(null)}
-          onSaved={(saved) => setMonth(monthOf(saved.date))}
+          onSaved={(savedDate) => setMonth(monthOf(savedDate))}
         />
       )}
 

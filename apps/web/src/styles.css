@@ -1080,3 +1080,60 @@ button:disabled {
     transition: none;
   }
 }
+
+/* ── 반복 ──────────────────────────────────── */
+
+.recurring {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.recurring-switch {
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.recurring-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.recurring-body {
+  display: grid;
+  gap: 10px;
+}
+
+.recurring-frequency {
+  background: var(--bg);
+}
+
+.recurring-hint {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.recurring-end-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recurring-end select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+.recurring-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}

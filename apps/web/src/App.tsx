@@ -117,11 +117,11 @@ export default function App() {
 
       <button
         type="button"
-        className="seal"
+        className="record-button"
         aria-label="새 내역 기록"
         onClick={() => setEditing({ tx: null })}
       >
-        <span aria-hidden="true">기록</span>
+        <span aria-hidden="true">+</span>기록
       </button>
 
       {editing && (

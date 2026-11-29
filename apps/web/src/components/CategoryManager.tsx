@@ -307,7 +307,7 @@ export function CategoryManager({ categories, onClose }: Props) {
           </button>
         </header>
 
-        <div className="type-toggle" role="radiogroup" aria-label="구분">
+        <div className="type-toggle type-toggle-plain" role="radiogroup" aria-label="구분">
           {(['expense', 'income'] as const).map((value) => (
             <label key={value} className="type-option">
               <input

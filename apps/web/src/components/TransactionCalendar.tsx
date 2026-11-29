@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import type { MonthEntry } from '../data/types'
-import { calendarWeeks, dayLabel, monthOf, type IsoDate, type YearMonth } from '../lib/date'
+import { calendarWeeks, dayLabel, type IsoDate, type YearMonth } from '../lib/date'
 import { groupByDay, type CategoryMap, type DayGroup } from '../lib/ledger'
 import { formatWon, shortWon } from '../lib/money'
 import { TransactionList } from './TransactionList'
@@ -11,6 +10,9 @@ interface Props {
   /** 그 달 내역. 예정 반복 회차도 함께 온다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
+  /** 고른 날. 저장한 날짜를 따라가도록 App이 들고 있다 */
+  selected: IsoDate
+  onSelectDay: (date: IsoDate) => void
   onSelect: (entry: MonthEntry) => void
   /** 그 날짜로 새 내역 기록 */
   onAdd: (date: IsoDate) => void
@@ -18,7 +20,7 @@ interface Props {
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
-type Totals = Pick<DayGroup, 'income' | 'expense'>
+type DayTotals = Pick<DayGroup, 'income' | 'expense'>
 
 /** 칸의 한 줄: 실제 합계가 있으면 그것을, 없고 예정만 있으면 흐리게 */
 function Line({ real, planned, income }: { real: number; planned: number; income?: boolean }) {
@@ -30,12 +32,18 @@ function Line({ real, planned, income }: { real: number; planned: number; income
 }
 
 /** 화면 읽기용 문장. 칸에는 줄인 금액만 보이므로 정확한 금액을 읽어 준다 */
-function describe(date: IsoDate, real: Totals | undefined, planned: Totals | undefined) {
+function describe(
+  date: IsoDate,
+  real: DayTotals | undefined,
+  planned: DayTotals | undefined,
+  count: number,
+) {
   const parts = [dayLabel(date)]
   if (real?.expense) parts.push(`지출 ${formatWon(real.expense)}`)
   if (real?.income) parts.push(`수입 ${formatWon(real.income)}`)
   if (planned?.expense) parts.push(`예정 지출 ${formatWon(planned.expense)}`)
   if (planned?.income) parts.push(`예정 수입 ${formatWon(planned.income)}`)
+  if (count > 0) parts.push(`내역 ${count}건`)
   return parts.join(', ')
 }
 
@@ -48,14 +56,11 @@ export function TransactionCalendar({
   today,
   transactions,
   categories,
+  selected,
+  onSelectDay,
   onSelect,
   onAdd,
 }: Props) {
-  // 이번 달이면 오늘, 아니면 1일. 달이 바뀌면 부모가 key로 새로 그린다
-  const [selected, setSelected] = useState<IsoDate>(() =>
-    monthOf(today) === month ? today : `${month}-01`,
-  )
-
   const real = new Map(
     groupByDay(transactions, categories, (e) => !e.planned).map((d) => [d.date, d]),
   )
@@ -82,6 +87,9 @@ export function TransactionCalendar({
             if (!date) return <span key={`${w}-${i}`} className="calendar-blank" />
             const r = real.get(date)
             const p = planned.get(date)
+            // 합계에서 빠지는 내역(저축 등)만 있는 날도 비어 보이지 않게 점을 찍는다
+            const count = r?.items.length ?? 0
+            const shown = Boolean(r?.expense || r?.income || p?.expense || p?.income)
             return (
               <button
                 key={date}
@@ -90,12 +98,13 @@ export function TransactionCalendar({
                 data-weekday={i}
                 data-today={date === today}
                 aria-pressed={date === selected}
-                aria-label={describe(date, r, p)}
-                onClick={() => setSelected(date)}
+                aria-label={describe(date, r, p, count)}
+                onClick={() => onSelectDay(date)}
               >
                 <span className="calendar-date">{Number(date.slice(8))}</span>
                 <Line real={r?.expense ?? 0} planned={p?.expense ?? 0} />
                 <Line real={r?.income ?? 0} planned={p?.income ?? 0} income />
+                {count > 0 && !shown && <span className="calendar-dot" aria-hidden="true" />}
               </button>
             )
           }),

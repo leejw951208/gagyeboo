@@ -25,7 +25,7 @@ import {
 } from './data/queries'
 import type { Transaction } from './data/types'
 import { transactionsToCsv } from './lib/csv'
-import { addMonths, monthOf, type YearMonth } from './lib/date'
+import { addMonths, monthOf, type IsoDate, type YearMonth } from './lib/date'
 import { excludedCategoryNames, summarize, type CategoryMap } from './lib/ledger'
 
 type Panel = 'list' | 'allocation' | 'categories'
@@ -52,6 +52,8 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>('list')
   // 내역 보기 방식. 앱을 열 때마다 목록으로 시작한다
   const [listView, setListView] = useState<'list' | 'calendar'>('list')
+  // 달력에서 고르거나 방금 저장한 날. 없거나 다른 달이면 이번 달은 오늘, 지난·다음 달은 1일
+  const [pickedDay, setPickedDay] = useState<IsoDate | null>(null)
   const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
   const [managingRecurring, setManagingRecurring] = useState(false)
@@ -85,7 +87,14 @@ export default function App() {
       <aside className="sidebar">
         <header className="masthead">
           <p className="brand">가계부</p>
-          <MonthNav month={month} currentMonth={currentMonth} onChange={setMonth} />
+          <MonthNav
+            month={month}
+            currentMonth={currentMonth}
+            onChange={(next) => {
+              setMonth(next)
+              setPickedDay(null)
+            }}
+          />
         </header>
         <MonthSummary
           totals={totals}
@@ -164,11 +173,18 @@ export default function App() {
             />
           ) : (
             <TransactionCalendar
-              key={month}
               month={month}
               today={today}
               transactions={entries}
               categories={categories.byId}
+              selected={
+                pickedDay && monthOf(pickedDay) === month
+                  ? pickedDay
+                  : month === currentMonth
+                    ? today
+                    : `${month}-01`
+              }
+              onSelectDay={setPickedDay}
               onSelect={(entry) => setEditing({ kind: 'entry', entry })}
               onAdd={(date) => setEditing({ kind: 'new', recurring: false, date })}
             />
@@ -230,7 +246,11 @@ export default function App() {
               setManagingRecurring(true)
             }
           }}
-          onSaved={(savedDate) => setMonth(monthOf(savedDate))}
+          onSaved={(savedDate) => {
+            // 저장한 날짜의 달로 옮기고, 달력에서는 그 날을 고른다
+            setMonth(monthOf(savedDate))
+            setPickedDay(savedDate)
+          }}
         />
       )}
 

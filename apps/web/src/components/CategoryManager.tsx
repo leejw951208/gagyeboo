@@ -40,18 +40,18 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
   const references = useCategoryReferences(category.id, true)
   const remove = useDeleteCategory()
   const targets = categories
-    .filter((c) => c.type === category.type && !c.hidden && c.id !== category.id)
+    .filter((c) => c.type === category.type && c.id !== category.id)
     .sort((a, b) => a.sortOrder - b.sortOrder)
   const [moveTo, setMoveTo] = useState<string | null>(
     () => (targets.find((c) => c.name === '기타') ?? targets[0])?.id ?? null,
   )
 
   if (!references.data) return null
-  // 같은 유형에 보이는 다른 분류가 없으면 지울 수 없다(유형마다 하나는 남긴다)
+  // 같은 유형에 다른 분류가 없으면 지울 수 없다(유형마다 하나는 남긴다)
   if (targets.length === 0) {
     return (
       <div className="category-delete">
-        <p className="category-delete-warning">보이는 분류가 하나는 있어야 해요.</p>
+        <p className="category-delete-warning">분류가 하나는 있어야 해요.</p>
         <div className="category-delete-actions">
           <button type="button" className="category-action" onClick={onCancel}>
             닫기
@@ -117,7 +117,7 @@ function CategoryDeletePanel({ category, categories, onCancel, onError }: Delete
 }
 
 /**
- * 분류 관리: 추가, 이름 바꾸기, 숨기기, 지출 합계에서 빼기, 삭제.
+ * 분류 관리: 추가, 이름 바꾸기, 지출 합계에서 빼기, 삭제.
  * 삭제할 때 그 분류를 쓰는 내역·반복 항목은 같은 유형의 다른 분류로 옮긴다.
  */
 export function CategoryManager({ categories, onClose }: Props) {
@@ -153,7 +153,6 @@ export function CategoryManager({ categories, onClose }: Props) {
     if (adding) addRef.current?.focus()
   }, [adding])
 
-  // 숨긴 분류도 목록에 남겨 다시 보이게 할 수 있게 한다
   const list = categories.filter((c) => c.type === type).sort((a, b) => a.sortOrder - b.sortOrder)
 
   const close = () => dialogRef.current?.close()
@@ -316,16 +315,6 @@ export function CategoryManager({ categories, onClose }: Props) {
                   )}
                   <button
                     type="button"
-                    className="category-action"
-                    disabled={update.isPending}
-                    onClick={() =>
-                      apply(category.id, { hidden: true }, category.id, () => setEditingId(null))
-                    }
-                  >
-                    숨기기
-                  </button>
-                  <button
-                    type="button"
                     className="category-action category-action-danger"
                     onClick={() => openDelete(category.id)}
                   >
@@ -338,44 +327,17 @@ export function CategoryManager({ categories, onClose }: Props) {
                 </p>
               </li>
             ) : (
-              <li key={category.id} className="category-item" data-hidden={category.hidden}>
+              <li key={category.id} className="category-item">
                 <span className="category-name">{category.name}</span>
                 {category.excludeFromTotal && <span className="tag">합계 제외</span>}
-                {category.hidden ? (
-                  <>
-                    <button
-                      type="button"
-                      className="category-action category-action-accent"
-                      disabled={update.isPending}
-                      onClick={() => apply(category.id, { hidden: false }, 'list')}
-                    >
-                      다시 보이기
-                    </button>
-                    <button
-                      type="button"
-                      className="category-action category-action-danger"
-                      aria-label={`${category.name} 삭제`}
-                      onClick={() => openDelete(category.id)}
-                    >
-                      삭제
-                    </button>
-                    {deletePanel(category)}
-                    {errorAt(category.id) && (
-                      <p className="inline-error category-row-error" role="alert">
-                        {errorAt(category.id)}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="category-action"
-                    aria-label={`${category.name} 고치기`}
-                    onClick={() => startEdit(category)}
-                  >
-                    고치기
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="category-action"
+                  aria-label={`${category.name} 고치기`}
+                  onClick={() => startEdit(category)}
+                >
+                  고치기
+                </button>
               </li>
             ),
           )}

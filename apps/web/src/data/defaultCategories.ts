@@ -27,7 +27,6 @@ function build(type: TransactionType, names: string[]): Category[] {
     type,
     name,
     sortOrder: i,
-    hidden: false,
     excludeFromTotal: type === 'expense' && EXCLUDED.has(name),
   }))
 }

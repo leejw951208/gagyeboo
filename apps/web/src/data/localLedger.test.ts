@@ -116,7 +116,6 @@ describe('createLocalLedger', () => {
       id: 'id-1',
       type: 'expense',
       name: '커피',
-      hidden: false,
       excludeFromTotal: false,
     })
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
@@ -147,14 +146,6 @@ describe('createLocalLedger', () => {
     ).resolves.toBeTruthy()
   })
 
-  it('숨긴 분류와 이름이 겹치면 다시 보이게 하라고 알려 준다', async () => {
-    const ledger = make()
-    await ledger.updateCategory('expense-10', { hidden: true }) // 교육
-    await expect(ledger.createCategory({ type: 'expense', name: '교육' })).rejects.toThrow(
-      '숨긴 분류에 같은 이름',
-    )
-  })
-
   it('수입 분류는 지출 합계 제외를 켤 수 없다', async () => {
     const ledger = make()
     const bonus = await ledger.createCategory({
@@ -168,21 +159,19 @@ describe('createLocalLedger', () => {
     )
   })
 
-  it('분류 이름을 바꾸거나 숨겨도 그 분류의 내역은 그대로 남는다', async () => {
+  it('분류 이름을 바꿔도 그 분류의 내역은 그대로 남는다', async () => {
     const ledger = make()
     await ledger.createTransaction(lunch) // expense-2 외식
     const renamed = await ledger.updateCategory('expense-2', { name: '외식·배달' })
     expect(renamed.name).toBe('외식·배달')
-    await ledger.updateCategory('expense-2', { hidden: true })
     expect(await ledger.listTransactions('2026-11')).toHaveLength(1)
     expect((await ledger.listCategories()).find((c) => c.id === 'expense-2')).toMatchObject({
       name: '외식·배달',
-      hidden: true,
     })
     // 자기 이름 그대로 저장하는 건 중복이 아니다
     await expect(ledger.updateCategory('expense-2', { name: '외식·배달' })).resolves.toBeTruthy()
     await expect(ledger.updateCategory('expense-1', { name: '외식·배달' })).rejects.toThrow(
-      '숨긴 분류에 같은 이름',
+      '이미 있는 분류',
     )
   })
 
@@ -194,22 +183,6 @@ describe('createLocalLedger', () => {
     expect(
       (await ledger.updateCategory('expense-1', { excludeFromTotal: false })).excludeFromTotal,
     ).toBe(false)
-  })
-
-  it('유형마다 보이는 분류를 하나는 남긴다', async () => {
-    const ledger = make()
-    await ledger.updateCategory('income-1', { hidden: true })
-    await ledger.updateCategory('income-2', { hidden: true })
-    await ledger.updateCategory('income-3', { hidden: true })
-    await expect(ledger.updateCategory('income-4', { hidden: true })).rejects.toThrow(
-      '보이는 분류가 하나는',
-    )
-    await expect(ledger.updateCategory('income-1', { hidden: false })).resolves.toMatchObject({
-      hidden: false,
-    })
-    await expect(ledger.updateCategory('income-4', { hidden: true })).resolves.toMatchObject({
-      hidden: true,
-    })
   })
 
   it('없는 분류는 고칠 수 없다', async () => {
@@ -273,6 +246,20 @@ describe('반복', () => {
       occurrenceDate: null,
       planned: false,
     })
+  })
+
+  it('예전에 숨긴 분류는 보이게 읽고, 저장할 때 숨김 칸을 지운다', async () => {
+    const categories = defaultCategories().map((c) =>
+      c.id === 'expense-10' ? { ...c, hidden: true } : c,
+    )
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, categories, transactions: [] }))
+    const ledger = make()
+    const read = (await ledger.listCategories()).find((c) => c.id === 'expense-10')
+    expect(read).toBeDefined()
+    expect(read).not.toHaveProperty('hidden')
+    await ledger.createTransaction(lunch)
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY)!)
+    expect(raw.categories.some((c: object) => 'hidden' in c)).toBe(false)
   })
 
   it('지난 날짜로 등록하면 첫 회차부터 오늘까지 채운다', async () => {
@@ -644,21 +631,6 @@ describe('저장소 다듬기', () => {
     expect(isVirtualEntry(planned)).toBe(true)
   })
 
-  it('반복을 만든 뒤 분류를 숨겨도 채우기·이 내역만·이후 모두가 된다', async () => {
-    const ledger = createLocalLedger(new MemoryStorage())
-    const rule = await ledger.createRecurringRule(
-      { frequency: 'monthly', endMonth: null, transaction: salary },
-      today,
-    )
-    await ledger.updateCategory('income-1', { hidden: true })
-    expect(await ledger.runRecurring('2026-12-26')).toBe(1)
-    await expect(
-      ledger.saveOccurrence(rule.id, '2027-01-25', { ...salary, date: '2027-01-25', amount: 1 }),
-    ).resolves.toMatchObject({ categoryId: 'income-1' })
-    const { date: _date, ...content } = salary
-    await expect(ledger.updateFromOccurrence(rule.id, '2027-02-25', content)).resolves.toBeTruthy()
-    expect((await ledger.listMonthEntries('2027-03', today))[0].categoryId).toBe('income-1')
-  })
 })
 
 describe('분류 삭제', () => {
@@ -713,10 +685,11 @@ describe('분류 삭제', () => {
     expect(raw.transactions.find((t) => t.id === kept.id)?.updatedAt).toBe(kept.updatedAt)
   })
 
-  it('숨긴 분류는 지울 수 있고, 보이는 마지막 분류는 못 지운다', async () => {
-    for (const id of ['income-2', 'income-3', 'income-4']) await ledger.updateCategory(id, { hidden: true })
-    await ledger.deleteCategory('income-2', null)
-    await expect(ledger.deleteCategory('income-1', null)).rejects.toThrow('보이는 분류가 하나는')
+  it('유형마다 마지막 분류는 못 지운다', async () => {
+    for (const id of ['income-2', 'income-3', 'income-4']) await ledger.deleteCategory(id, null)
+    await expect(ledger.deleteCategory('income-1', null)).rejects.toThrow(
+      /^분류가 하나는 있어야 해요\.$/,
+    )
   })
 
   it('지운 분류 이름은 다시 만들 수 있다', async () => {

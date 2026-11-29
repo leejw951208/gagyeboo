@@ -85,10 +85,17 @@ function isLedgerState(value: unknown): value is LedgerState {
   )
 }
 
-/** 반복 기능 이전 데이터에는 없는 필드를 기본값으로 채운다 */
+/**
+ * 예전 데이터를 지금 모양으로 맞춘다. 반복 기능 이전 데이터에는 없는 필드를 채우고,
+ * 없앤 숨기기 칸(hidden)은 걷어 낸다. 숨긴 분류는 되살릴 방법이 없으니 모두 보이게 된다.
+ * 칸을 지워 두면 옛 앱 버전도 없는 값을 '보임'으로 읽어 다시 숨기지 않는다.
+ */
 function normalize(state: LedgerState): LedgerState {
   return {
     ...state,
+    categories: state.categories.map(
+      ({ hidden: _hidden, ...c }: Category & { hidden?: boolean }) => c,
+    ),
     recurringRules: state.recurringRules ?? [],
     transactions: state.transactions.map((t) => ({
       ...t,
@@ -232,9 +239,6 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     const same = state.categories.find(
       (c) => c.type === type && c.id !== selfId && c.name.trim().toLowerCase() === key,
     )
-    if (same?.hidden) {
-      throw new LedgerError('숨긴 분류에 같은 이름이 있어요. 분류 관리에서 다시 보이게 하세요.')
-    }
     if (same) throw new LedgerError('이미 있는 분류예요.')
     return trimmed
   }
@@ -327,7 +331,6 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
         type: input.type,
         name,
         sortOrder: orders.length > 0 ? Math.max(...orders) + 1 : 0,
-        hidden: false,
         excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
       }
       state.categories.push(category)
@@ -335,7 +338,7 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       return category
     },
 
-    /** 이름·숨김·합계 제외를 고친다. 분류는 지우지 않는다(내역이 가리키고 있으므로) */
+    /** 이름·합계 제외를 고친다 */
     async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
       const state = load()
       const index = state.categories.findIndex((c) => c.id === id)
@@ -344,16 +347,6 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       const next: Category = { ...current }
       if (patch.name !== undefined) {
         next.name = validateCategoryName(state, current.type, patch.name, id)
-      }
-      if (patch.hidden !== undefined) {
-        // 모두 숨기면 그 유형으로 기록할 수 없으니 마지막 하나는 남긴다
-        const othersVisible = state.categories.some(
-          (c) => c.type === current.type && c.id !== id && !c.hidden,
-        )
-        if (patch.hidden && !current.hidden && !othersVisible) {
-          throw new LedgerError('보이는 분류가 하나는 있어야 해요.')
-        }
-        next.hidden = patch.hidden
       }
       if (patch.excludeFromTotal !== undefined) {
         next.excludeFromTotal = current.type === 'expense' && patch.excludeFromTotal
@@ -379,10 +372,9 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       const state = load()
       const category = state.categories.find((c) => c.id === id)
       if (!category) throw new LedgerError('없는 분류입니다.')
-      const othersVisible = state.categories.some(
-        (c) => c.type === category.type && c.id !== id && !c.hidden,
-      )
-      if (!othersVisible) throw new LedgerError('보이는 분류가 하나는 있어야 해요.')
+      // 모두 지우면 그 유형으로 기록할 수 없으니 마지막 하나는 남긴다
+      const others = state.categories.some((c) => c.type === category.type && c.id !== id)
+      if (!others) throw new LedgerError('분류가 하나는 있어야 해요.')
       const used =
         state.transactions.some((t) => t.categoryId === id) ||
         state.recurringRules.some((r) => r.values.some((v) => v.categoryId === id))

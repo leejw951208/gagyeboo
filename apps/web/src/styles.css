@@ -900,8 +900,9 @@ button:disabled {
   flex: none;
 }
 
-/* 선만 있는 아이콘 버튼. 손가락으로 누르기 쉽게 40px */
-.icon-button {
+/* 분류 줄의 선 아이콘 버튼(연필·저장·휴지통). 손가락으로 누르기 쉽게 40px.
+   월 이동 화살표의 .icon-button(테두리 있음)과는 따로 둔다 */
+.row-icon {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -914,22 +915,31 @@ button:disabled {
   color: var(--ink-soft);
 }
 
-.icon-button:hover,
-.icon-button[aria-expanded='true'] {
+.row-icon[aria-expanded='true'] {
   background: var(--surface);
 }
 
-.icon-button:disabled {
+.row-icon:disabled {
   opacity: 0.4;
 }
 
-.icon-button-danger {
+.row-icon-danger {
   color: var(--danger);
 }
 
-.icon-button-danger:hover,
-.icon-button-danger[aria-expanded='true'] {
+.row-icon-danger[aria-expanded='true'] {
   background: var(--danger-soft);
+}
+
+/* 터치 화면은 누른 뒤에도 :hover가 남아 닫힌 연필이 열린 것처럼 보이므로, 마우스에서만 */
+@media (hover: hover) {
+  .row-icon:hover {
+    background: var(--surface);
+  }
+
+  .row-icon-danger:hover {
+    background: var(--danger-soft);
+  }
 }
 
 /* 고치는 줄: 이름 자리에 입력칸과 합계 제외 칩 */

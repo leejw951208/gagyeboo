@@ -209,7 +209,7 @@
 | `households` | id, name |
 | `household_members` | household_id, user_id, joined_at (가계부당 최대 2명) |
 | `invites` | code, household_id, created_by, expires_at, used_at |
-| `categories` | id, household_id, type(수입/지출), name, sort_order, hidden, exclude_from_total |
+| `categories` | id, household_id, type(수입/지출), name, sort_order, exclude_from_total |
 | `transactions` | id, household_id, type, amount, date, category_id, payment_method, merchant, memo, created_by, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
 | `recurring_rules` | id, household_id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date, created_by |
 | `budgets` | household_id, category_id(비어 있으면 전체 예산), amount |

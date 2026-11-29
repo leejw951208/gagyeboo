@@ -328,7 +328,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                   <button
                     type="submit"
                     form={formId}
-                    className="icon-button"
+                    className="row-icon"
                     aria-label="저장"
                     disabled={update.isPending}
                   >
@@ -338,7 +338,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                 <button
                   ref={editing ? pencilRef : undefined}
                   type="button"
-                  className="icon-button"
+                  className="row-icon"
                   aria-label={`${category.name} 수정`}
                   aria-expanded={editing}
                   onClick={() => toggleEdit(category)}
@@ -348,7 +348,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                 {!editing && (
                   <button
                     type="button"
-                    className="icon-button icon-button-danger"
+                    className="row-icon row-icon-danger"
                     aria-label={`${category.name} 삭제`}
                     aria-expanded={deletingId === category.id}
                     onClick={() => toggleDelete(category.id)}

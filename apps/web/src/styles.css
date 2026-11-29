@@ -765,6 +765,17 @@ button:disabled {
   font-size: 12px;
 }
 
+/* 오류는 누른 자리 바로 아래에 보여 준다 */
+.inline-error {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.inline-error:empty {
+  display: none;
+}
+
 .chip input:checked + span {
   border-color: var(--accent);
   background: var(--accent);

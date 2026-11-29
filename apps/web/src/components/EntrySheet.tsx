@@ -29,6 +29,7 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
   const amountRef = useRef<HTMLInputElement>(null)
   const newNameRef = useRef<HTMLInputElement>(null)
   const ids = useId()
+  const newCategoryFormId = `${ids}-new-category`
 
   const [type, setType] = useState<TransactionType>(tx?.type ?? 'expense')
   const [amount, setAmount] = useState<number | null>(tx?.amount ?? null)
@@ -41,6 +42,9 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
   // 기록하다가 맞는 분류가 없으면 그 자리에서 만든다
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
+  const [addError, setAddError] = useState<string | null>(null)
+  // isPending은 다음 렌더까지 갱신되지 않아, 연달아 제출하면 두 번 만들 수 있다
+  const addInFlight = useRef(false)
 
   const save = useSaveTransaction()
   const remove = useDeleteTransaction()
@@ -78,20 +82,34 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
     if (categories.find((c) => c.id === categoryId)?.type !== next) setCategoryId(null)
   }
 
-  function addCategory() {
-    if (createCategory.isPending) return
+  function toggleAdding(open: boolean) {
+    setAdding(open)
+    setAddError(null)
+  }
+
+  /**
+   * 새 분류 입력칸은 바깥 기록 폼이 아니라 따로 둔 폼(newCategoryFormId)에 묶여 있다.
+   * 그래서 Enter를 누르면 브라우저가 이 폼만 제출하고, 한글 조합 중 Enter도 알아서 처리한다.
+   */
+  function addCategory(event: FormEvent) {
+    event.preventDefault()
+    if (addInFlight.current) return
+    addInFlight.current = true
     createCategory.mutate(
       { type, name: newName },
       {
         onSuccess: (created) => {
           setCategoryId(created.id)
           setNewName('')
-          setAdding(false)
-          setError(null)
+          toggleAdding(false)
         },
         onError: (err) => {
-          setError(err.message)
+          // 입력 줄 바로 아래에 보여 준다. 시트 맨 아래 오류는 화면 밖이라 안 보일 수 있다
+          setAddError(err.message)
           newNameRef.current?.focus()
+        },
+        onSettled: () => {
+          addInFlight.current = false
         },
       },
     )
@@ -222,7 +240,7 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
             type="button"
             className="chip-add"
             aria-expanded={adding}
-            onClick={() => setAdding((open) => !open)}
+            onClick={() => toggleAdding(!adding)}
           >
             + 새 분류
           </button>
@@ -232,6 +250,7 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
             <div className="category-add-row">
               <input
                 ref={newNameRef}
+                form={newCategoryFormId}
                 aria-label="새 분류 이름"
                 maxLength={CATEGORY_NAME_MAX}
                 placeholder="예: 커피"
@@ -240,24 +259,22 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    // 바깥 기록 폼이 제출되지 않게 막는다. 한글 조합 중 Enter는 조합만 끝낸다
-                    e.preventDefault()
-                    if (!e.nativeEvent.isComposing) addCategory()
-                  } else if (e.key === 'Escape') {
-                    // 시트는 그대로 두고 입력 줄만 닫는다
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setAdding(false)
-                  }
+                  if (e.key !== 'Escape') return
+                  // 시트는 그대로 두고 입력 줄만 닫는다
+                  e.preventDefault()
+                  e.stopPropagation()
+                  toggleAdding(false)
                 }}
               />
-              <button type="button" onClick={addCategory} disabled={createCategory.isPending}>
+              <button type="submit" form={newCategoryFormId} disabled={createCategory.isPending}>
                 추가
               </button>
             </div>
             <p className="category-add-hint">
               {type === 'expense' ? '지출' : '수입'} 분류로 추가돼요
+            </p>
+            <p className="inline-error" role="alert">
+              {addError}
             </p>
           </div>
         )}
@@ -313,6 +330,8 @@ export function EntrySheet({ tx, categories, usage, paymentMethods, onClose, onS
           </button>
         </footer>
       </form>
+      {/* 새 분류 입력칸 전용 폼. 폼 안에 폼을 둘 수 없어서 바깥에 두고 form 속성으로 묶는다 */}
+      <form id={newCategoryFormId} onSubmit={addCategory} />
     </dialog>
   )
 }

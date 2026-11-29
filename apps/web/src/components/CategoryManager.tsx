@@ -33,7 +33,9 @@ export function CategoryManager({ categories, onClose }: Props) {
   const [draftName, setDraftName] = useState('')
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  // 오류는 누른 자리 바로 아래에 보여 준다. where는 분류 id, 'add'(추가 줄), 'list'(그 밖)
+  const [error, setError] = useState<{ where: string; message: string } | null>(null)
+  const errorAt = (where: string) => (error?.where === where ? error.message : null)
 
   const create = useCreateCategory()
   const update = useUpdateCategory()
@@ -71,7 +73,7 @@ export function CategoryManager({ categories, onClose }: Props) {
     setError(null)
   }
 
-  function apply(id: string, patch: CategoryPatch, onDone?: () => void) {
+  function apply(id: string, patch: CategoryPatch, where: string, onDone?: () => void) {
     update.mutate(
       { id, patch },
       {
@@ -79,14 +81,24 @@ export function CategoryManager({ categories, onClose }: Props) {
           setError(null)
           onDone?.()
         },
-        onError: (err) => setError(err.message),
+        onError: (err) => setError({ where, message: err.message }),
       },
     )
   }
 
+  function closeEdit() {
+    setEditingId(null)
+    setError(null)
+  }
+
+  function closeAdd() {
+    setAdding(false)
+    setError(null)
+  }
+
   function rename(event: FormEvent, id: string) {
     event.preventDefault()
-    apply(id, { name: draftName }, () => setEditingId(null))
+    apply(id, { name: draftName }, id, () => setEditingId(null))
   }
 
   function add(event: FormEvent) {
@@ -101,7 +113,7 @@ export function CategoryManager({ categories, onClose }: Props) {
           setError(null)
         },
         onError: (err) => {
-          setError(err.message)
+          setError({ where: 'add', message: err.message })
           addRef.current?.focus()
         },
       },
@@ -155,7 +167,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                     autoComplete="off"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
-                    onKeyDown={onEscape(() => setEditingId(null))}
+                    onKeyDown={onEscape(closeEdit)}
                   />
                   <button type="submit" disabled={update.isPending}>
                     저장
@@ -171,7 +183,11 @@ export function CategoryManager({ categories, onClose }: Props) {
                         aria-checked={category.excludeFromTotal}
                         disabled={update.isPending}
                         onClick={() =>
-                          apply(category.id, { excludeFromTotal: !category.excludeFromTotal })
+                          apply(
+                            category.id,
+                            { excludeFromTotal: !category.excludeFromTotal },
+                            category.id,
+                          )
                         }
                       >
                         <span className="switch-track" aria-hidden="true" />
@@ -184,11 +200,16 @@ export function CategoryManager({ categories, onClose }: Props) {
                     type="button"
                     className="category-action"
                     disabled={update.isPending}
-                    onClick={() => apply(category.id, { hidden: true }, () => setEditingId(null))}
+                    onClick={() =>
+                      apply(category.id, { hidden: true }, category.id, () => setEditingId(null))
+                    }
                   >
                     숨기기
                   </button>
                 </div>
+                <p className="inline-error" role="alert">
+                  {errorAt(category.id)}
+                </p>
               </li>
             ) : (
               <li key={category.id} className="category-item" data-hidden={category.hidden}>
@@ -199,7 +220,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                     type="button"
                     className="category-action category-action-accent"
                     disabled={update.isPending}
-                    onClick={() => apply(category.id, { hidden: false })}
+                    onClick={() => apply(category.id, { hidden: false }, 'list')}
                   >
                     다시 보이기
                   </button>
@@ -230,7 +251,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                 autoComplete="off"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={onEscape(() => setAdding(false))}
+                onKeyDown={onEscape(closeAdd)}
               />
               <button type="submit" disabled={create.isPending}>
                 추가
@@ -238,6 +259,9 @@ export function CategoryManager({ categories, onClose }: Props) {
             </div>
             <p className="category-add-hint">
               {type === 'expense' ? '지출' : '수입'} 분류로 추가돼요
+            </p>
+            <p className="inline-error" role="alert">
+              {errorAt('add')}
             </p>
           </form>
         ) : (
@@ -255,7 +279,7 @@ export function CategoryManager({ categories, onClose }: Props) {
         )}
 
         <p className="form-error" role="alert">
-          {error}
+          {errorAt('list')}
         </p>
       </div>
     </dialog>

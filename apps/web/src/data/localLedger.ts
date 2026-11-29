@@ -6,7 +6,7 @@ import {
   type IsoDate,
   type YearMonth,
 } from '../lib/date'
-import { isValidAmount } from '../lib/money'
+import { MAX_AMOUNT, isValidAmount } from '../lib/money'
 import {
   endMonthBefore,
   firstDateError,
@@ -17,10 +17,14 @@ import {
 } from '../lib/recurring'
 import { defaultCategories } from './defaultCategories'
 import type {
+  Allocation,
+  AllocationGroup,
+  AllocationGroupInput,
   Category,
   CategoryPatch,
   CategoryReferences,
   DeletePreview,
+  MonthAllocation,
   MonthEntry,
   NewCategoryInput,
   NewRecurringInput,
@@ -42,6 +46,27 @@ const MEMO_MAX = 200
 const PAYMENT_MAX = 30
 export const CATEGORY_NAME_MAX = 20
 
+/** 분배를 시작할 때 만드는 기본 항목과, 이름으로 찾아 묶을 지출 분류 */
+const DEFAULT_ALLOCATION: { name: string; categories: string[] }[] = [
+  {
+    name: '생활비',
+    categories: ['식비', '외식', '생활', '교통', '의료', '쇼핑', '문화·여가', '교육', '경조사', '기타'],
+  },
+  { name: '고정비', categories: ['주거·관리비', '통신'] },
+  { name: '저축', categories: ['저축'] },
+  { name: '투자', categories: ['투자'] },
+  { name: '용돈', categories: ['용돈'] },
+]
+
+/** 분배를 시작할 때 같은 이름의 지출 분류가 없으면 만든다. 보내 둔 돈을 기록할 자리다 */
+const ALLOCATION_CATEGORIES = [
+  { name: '투자', excludeFromTotal: true },
+  { name: '용돈', excludeFromTotal: false },
+]
+
+/** 이름 비교용. 앞뒤 공백과 대소문자를 무시한다 */
+const nameKey = (name: string) => name.trim().toLowerCase()
+
 export interface StorageLike {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
@@ -54,6 +79,8 @@ interface LedgerState {
   categories: Category[]
   transactions: Transaction[]
   recurringRules: RecurringRule[]
+  /** 그 달부터 적용되는 분배. from 오름차순, 이번 달보다 뒤는 두지 않는다 */
+  allocations: Allocation[]
 }
 
 export interface LedgerOptions {
@@ -81,7 +108,8 @@ function isLedgerState(value: unknown): value is LedgerState {
     Array.isArray(v.categories) &&
     Array.isArray(v.transactions) &&
     // 반복 항목 칸 하나가 비정상이라고 장부 전체를 버리지 않는다. normalize가 []로 채운다
-    (v.recurringRules == null || Array.isArray(v.recurringRules))
+    (v.recurringRules == null || Array.isArray(v.recurringRules)) &&
+    (v.allocations == null || Array.isArray(v.allocations))
   )
 }
 
@@ -97,6 +125,7 @@ function normalize(state: LedgerState): LedgerState {
       ({ hidden: _hidden, ...c }: Category & { hidden?: boolean }) => c,
     ),
     recurringRules: state.recurringRules ?? [],
+    allocations: state.allocations ?? [],
     transactions: state.transactions.map((t) => ({
       ...t,
       recurringRuleId: t.recurringRuleId ?? null,
@@ -154,6 +183,7 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       categories: defaultCategories(),
       transactions: [],
       recurringRules: [],
+      allocations: [],
     }
     save(fresh)
     return fresh
@@ -235,15 +265,21 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
     if ([...trimmed].length > CATEGORY_NAME_MAX) {
       throw new LedgerError(`분류 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
     }
-    const key = trimmed.toLowerCase()
+    const key = nameKey(trimmed)
     const same = state.categories.find(
-      (c) => c.type === type && c.id !== selfId && c.name.trim().toLowerCase() === key,
+      (c) => c.type === type && c.id !== selfId && nameKey(c.name) === key,
     )
     if (same) throw new LedgerError('이미 있는 분류예요.')
     return trimmed
   }
 
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
+
+  /** 같은 유형 맨 뒤 순서 */
+  function nextSortOrder(state: LedgerState, type: TransactionType): number {
+    const orders = state.categories.filter((c) => c.type === type).map((c) => c.sortOrder)
+    return orders.length > 0 ? Math.max(...orders) + 1 : 0
+  }
 
   function findRule(state: LedgerState, ruleId: string): RecurringRule {
     const rule = state.recurringRules.find((r) => r.id === ruleId)
@@ -325,12 +361,11 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
       }
       const state = load()
       const name = validateCategoryName(state, input.type, input.name)
-      const orders = state.categories.filter((c) => c.type === input.type).map((c) => c.sortOrder)
       const category: Category = {
         id: newId(),
         type: input.type,
         name,
-        sortOrder: orders.length > 0 ? Math.max(...orders) + 1 : 0,
+        sortOrder: nextSortOrder(state, input.type),
         excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
       }
       state.categories.push(category)
@@ -390,7 +425,93 @@ export function createLocalLedger(storage: StorageLike, options: LedgerOptions =
         }
       }
       state.categories = state.categories.filter((c) => c.id !== id)
+      // 지난달 분배에서도 뺀다. 옮겨 간 내역은 달마다 옮겨 받은 분류의 항목으로 잡힌다
+      for (const allocation of state.allocations) {
+        for (const group of allocation.groups) {
+          group.categoryIds = group.categoryIds.filter((c) => c !== id)
+        }
+      }
       save(state)
+    },
+
+    /** 그 달의 분배: 그 달이나 그 이전에 마지막으로 저장한 것 */
+    async allocationFor(month: YearMonth): Promise<MonthAllocation> {
+      const { allocations } = load()
+      let found: Allocation | null = null
+      for (const a of allocations) if (a.from <= month) found = a
+      return { allocation: found, started: allocations.length > 0 }
+    },
+
+    /**
+     * 기본 항목으로 분배를 시작한다. 투자·용돈 지출 분류가 없으면 만들고,
+     * 기본 분류를 이름으로 찾아 묶는다(이름이 바뀌었거나 지운 분류는 건너뜀).
+     */
+    async startAllocation(today: IsoDate): Promise<Allocation> {
+      const state = load()
+      if (state.allocations.length > 0) throw new LedgerError('이미 분배를 시작했어요.')
+      const expenseByName = () =>
+        new Map(state.categories.filter((c) => c.type === 'expense').map((c) => [nameKey(c.name), c]))
+      const existing = expenseByName()
+      for (const extra of ALLOCATION_CATEGORIES) {
+        if (existing.has(nameKey(extra.name))) continue
+        state.categories.push({
+          id: newId(),
+          type: 'expense',
+          name: extra.name,
+          sortOrder: nextSortOrder(state, 'expense'),
+          excludeFromTotal: extra.excludeFromTotal,
+        })
+      }
+      const byName = expenseByName()
+      const allocation: Allocation = {
+        from: monthOf(today),
+        groups: DEFAULT_ALLOCATION.map((g) => ({
+          id: newId(),
+          name: g.name,
+          amount: 0,
+          categoryIds: g.categories.flatMap((n) => {
+            const category = byName.get(nameKey(n))
+            return category ? [category.id] : []
+          }),
+        })),
+      }
+      state.allocations.push(allocation)
+      save(state)
+      return allocation
+    },
+
+    /** 이번 달부터 적용할 분배를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
+    async saveAllocation(groups: AllocationGroupInput[], today: IsoDate): Promise<Allocation> {
+      const state = load()
+      const month = monthOf(today)
+      const expenseIds = new Set(
+        state.categories.filter((c) => c.type === 'expense').map((c) => c.id),
+      )
+      const names = new Set<string>()
+      const bound = new Set<string>()
+      const next: AllocationGroup[] = groups.map((g) => {
+        const name = g.name.trim()
+        if (name === '') throw new LedgerError('항목 이름을 입력하세요.')
+        if ([...name].length > CATEGORY_NAME_MAX) {
+          throw new LedgerError(`항목 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
+        }
+        if (names.has(nameKey(name))) throw new LedgerError('같은 이름의 항목이 있어요.')
+        names.add(nameKey(name))
+        if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
+          throw new LedgerError('계획 금액을 확인하세요.')
+        }
+        for (const id of g.categoryIds) {
+          if (!expenseIds.has(id)) throw new LedgerError('지출 분류만 묶을 수 있어요.')
+          if (bound.has(id)) throw new LedgerError('분류 하나는 항목 하나에만 묶을 수 있어요.')
+          bound.add(id)
+        }
+        return { id: g.id ?? newId(), name, amount: g.amount, categoryIds: [...g.categoryIds] }
+      })
+      const allocation: Allocation = { from: month, groups: next }
+      // 이번 달 것은 바꾸고, 그보다 뒤 이력은 두지 않는다(미래 달 분배는 만들지 않음)
+      state.allocations = [...state.allocations.filter((a) => a.from < month), allocation]
+      save(state)
+      return allocation
     },
 
     async listRecurringRules(): Promise<RecurringRule[]> {

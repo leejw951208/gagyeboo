@@ -92,6 +92,36 @@ export interface MonthEntry extends Transaction {
   planned: boolean
 }
 
+/** 분배 항목 하나(생활비, 저축 등). 달이 바뀌어도 같은 항목이면 id가 같다 */
+export interface AllocationGroup {
+  id: string
+  name: string
+  /** 한 달 계획 금액(원). 0 이상 */
+  amount: number
+  /** 묶인 지출 분류. 한 달 분배에서 분류 하나는 항목 하나에만 묶인다 */
+  categoryIds: string[]
+}
+
+/** 그 달부터 적용되는 분배 한 벌. 바꾸기 전까지 다음 달에도 이어진다 */
+export interface Allocation {
+  from: YearMonth
+  groups: AllocationGroup[]
+}
+
+/** 분배 저장 입력. 새 항목은 id가 null */
+export interface AllocationGroupInput {
+  id: string | null
+  name: string
+  amount: number
+  categoryIds: string[]
+}
+
+/** 어떤 달의 분배. started는 분배를 한 번이라도 시작했는지 */
+export interface MonthAllocation {
+  allocation: Allocation | null
+  started: boolean
+}
+
 /** 반복 회차를 지우기 전에 보여 줄 안내 */
 export interface DeletePreview {
   /** 첫 회차면 반복 항목까지 통째로 없어진다 */

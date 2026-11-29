@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { STORAGE_KEY, createLocalLedger, uuidV4, type StorageLike } from './localLedger'
+import {
+  STORAGE_KEY,
+  createLocalLedger,
+  isVirtualEntry,
+  uuidV4,
+  type StorageLike,
+} from './localLedger'
 import { defaultCategories } from './defaultCategories'
 import type { RecurringRule, RuleContent, TransactionInput } from './types'
 
@@ -592,5 +598,65 @@ describe('반복 회차 고치기·삭제', () => {
     )
     await ledger.endRule(future.id, today)
     expect((await ledger.listRecurringRules()).map((r) => r.id)).toEqual([rule.id])
+  })
+})
+
+describe('저장소 다듬기', () => {
+  const today = '2026-11-29'
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+
+  it('반복 항목 칸이 null이어도 장부를 새로 시작하지 않는다', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, categories: defaultCategories(), transactions: [], recurringRules: null }),
+    )
+    const ledger = createLocalLedger(storage)
+    expect(await ledger.listRecurringRules()).toEqual([])
+    expect([...storage.data.keys()].some((k) => k.includes(':broken:'))).toBe(false)
+  })
+
+  it('저장 공간이 꽉 차면 알아볼 수 있는 오류를 낸다', async () => {
+    const storage = new MemoryStorage()
+    const ledger = createLocalLedger(storage)
+    await ledger.listCategories() // 처음 상태를 저장해 둔다
+    storage.setItem = () => {
+      throw new DOMException('exceeded', 'QuotaExceededError')
+    }
+    await expect(ledger.createTransaction({ ...salary, type: 'income' })).rejects.toThrow(
+      '저장 공간이 부족해요',
+    )
+  })
+
+  it('계산한 예정 내역과 저장된 내역을 구분한다', async () => {
+    const ledger = createLocalLedger(new MemoryStorage())
+    await ledger.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction: salary }, today)
+    const [stored] = await ledger.listMonthEntries('2026-11', today)
+    const [planned] = await ledger.listMonthEntries('2026-12', today)
+    expect(isVirtualEntry(stored)).toBe(false)
+    expect(isVirtualEntry(planned)).toBe(true)
+  })
+
+  it('반복을 만든 뒤 분류를 숨겨도 채우기·이 내역만·이후 모두가 된다', async () => {
+    const ledger = createLocalLedger(new MemoryStorage())
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    await ledger.updateCategory('income-1', { hidden: true })
+    expect(await ledger.runRecurring('2026-12-26')).toBe(1)
+    await expect(
+      ledger.saveOccurrence(rule.id, '2027-01-25', { ...salary, date: '2027-01-25', amount: 1 }),
+    ).resolves.toMatchObject({ categoryId: 'income-1' })
+    const { date: _date, ...content } = salary
+    await expect(ledger.updateFromOccurrence(rule.id, '2027-02-25', content)).resolves.toBeTruthy()
+    expect((await ledger.listMonthEntries('2027-03', today))[0].categoryId).toBe('income-1')
   })
 })

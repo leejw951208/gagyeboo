@@ -1,7 +1,7 @@
 /*
   가계부 화면 스타일
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
-  - 지출과 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내에만
+  - 지출과 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내, 달력 칸의 지출 합계에만
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
 */
 
@@ -591,6 +591,7 @@ button:disabled {
   max-width: 100%;
   overflow: hidden;
   font-size: 10.5px;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -598,23 +599,23 @@ button:disabled {
   white-space: nowrap;
 }
 
-.calendar-amount.income {
+/* 칸의 금액: 수입 파랑, 지출 빨강, 합계 제외 지출(저축·투자 등) 회색 */
+.calendar-amount[data-kind='income'] {
   color: var(--income);
 }
 
-.calendar-planned {
-  color: var(--ink-soft);
-  font-weight: 500;
-  opacity: 0.7;
+.calendar-amount[data-kind='expense'] {
+  color: var(--danger);
 }
 
-/* 합계에서 빠지는 내역만 있는 날 표시 */
-.calendar-dot {
-  width: 5px;
-  height: 5px;
-  margin-top: 4px;
-  border-radius: 50%;
-  background: var(--ink-soft);
+.calendar-amount[data-kind='excluded'] {
+  color: var(--ink-soft);
+}
+
+/* 예정 반복: 같은 색을 흐리게 */
+.calendar-amount[data-planned='true'] {
+  font-weight: 500;
+  opacity: 0.5;
 }
 
 .calendar-detail {

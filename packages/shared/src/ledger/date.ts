@@ -35,6 +35,11 @@ export function isValidIsoDate(value: string): boolean {
   )
 }
 
+/** 'YYYY-MM'이고 1~12월인지 */
+export function isValidYearMonth(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+}
+
 export function monthOf(date: IsoDate): YearMonth {
   return date.slice(0, 7)
 }

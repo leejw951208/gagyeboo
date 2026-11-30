@@ -20,17 +20,16 @@ import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionCalendar } from './components/TransactionCalendar'
 import { TransactionList } from './components/TransactionList'
+import { MoveLocalBanner } from './components/MoveLocalBanner'
 import { CalendarIcon, ListIcon } from './components/icons'
 import {
-  isPersistent,
   useAllocation,
   useCategories,
   useCategoryUsage,
-  useCrossTabSync,
   useMonthEntries,
   usePaymentMethods,
-  useRecurringCatchUp,
   useRecurringRules,
+  useServerEvents,
   useToday,
 } from './data/queries'
 import { transactionsToCsv } from './lib/csv'
@@ -50,9 +49,8 @@ function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: 
 }
 
 export default function App() {
-  useCrossTabSync(useQueryClient())
+  useServerEvents(useQueryClient())
   const today = useToday()
-  const catchUpError = useRecurringCatchUp(today)
 
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
@@ -71,11 +69,15 @@ export default function App() {
   const categories = useCategories()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
-  const rules = useRecurringRules().data ?? []
-  const entries = useMonthEntries(month, today).data ?? []
+  const rulesQuery = useRecurringRules()
+  const entriesQuery = useMonthEntries(month, today)
+  const rules = rulesQuery.data ?? []
+  const entries = entriesQuery.data ?? []
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
   const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
   const monthAllocation = useAllocation(month).data?.allocation ?? null
+  // 화면의 바탕(분류·이 달 내역·반복)을 못 불러오면 알린다. 서버가 꺼져 있으면 연결 안내가 나온다
+  const loadError = [categories, entriesQuery, rulesQuery].find((q) => q.error)?.error ?? null
 
   // 예정(날짜가 오기 전의 반복 회차)은 목록에만 보이고 합계·통계·CSV에서는 뺀다
   const txs = entries.filter((e) => !e.planned)
@@ -92,6 +94,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="sidebar">
+        <MoveLocalBanner />
         <header className="masthead">
           <p className="brand">가계부</p>
           <MonthNav
@@ -128,10 +131,9 @@ export default function App() {
           >
             이 달 내역 CSV로 받기
           </button>
-          {catchUpError && <p className="notice">{catchUpError}</p>}
-          {!isPersistent && (
-            <p className="notice">
-              이 브라우저는 저장을 막아 두어서, 탭을 닫으면 적은 내역이 사라져요.
+          {loadError && (
+            <p className="notice" role="alert">
+              {loadError.message}
             </p>
           )}
         </div>

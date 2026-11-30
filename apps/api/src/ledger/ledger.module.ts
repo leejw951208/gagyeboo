@@ -3,15 +3,22 @@ import { EventsModule } from '../events/events.module.js'
 import { AllocationsController } from './allocations.controller.js'
 import { CLOCK, systemClock } from './clock.js'
 import { EntriesController } from './entries.controller.js'
+import { ImportController } from './import.controller.js'
 import { LedgerService } from './ledger.service.js'
 import { RecurringController } from './recurring.controller.js'
 import { RecurringScheduler } from './recurring.scheduler.js'
 import { TransactionsController } from './transactions.controller.js'
 
-/** 서버 장부: DB 저장소 + 장부 코어와 그 API(내역·반복·분배). 시계(CLOCK)도 여기서 준다 */
+/** 서버 장부: DB 저장소 + 장부 코어와 그 API(내역·반복·분배·옛 기록 가져오기). 시계(CLOCK)도 여기서 준다 */
 @Module({
   imports: [EventsModule],
-  controllers: [EntriesController, TransactionsController, RecurringController, AllocationsController],
+  controllers: [
+    EntriesController,
+    TransactionsController,
+    RecurringController,
+    AllocationsController,
+    ImportController,
+  ],
   providers: [LedgerService, RecurringScheduler, { provide: CLOCK, useValue: systemClock }],
   exports: [LedgerService, CLOCK],
 })

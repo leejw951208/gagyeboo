@@ -8,8 +8,8 @@ import App from './App'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    // 지금은 브라우저 저장소라 실패해도 다시 시도할 일이 없다
-    queries: { retry: false },
+    // 집 와이파이가 잠깐 끊긴 정도는 한 번 더 해 본다. 서버가 꺼져 있으면 곧 연결 안내를 보인다
+    queries: { retry: 1 },
   },
 })
 

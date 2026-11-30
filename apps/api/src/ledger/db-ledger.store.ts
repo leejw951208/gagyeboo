@@ -186,6 +186,13 @@ function valueKeysIn(keys: string[]): SQL {
   return sql`(${recurringRuleValues.ruleId}, ${recurringRuleValues.from}) in (${sql.join(pairs, sql`, `)})`
 }
 
+/** 분류 id 목록 중 어느 내역·반복 이력도 쓰지 않는 분류 */
+function unusedCategoriesIn(ids: string[]): SQL {
+  return sql`${inArray(categories.id, ids)}
+    and not exists (select 1 from ${transactions} where ${transactions.categoryId} = ${categories.id})
+    and not exists (select 1 from ${recurringRuleValues} where ${recurringRuleValues.categoryId} = ${categories.id})`
+}
+
 /**
  * DB 장부 저장소. LedgerService.run이 연 트랜잭션(잠금을 잡은 상태) 안에서만 쓴다.
  * load는 모든 표를 장부 모양으로 읽고, save는 마지막으로 읽거나 쓴 내용과 비교해 달라진 줄만 넣기·고치기·지우기 한다.
@@ -295,6 +302,10 @@ export class DbLedgerStore implements LedgerStore {
     // 내역은 아무 표도 참조하지 않으므로 먼저 지운다. 한 번의 저장에서 회차 줄을 지우고
     // 같은 회차의 새 줄을 넣어도(반복 항목 id, 회차 날짜) 유니크 제약에 걸리지 않게 하려는 것이다
     await removeWhere(tx, transactions, t.removed, (ids) => inArray(transactions.id, ids))
+    // 지울 분류 중 아무 줄도 쓰지 않는 것은 새 분류를 넣기 전에 지운다. 분류를 통째로 바꿀 때(옛 기록 가져오기)
+    // 같은 이름의 새 분류가 이름 유니크 제약에 걸리지 않게 하려는 것이다.
+    // 아직 쓰이는 분류(분류 삭제: 쓰던 줄을 이번 저장에서 옮김)는 아래에서 줄을 옮긴 뒤 지운다
+    await removeWhere(tx, categories, c.removed, unusedCategoriesIn)
 
     // 넣기·고치기는 참조되는 표부터: 분류 → 반복 항목 → 이력 → 내역 → 분배
     await upsert(tx, categories, [categories.id], c.upserts)

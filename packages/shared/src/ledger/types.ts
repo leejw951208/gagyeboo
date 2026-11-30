@@ -132,6 +132,14 @@ export interface DeletePreview {
   recordedCount: number
 }
 
+/** 옛 기록 가져오기(importState)로 넣은 개수. 내역은 휴지통에 있던 것도 센다 */
+export interface ImportCounts {
+  categories: number
+  transactions: number
+  recurringRules: number
+  allocations: number
+}
+
 /**
  * 장부 하나 전체. 장부 코어가 저장소에서 읽어 고친 뒤 통째로 넘기는 단위다.
  * version은 올리지 않고 필드만 더한다. 올리면 서비스 워커에 남은 예전 화면이

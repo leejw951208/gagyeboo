@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+.git
+.superpowers
+.claude
+.env*
+!.env.example
+screenshots
+docs
+*.log
+.DS_Store

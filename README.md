@@ -2,34 +2,65 @@
 
 부부 두 사람이 한 장부를 함께 쓰는 PWA 가계부입니다.
 
-지금 화면은 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
-집 와이파이 안의 기기가 한 장부를 함께 쓰도록 API 서버(`apps/api`)를 만드는 중입니다(로그인 없음).
-서버에는 장부 API(분류·내역·반복·분배)와 변경 알림(SSE)까지 있고, 화면은 아직 서버에 연결되지 않았습니다.
+장부는 이 맥에서 도는 API 서버(`apps/api`)와 PostgreSQL에 있고, 집 와이파이 안의 기기가 화면으로 함께 씁니다(로그인 없음).
+한 기기에서 적으면 서버의 변경 알림(SSE)으로 다른 기기 화면도 바로 바뀝니다.
 
 | PC | 휴대폰 | 기록 화면 |
 |---|---|---|
 | ![PC 화면](screenshots/desktop.png) | ![휴대폰 화면](screenshots/mobile.png) | ![기록 화면](screenshots/mobile-entry.png) |
 
-## 실행
+## 실사용
+
+이 맥에서 DB·서버·화면을 한 번에 올립니다. 화면은 서버(8080)가 함께 내 줍니다.
+
+```sh
+colima start                     # Docker 엔진(로그인 때 자동으로 켜 두려면 brew services start colima)
+docker compose up -d --build     # DB + 서버 + 화면
+```
+
+- 같은 와이파이의 PC·휴대폰에서 `http://<이 맥의 내부 주소>:8080`으로 접속합니다(예: http://192.168.0.5:8080). 휴대폰은 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.
+- 기록은 `db-data` Docker 볼륨의 `gagyeboo` DB에 있습니다. 컨테이너를 내렸다 올려도 남습니다(`docker compose down -v`는 볼륨까지 지우니 쓰지 않습니다).
+- 서버는 켜질 때 마이그레이션을 적용하고(`RUN_MIGRATIONS=true`), `restart: unless-stopped`라 맥을 다시 켜도 Colima가 켜져 있으면 함께 올라옵니다.
+- 새 버전으로 올리기: `git pull && docker compose up -d --build`
+
+### 옛 기록 옮기기
+
+서버에 붙기 전에 브라우저에 적어 둔 기록(`localStorage`의 `gagyeboo:v1`)은 **그때 쓰던 주소에만** 있습니다. 브라우저 저장소는 주소(호스트+포트)마다 따로라서 실사용 주소(`:8080`)에서는 보이지 않고, 옮길지 묻는 안내도 뜨지 않습니다. 그래서 한 번만 예전 주소로 화면을 띄워 그 자리에서 실사용 서버로 옮깁니다.
+
+1. 실사용 구성을 올립니다: `docker compose up -d --build`
+2. 예전 주소의 화면을 실사용 서버에 붙여 띄웁니다. `API_TARGET`을 주지 않으면 `/api`가 개발 API(3000, 개발 DB `gagyeboo_dev`)로 가니 꼭 붙입니다.
+   ```sh
+   API_TARGET=http://localhost:8080 pnpm --filter web dev --host
+   ```
+   예전에 `pnpm preview`(4173)로 쓰던 기기가 있으면 `pnpm --filter web build && API_TARGET=http://localhost:8080 pnpm --filter web preview --host`로 띄웁니다(옛 화면이 그대로 보이면 한 번 닫았다 다시 엽니다).
+3. 기기마다 **예전에 쓰던 바로 그 주소**로 엽니다. 휴대폰은 `http://<이 맥의 내부 주소>:5173`(예: http://192.168.0.5:5173), 이 맥은 `http://localhost:5173`입니다. 아이폰에서 그 주소로 홈 화면에 추가한 아이콘으로 썼다면 Safari가 아니라 그 아이콘으로 엽니다(둘은 저장 공간이 따로입니다).
+4. 화면 위 안내에서 `옮기기`를 누릅니다. **누구든 8080에서 기록하기 전에** 합니다. 서버는 장부가 비어 있을 때만 받으므로 처음 옮긴 기기 하나만 들어갑니다. 가장 기록이 많은 기기로 먼저 옮기세요. 두 번째 기기는 `서버에 이미 기록이 있어 이 기기의 기록은 옮기지 않았어요.`가 뜨고, 그 기록은 그 브라우저에 그대로 남습니다.
+5. 다 옮겼으면 개발 서버를 끕니다(Ctrl+C). 이후로는 `http://<이 맥의 내부 주소>:8080`으로만 씁니다.
+
+- 옮긴 뒤에도 브라우저의 원본은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
+- 서버가 옮길 수 없는 기록이라고 하면 그 이유와 `닫기`가 나옵니다. 닫으면 다시 묻지 않고, 기록은 브라우저에 그대로 둡니다.
+- 안내를 다시 보려면(서버 장부를 비우고 다시 옮기는 등) 그 주소에서 브라우저 개발자 도구의 Local Storage를 열어 `gagyeboo:v1:moved:<시각>` 값을 `gagyeboo:v1` 키로 복사하고, `gagyeboo:v1:move-declined` 키를 지운 뒤 새로 고칩니다.
+
+## 개발
 
 필요한 것: [mise](https://mise.jdx.dev) (Node·pnpm 버전을 `mise.toml`에 맞춰 줍니다)
 
 ```sh
 mise install     # Node 24, pnpm 12 설치 (처음 한 번)
 pnpm install     # 의존성 설치 (처음 한 번)
-pnpm dev         # 개발 서버 → http://localhost:5173
+pnpm dev         # 화면 개발 서버 → http://localhost:5173 (API 서버는 켜지 않습니다. `pnpm dev:api`로 따로 켭니다)
 ```
 
-같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고, 터미널에 나오는 `Network:` 주소로 접속합니다.
+`pnpm dev`는 화면만 띄우고 `/api`를 API 서버로 넘기기만 하므로, 개발 DB·서버는 아래 '서버 실행'(`docker compose up -d db`, `pnpm --filter api db:migrate`, `pnpm dev:api`)으로 먼저 켭니다. 같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고(`/api`는 개발 서버가 3000으로 넘김), 터미널에 나오는 `Network:` 주소로 접속합니다. `/api`를 넘길 곳은 환경변수 `API_TARGET`으로 바꿀 수 있습니다(기본 `http://localhost:3000`, 위 '옛 기록 옮기기').
 
 | 명령 | 하는 일 |
 |---|---|
-| `pnpm dev` | 화면 개발 서버 |
+| `pnpm dev` | 화면 개발 서버(API는 켜지 않음). `/api`는 `API_TARGET`(기본 `pnpm dev:api`의 3000)으로 넘김 |
 | `pnpm dev:api` | API 서버 → http://localhost:3000/api (아래 '서버 실행') |
 | `pnpm test` | 테스트 (화면·공통 패키지 Vitest, API Jest) |
 | `pnpm lint` | 린트 (oxlint) |
 | `pnpm build` | 타입 검사 후 빌드 (`apps/web/dist`, `apps/api/dist`) |
-| `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함) |
+| `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함, `/api`는 `pnpm dev`와 같이 넘김) |
 
 ## 서버 실행
 
@@ -67,6 +98,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
+| 옛 기록 가져오기 | `POST /api/import`(브라우저 저장소에 있던 장부 전체. 서버 장부에 내역·반복·분배가 없을 때만 받고 아니면 409, 분류까지 통째로 바꾸며 모든 id를 새 uuid로 바꾼다) |
 | 변경 알림 | `GET /api/events` (SSE) |
 
 `GET /api/events`는 장부가 바뀔 때마다 요청을 보낸 기기를 포함해 연결된 모든 기기에 `{ "type": "changed" }`를 보냅니다. 서버가 날짜가 된 반복 회차를 채웠을 때도 보냅니다. 연결은 30초마다 빈 주석으로 유지하며, 받으면 화면은 장부를 다시 불러옵니다.
@@ -85,7 +117,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 분류 관리: 목록의 각 줄에서 바로 이름 바꾸기·'지출 합계에서 빼기' 켜고 끄기(연필), 삭제(휴지통, 내역은 다른 분류로 옮김)
 - 달력 보기: 내역 위 달력 버튼으로 전환, 일별 합계(줄인 금액), 날짜를 누르면 그날 내역과 바로 기록
 - 항목별 분배: 수입을 생활비·고정비·저축 등으로 나눠 계획하고, 항목에 묶은 분류의 기록으로 이번 달 계획 대비 실제를 봄(달마다 따로 저장)
-- 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매년으로 등록, 종료 년·월 선택. 앱을 열 때 지난 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
+- 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매년으로 등록, 종료 년·월 선택. 서버가 날짜가 된 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
 - 반복 내역 고치기: '이 내역만 저장' / '이후 내역도 모두 바꾸기', 삭제하면 그 회차부터 이후가 지워지고 반복이 끝남
 - 반복 항목 화면: 목록, 이번 달 고정 수입·지출, 설정 고치기, 반복 끝내기
 - 이 달 내역 CSV 내보내기 (UTF-8 BOM, 엑셀에서 한글이 깨지지 않음)
@@ -96,20 +128,20 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 ## 데이터
 
-- 브라우저 `localStorage`의 `gagyeboo:v1` 키 하나에 저장합니다. 다른 브라우저·기기와는 공유되지 않습니다.
+- 서버(이 맥)의 PostgreSQL에 저장합니다. 화면은 `/api`로 읽고 쓰며, 서버가 꺼져 있으면 연결 안내만 보여 줍니다.
 - 금액은 원 단위 정수, 날짜는 `YYYY-MM-DD`(한국 시간)로 다룹니다.
-- 저장된 데이터를 읽을 수 없으면 지우지 않고 `gagyeboo:v1:broken:<시각>` 키로 옮겨 둔 뒤 새로 시작합니다.
+- 서버에 붙기 전에 브라우저 `localStorage`(`gagyeboo:v1`)에 적어 둔 기록이 있으면, 화면 위에서 서버로 옮길지 묻습니다(서버 장부가 비어 있을 때만 옮김). 그 기록은 예전에 쓰던 주소에만 있으니 위 '옛 기록 옮기기' 순서대로 그 주소에서 옮깁니다. 옮긴 값은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
 
 ## 구조
 
 ```
 apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
   src/lib                CSV 내보내기
-  src/data               브라우저 저장소(localLedger), TanStack Query 훅
+  src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기, TanStack Query 훅
   src/components         화면 조각
 packages/shared
   src/ledger             장부 코어(@gagyeboo/shared/ledger): 규칙·데이터 모델, 날짜(한국 시간)·금액·월 집계
 ```
 
-화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 읽습니다.
-API 서버가 생기면 `localLedger.ts` 자리를 `fetch` 호출로 바꾸고, 화면 코드는 그대로 둡니다.
+화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 서버 API에서 읽습니다.
+`apiLedger.ts`는 장부 코어와 같은 함수 모양으로 API를 부르고, 변경 알림을 받으면 장부 쿼리를 모두 다시 불러옵니다.

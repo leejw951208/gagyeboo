@@ -24,8 +24,9 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 /** 메모리 저장소. 읽고 쓸 때 복사해서, 저장하지 않은 변경이 새어 나가지 않게 한다 */
 class MemoryStore implements LedgerStore {
   state: LedgerState | null = null
+  constructor(private readonly makeCategoryId = categoryId) {}
   async load() {
-    this.state ??= freshLedgerState(categoryId)
+    this.state ??= freshLedgerState(this.makeCategoryId)
     return copy(this.state)
   }
   async save(state: LedgerState) {
@@ -858,5 +859,277 @@ describe('분배', () => {
       const { allocation } = await ledger.allocationFor(month)
       expect(allocation!.groups.flatMap((g) => g.categoryIds)).not.toContain('expense-2')
     }
+  })
+})
+
+describe('옛 기록 가져오기', () => {
+  const today = '2026-11-29'
+  let server: MemoryStore
+  let newIds: number
+  // 서버 장부: 기본 분류 id가 화면과 다르다(서버는 uuid)
+  const serverLedger = () =>
+    createLedger(server, {
+      now: () => new Date('2026-11-29T03:00:00Z'),
+      newId: () => `new-${++newIds}`,
+    })
+
+  /** 화면 저장소에서 실제로 쓰던 것처럼 만든 옛 장부 */
+  async function oldLedger(): Promise<LedgerState> {
+    const store = new MemoryStore()
+    let ids = 0
+    let tick = 0
+    const local = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 9, 1, 0, 0, tick++)),
+      newId: () => `old-${++ids}`,
+    })
+    const pet = await local.createCategory({ type: 'expense', name: '반려동물' })
+    await local.createTransaction(lunch)
+    const trashed = await local.createTransaction({ ...lunch, amount: 3000, categoryId: 'expense-1' })
+    await local.deleteTransaction(trashed.id)
+    await local.createTransaction({
+      type: 'income',
+      amount: 3_000_000,
+      date: '2026-11-25',
+      categoryId: 'income-1',
+      paymentMethod: null,
+      memo: null,
+    })
+    // 월세: 9·10·11월 회차가 채워지고, 10월부터 금액·분류가 바뀐 이력이 있다
+    const rent = await local.createRecurringRule(
+      {
+        frequency: 'monthly',
+        endMonth: '2026-11',
+        transaction: { ...lunch, amount: 500_000, date: '2026-09-25', categoryId: 'expense-5' },
+      },
+      today,
+    )
+    await local.updateFromOccurrence(rent.id, '2026-10-25', {
+      type: 'expense',
+      amount: 550_000,
+      categoryId: pet.id,
+      paymentMethod: null,
+      memo: '월세',
+    })
+    // 끝내고 목록에서 지운 반복: 기록된 내역은 지운 반복 id를 그대로 갖고 있다
+    const gym = await local.createRecurringRule(
+      {
+        frequency: 'monthly',
+        endMonth: null,
+        transaction: { ...lunch, amount: 70_000, date: '2026-10-05', categoryId: 'expense-9' },
+      },
+      today,
+    )
+    await local.endRule(gym.id, today)
+    await local.removeRule(gym.id, today)
+    // 분배: 10월에 시작하고 11월에 반려동물을 생활비에 묶었다
+    const started = await local.startAllocation('2026-10-15')
+    await local.saveAllocation(
+      started.groups.map((g) =>
+        g.name === '생활비' ? { ...g, amount: 1_200_000, categoryIds: [...g.categoryIds, pet.id] } : g,
+      ),
+      '2026-11-02',
+    )
+    return copy(store.state!)
+  }
+
+  /** id를 이름·순번으로 바꾼 장부. id만 바뀌고 내용과 참조가 같은지 비교한다 */
+  function named(state: LedgerState) {
+    const category = new Map(state.categories.map((c) => [c.id, `${c.type}:${c.name}`]))
+    const rules = new Map(state.recurringRules.map((r, i) => [r.id, `rule#${i}`]))
+    const groups = new Map<string, string>()
+    const group = (id: string) => {
+      if (!groups.has(id)) groups.set(id, `group#${groups.size}`)
+      return groups.get(id)
+    }
+    return {
+      categories: state.categories.map(({ id: _id, ...c }) => c),
+      transactions: state.transactions.map(({ id: _id, ...t }) => ({
+        ...t,
+        categoryId: category.get(t.categoryId),
+        recurringRuleId:
+          t.recurringRuleId === null ? null : (rules.get(t.recurringRuleId) ?? 'removed-rule'),
+      })),
+      recurringRules: state.recurringRules.map(({ id: _id, ...r }) => ({
+        ...r,
+        values: r.values.map((v) => ({ ...v, categoryId: category.get(v.categoryId) })),
+      })),
+      allocations: state.allocations.map((a) => ({
+        from: a.from,
+        groups: a.groups.map((g) => ({
+          ...g,
+          id: group(g.id),
+          categoryIds: g.categoryIds.map((c) => category.get(c)),
+        })),
+      })),
+    }
+  }
+
+  beforeEach(() => {
+    server = new MemoryStore((type, index) => `server-${type}-${index}`)
+    newIds = 0
+  })
+
+  it('빈 장부에 옛 장부를 통째로 넣는다. 모든 id를 새로 만들고 참조는 그대로 잇는다', async () => {
+    const local = await oldLedger()
+    expect(local.transactions.some((t) => t.deletedAt !== null)).toBe(true)
+    const counts = await serverLedger().importState(local)
+    expect(counts).toEqual({
+      categories: local.categories.length,
+      transactions: local.transactions.length,
+      recurringRules: 1,
+      allocations: 2,
+    })
+    expect(counts.transactions).toBe(8) // 내역 3 + 월세 3회 + 지운 반복 2회
+    const saved = server.state!
+    expect(named(saved)).toEqual(named(local))
+    // 서버의 기본 분류는 옛 분류로 바뀌고, 옛 id는 어디에도 남지 않는다
+    expect(JSON.stringify(saved)).not.toMatch(/server-|expense-\d|income-\d|old-/)
+    const ids = [
+      ...saved.categories.map((c) => c.id),
+      ...saved.transactions.map((t) => t.id),
+      ...saved.recurringRules.map((r) => r.id),
+    ]
+    expect(ids.every((id) => id.startsWith('new-'))).toBe(true)
+    expect(new Set(ids).size).toBe(ids.length)
+    // 월세 회차는 새 반복 id를 가리킨다
+    const rent = saved.recurringRules[0]
+    expect(saved.transactions.filter((t) => t.recurringRuleId === rent.id)).toHaveLength(3)
+    // 지운 반복의 회차 둘은 같은 새 id를 함께 쓴다(어느 반복에서 왔는지는 그대로)
+    const removed = saved.transactions.filter(
+      (t) => t.recurringRuleId !== null && t.recurringRuleId !== rent.id,
+    )
+    expect(removed).toHaveLength(2)
+    expect(removed[0].recurringRuleId).toMatch(/^new-/)
+    expect(removed[1].recurringRuleId).toBe(removed[0].recurringRuleId)
+    // 분배 항목은 새 id를 받되, 달이 바뀌어도 같은 항목이면 같은 id다
+    const [october, november] = saved.allocations
+    expect(october.groups.every((g) => g.id.startsWith('new-'))).toBe(true)
+    expect(november.groups.map((g) => g.id)).toEqual(october.groups.map((g) => g.id))
+    // 반복 회차 채우기와 예정 내역이 새 id로 그대로 돈다(이미 있는 회차는 다시 만들지 않는다)
+    const ledger = serverLedger()
+    expect(await ledger.runRecurring(today)).toBe(0)
+    const november2026 = await ledger.listMonthEntries('2026-11', today)
+    expect(november2026.filter((t) => t.recurringRuleId === rent.id)).toHaveLength(1)
+  })
+
+  it('옛 장부의 글자는 장부 코어처럼 다듬는다', async () => {
+    const local = await oldLedger()
+    local.categories[0].name = '  식비  '
+    local.transactions[0].memo = '  점심 '
+    local.transactions[0].paymentMethod = '   '
+    // 수입 분류는 합계 제외를 켤 수 없다
+    local.categories.find((c) => c.type === 'income')!.excludeFromTotal = true
+    await serverLedger().importState(local)
+    const saved = server.state!
+    expect(saved.categories[0].name).toBe('식비')
+    expect(saved.transactions[0]).toMatchObject({ memo: '점심', paymentMethod: null })
+    expect(saved.categories.filter((c) => c.type === 'income').every((c) => !c.excludeFromTotal)).toBe(
+      true,
+    )
+  })
+
+  it('분류만 있는 서버에는 넣을 수 있다(분류도 옛 것으로 바뀐다)', async () => {
+    await serverLedger().createCategory({ type: 'expense', name: '서버에서 만든 분류' })
+    await serverLedger().importState(await oldLedger())
+    expect(server.state!.categories.map((c) => c.name)).not.toContain('서버에서 만든 분류')
+  })
+
+  it('서버 장부에 내역(휴지통 포함)·반복·분배가 하나라도 있으면 conflict', async () => {
+    const local = await oldLedger()
+    const serverLunch = { ...lunch, categoryId: 'server-expense-1' }
+    const setups: ((ledger: ReturnType<typeof serverLedger>) => Promise<unknown>)[] = [
+      (l) => l.createTransaction(serverLunch),
+      async (l) => l.deleteTransaction((await l.createTransaction(serverLunch)).id),
+      (l) =>
+        l.createRecurringRule(
+          { frequency: 'monthly', endMonth: null, transaction: { ...serverLunch, date: '2026-12-01' } },
+          today,
+        ),
+      (l) => l.startAllocation(today),
+    ]
+    for (const setup of setups) {
+      server = new MemoryStore((type, index) => `server-${type}-${index}`)
+      await setup(serverLedger())
+      const before = copy(server.state)
+      const error = await serverLedger()
+        .importState(local)
+        .catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(LedgerError)
+      expect(error).toMatchObject({
+        kind: 'conflict',
+        message: '서버 장부에 이미 기록이 있어 옮길 수 없어요.',
+      })
+      expect(server.state).toEqual(before)
+    }
+  })
+
+  it('규칙에 맞지 않는 옛 장부는 invalid로 거부하고 아무것도 바꾸지 않는다', async () => {
+    const valid = await oldLedger()
+    const cases: [string, (s: LedgerState) => void][] = [
+      ['금액을 1원 이상 정수로 입력하세요.', (s) => (s.transactions[0].amount = -1)],
+      ['분류를 고르세요.', (s) => (s.transactions[0].categoryId = 'nope')],
+      ['분류를 고르세요.', (s) => (s.transactions[0].categoryId = 'income-1')],
+      ['날짜를 확인하세요.', (s) => (s.transactions[0].date = '2026-02-30')],
+      ['수입인지 지출인지 고르세요.', (s) => (s.categories[0].type = 'transfer' as 'income')],
+      ['분류 이름을 입력하세요.', (s) => (s.categories[0].name = '  ')],
+      ['이미 있는 분류예요.', (s) => (s.categories[1].name = ' 식비 ')],
+      ['같은 id가 여러 번 있어요.', (s) => (s.categories[1].id = s.categories[0].id)],
+      ['분류 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
+      [
+        '분류가 하나는 있어야 해요.',
+        (s) => {
+          s.categories = s.categories.filter((c) => c.type === 'expense')
+          s.transactions = s.transactions.filter((t) => t.type === 'expense')
+        },
+      ],
+      ['기록 시각을 확인하세요.', (s) => (s.transactions[0].createdAt = '어제')],
+      ['기록 시각을 확인하세요.', (s) => (s.transactions[0].deletedAt = '')],
+      ['반복 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = null)],
+      ['반복 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = '2026-09-31')],
+      [
+        '같은 반복 회차가 두 번 있어요.',
+        (s) => (s.transactions[4].occurrenceDate = s.transactions[3].occurrenceDate),
+      ],
+      ['반복 주기를 고르세요.', (s) => (s.recurringRules[0].frequency = 'weekly' as 'monthly')],
+      ['날짜를 확인하세요.', (s) => (s.recurringRules[0].anchorDate = '2026-9-25')],
+      ['날짜를 확인하세요.', (s) => (s.recurringRules[0].endMonth = '2026-13')],
+      ['종료는 시작보다 이를 수 없어요.', (s) => (s.recurringRules[0].endMonth = '2026-08')],
+      ['반복 이력을 확인하세요.', (s) => (s.recurringRules[0].values = [])],
+      ['반복 이력을 확인하세요.', (s) => s.recurringRules[0].values.reverse()],
+      ['반복 이력을 확인하세요.', (s) => (s.recurringRules[0].values[0].from = '2026-09-26')],
+      ['금액을 1원 이상 정수로 입력하세요.', (s) => (s.recurringRules[0].values[1].amount = 0)],
+      ['같은 id가 여러 번 있어요.', (s) => s.recurringRules.push(copy(s.recurringRules[0]))],
+      ['기록 시각을 확인하세요.', (s) => (s.recurringRules[0].updatedAt = 'nope')],
+      ['분배 달을 확인하세요.', (s) => (s.allocations[0].from = '2026-13')],
+      ['분배 달을 확인하세요.', (s) => (s.allocations[1].from = s.allocations[0].from)],
+      [
+        '지출 분류만 묶을 수 있어요.',
+        (s) => s.allocations[0].groups[0].categoryIds.push('income-1'),
+      ],
+      ['계획 금액을 확인하세요.', (s) => (s.allocations[0].groups[0].amount = -1)],
+      ['같은 이름의 항목이 있어요.', (s) => (s.allocations[0].groups[1].name = s.allocations[0].groups[0].name)],
+    ]
+    for (const [message, breakIt] of cases) {
+      server = new MemoryStore((type, index) => `server-${type}-${index}`)
+      const before = copy(await server.load())
+      const broken = copy(valid)
+      breakIt(broken)
+      const error = await serverLedger()
+        .importState(broken)
+        .catch((e: unknown) => e)
+      expect(error, message).toBeInstanceOf(LedgerError)
+      expect(error, message).toMatchObject({
+        kind: 'invalid',
+        message: `옮길 수 없는 기록이 있어요. ${message}`,
+      })
+      expect(server.state).toEqual(before)
+    }
+  })
+
+  it('분배는 달 순서로 넣는다', async () => {
+    const local = await oldLedger()
+    local.allocations.reverse()
+    await serverLedger().importState(local)
+    expect(server.state!.allocations.map((a) => a.from)).toEqual(['2026-10', '2026-11'])
   })
 })

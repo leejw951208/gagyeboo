@@ -12,3 +12,4 @@ paths:
 - 월 집계는 거래일(`date`) 기준 1일~말일로 하고, `exclude_from_total` 분류는 지출 합계에서 뺀다.
 - 서버 시간대는 `Asia/Seoul`을 기준으로 "오늘"과 "이번 달"을 계산한다.
 - 장부를 다루는 요청(`/api/health`·`/api/events` 제외)마다 DB 트랜잭션 하나를 열고 전역 잠금(advisory lock) 안에서 장부 코어를 돌린다(`LedgerService.run`). 요청이 한 번에 하나씩만 장부를 바꾼다.
+- 환경변수 `WEB_DIST`가 있으면 서버가 웹 빌드도 `/`에서 함께 내 주고, `/api`가 아닌 GET은 `index.html`로 돌려보낸다(SPA). 실사용 이미지(루트 `Dockerfile`)는 `RUN_MIGRATIONS=true`로 켜질 때 마이그레이션도 적용한다.

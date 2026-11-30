@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  importLedgerSchema,
   isoDateSchema,
   newRecurringRuleSchema,
   ruleContentSchema,
@@ -106,5 +107,85 @@ describe('분배 저장', () => {
       '계획 금액을 확인하세요.',
     )
     expect(saveAllocationSchema.safeParse([group]).success).toBe(false)
+  })
+})
+
+describe('옛 기록 가져오기', () => {
+  const stamp = '2026-10-01T00:00:00.000Z'
+  const category = { id: 'expense-1', type: 'expense', name: '식비', sortOrder: 0, excludeFromTotal: false }
+  const salary = { id: 'income-1', type: 'income', name: '급여', sortOrder: 0, excludeFromTotal: false }
+  const tx = {
+    ...lunch,
+    categoryId: 'expense-1',
+    id: 'old-1',
+    recurringRuleId: null,
+    occurrenceDate: null,
+    createdAt: stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+  }
+  const rule = {
+    id: 'old-2',
+    frequency: 'monthly',
+    anchorDate: '2026-09-25',
+    endMonth: null,
+    values: [{ from: '2026-09-25', type: 'expense', amount: 500_000, categoryId: 'expense-1', paymentMethod: null, memo: null }],
+    createdAt: stamp,
+    updatedAt: stamp,
+  }
+  const allocation = {
+    from: '2026-11',
+    groups: [{ id: 'old-3', name: '생활비', amount: 0, categoryIds: ['expense-1'] }],
+  }
+  const current = {
+    version: 1,
+    categories: [category, salary],
+    transactions: [tx, { ...tx, id: 'old-4', recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' }],
+    recurringRules: [rule],
+    allocations: [allocation],
+  }
+
+  it('지금 모양의 장부는 그대로 받는다', () => {
+    expect(importLedgerSchema.parse(current)).toEqual(current)
+  })
+
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복 칸 없음)은 지금 모양으로 맞춘다', () => {
+    const { recurringRuleId: _r, occurrenceDate: _o, ...oldTx } = tx
+    const legacy = {
+      version: 1,
+      categories: [{ ...category, hidden: true }, salary],
+      transactions: [oldTx],
+    }
+    expect(importLedgerSchema.parse(legacy)).toEqual({
+      version: 1,
+      categories: [category, salary],
+      transactions: [tx],
+      recurringRules: [],
+      allocations: [],
+    })
+    expect(importLedgerSchema.parse({ ...legacy, recurringRules: null, allocations: null })).toMatchObject({
+      recurringRules: [],
+      allocations: [],
+    })
+  })
+
+  it('모양이 다르면 한 가지 문구로 막는다. 금액·날짜·참조 같은 규칙은 장부 코어 몫', () => {
+    const broken = [
+      null,
+      [],
+      { ...current, version: 2 },
+      { ...current, categories: undefined },
+      { ...current, transactions: [{ ...tx, amount: '12000' }] },
+      { ...current, transactions: [{ ...tx, amount: 1.5 }] },
+      { ...current, transactions: [{ ...tx, createdAt: undefined }] },
+      { ...current, categories: [{ ...category, type: 'transfer' }] },
+      { ...current, recurringRules: [{ ...rule, values: undefined }] },
+      { ...current, allocations: [{ ...allocation, groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
+    ]
+    for (const value of broken) {
+      expect(firstMessage(importLedgerSchema.safeParse(value))).toBe('옮길 기록을 읽을 수 없어요.')
+    }
+    const rules = { ...current, transactions: [{ ...tx, amount: -1, date: '2026-02-30', categoryId: 'nope' }] }
+    expect(importLedgerSchema.safeParse(rules).success).toBe(true)
   })
 })

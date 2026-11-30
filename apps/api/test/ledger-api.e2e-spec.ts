@@ -479,6 +479,51 @@ describe('장부 API', () => {
       await http().post(rules()).send({ frequency: 'monthly', endMonth: null }).expect(400)
       expect(await listRules()).toEqual([rule])
     })
+
+    it('일반 내역을 반복으로: 201로 반복 항목을 주고 그 내역이 첫 회차가 되며, 오늘까지 채운다', async () => {
+      const tx = await addTransaction({ ...salary(), date: '2026-10-10', memo: null })
+      const body = { frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2026-10-10' } }
+      const res = await http().post(`/api/transactions/${tx.id}/recurring`).send(body).expect(201)
+      const made: RecurringRule = res.body
+      expect(made).toMatchObject({ id: expect.stringMatching(UUID), anchorDate: '2026-10-10', endMonth: null })
+      const ofMade = async (month: string) => (await entries(month)).filter((e) => e.recurringRuleId === made.id)
+      expect(await ofMade('2026-10')).toEqual([
+        expect.objectContaining({ id: tx.id, occurrenceDate: '2026-10-10', memo: '월급', planned: false }),
+      ])
+      expect(await ofMade('2026-11')).toEqual([expect.objectContaining({ date: '2026-11-10', planned: false })])
+      expect(await ofMade('2026-12')).toEqual([expect.objectContaining({ date: '2026-12-10', planned: true })])
+
+      await fails(http().post(`/api/transactions/${tx.id}/recurring`).send(body), 400, '이미 반복 내역이에요.')
+      await fails(http().post(`/api/transactions/${MISSING_ID}/recurring`).send(body), 404, '없는 내역입니다.')
+      const other = await addTransaction({ ...salary(), date: '2026-11-01' })
+      await fails(
+        http()
+          .post(`/api/transactions/${other.id}/recurring`)
+          .send({ frequency: 'monthly', endMonth: '2026-08', transaction: { ...salary(), date: '2026-11-01' } }),
+        400,
+        '종료는 시작보다 이를 수 없어요.',
+      )
+      await http().post(`/api/transactions/${other.id}/recurring`).send({ frequency: 'monthly' }).expect(400)
+      expect(await listRules()).toHaveLength(2)
+    })
+
+    it('반복 끄기(이 내역까지): 예정 회차면 그 회차까지 남고, 지난 회차면 앞으로의 예정만 없어진다', async () => {
+      await http().post(rules(`/${rule.id}/occurrences/2027-01-25/end`)).send({}).expect(204)
+      expect(await entries('2027-01')).toEqual([expect.objectContaining({ date: '2027-01-25', planned: true })])
+      expect(await entries('2027-02')).toEqual([])
+
+      await http().post(rules(`/${rule.id}/occurrences/2026-10-25/end`)).send({}).expect(204)
+      expect(await entries('2026-11')).toEqual([expect.objectContaining({ date: '2026-11-25', planned: false })])
+      expect(await entries('2026-12')).toEqual([])
+
+      await fails(http().post(rules(`/${rule.id}/occurrences/2026-11-25/end`)).send({}), 400, '이미 끝난 반복이에요.')
+      await fails(
+        http().post(rules(`/${MISSING_ID}/occurrences/2026-11-25/end`)).send({}),
+        404,
+        '없는 반복 항목입니다.',
+      )
+      await fails(http().post(rules(`/${rule.id}/occurrences/2026-02-30/end`)).send({}), 400, '날짜를 확인하세요.')
+    })
   })
 
   describe('분류 삭제', () => {

@@ -310,6 +310,28 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     return orders.length > 0 ? Math.max(...orders) + 1 : 0
   }
 
+  /** 반복 항목 만들기 입력을 검증해 새 반복 항목을 만든다(상태에는 넣지 않는다) */
+  function newRule(state: LedgerState, input: NewRecurringInput, today: IsoDate): RecurringRule {
+    if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
+      throw new LedgerError('반복 주기를 고르세요.')
+    }
+    const { date: anchorDate, ...content } = validate(state, input.transaction)
+    const tooOld = firstDateError(anchorDate, today)
+    if (tooOld) throw new LedgerError(tooOld)
+    const endMonth = input.endMonth
+    if (endMonth !== null) checkEndMonth(input.frequency, anchorDate, endMonth)
+    const stamp = now().toISOString()
+    return {
+      id: newId(),
+      frequency: input.frequency,
+      anchorDate,
+      endMonth,
+      values: [{ from: anchorDate, ...content }],
+      createdAt: stamp,
+      updatedAt: stamp,
+    }
+  }
+
   function findRule(state: LedgerState, ruleId: string): RecurringRule {
     const rule = state.recurringRules.find((r) => r.id === ruleId)
     if (!rule) throw new LedgerError('없는 반복 항목입니다.', 'not_found')
@@ -667,25 +689,41 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
     /** 반복 항목을 만들고, 날짜가 지난 회차는 바로 채운다 */
     async createRecurringRule(input: NewRecurringInput, today: IsoDate): Promise<RecurringRule> {
-      if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
-        throw new LedgerError('반복 주기를 고르세요.')
-      }
       const state = await load()
-      const { date: anchorDate, ...content } = validate(state, input.transaction)
-      const tooOld = firstDateError(anchorDate, today)
-      if (tooOld) throw new LedgerError(tooOld)
-      const endMonth = input.endMonth
-      if (endMonth !== null) checkEndMonth(input.frequency, anchorDate, endMonth)
-      const stamp = now().toISOString()
-      const rule: RecurringRule = {
-        id: newId(),
-        frequency: input.frequency,
-        anchorDate,
-        endMonth,
-        values: [{ from: anchorDate, ...content }],
-        createdAt: stamp,
-        updatedAt: stamp,
+      const rule = newRule(state, input, today)
+      state.recurringRules.push(rule)
+      fill(state, today)
+      await save(state)
+      return rule
+    },
+
+    /**
+     * 이미 적은 일반 내역을 반복으로 바꾼다. 그 내역이 첫 회차가 되고(id·만든 시각 그대로),
+     * 날짜가 지난 회차는 바로 채운다. 지금 있는 반복의 회차는 바꿀 수 없다.
+     * 반복 항목이 목록에서 지워져 연결만 남은 내역은 일반 내역으로 본다.
+     */
+    async makeRecurring(
+      transactionId: string,
+      input: NewRecurringInput,
+      today: IsoDate,
+    ): Promise<RecurringRule> {
+      const state = await load()
+      const tx = state.transactions.find((t) => t.id === transactionId)
+      if (!tx && !isVirtualEntry({ id: transactionId })) {
+        throw new LedgerError('없는 내역입니다.', 'not_found')
       }
+      if (!tx || tx.deletedAt !== null) throw new LedgerError('이미 지워진 내역입니다.')
+      if (tx.recurringRuleId !== null && state.recurringRules.some((r) => r.id === tx.recurringRuleId)) {
+        throw new LedgerError('이미 반복 내역이에요.')
+      }
+      const rule = newRule(state, input, today)
+      const { from: _from, ...content } = rule.values[0]
+      Object.assign(tx, content, {
+        date: rule.anchorDate,
+        recurringRuleId: rule.id,
+        occurrenceDate: rule.anchorDate,
+        updatedAt: rule.createdAt,
+      })
       state.recurringRules.push(rule)
       fill(state, today)
       await save(state)
@@ -882,6 +920,26 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const rule = findRule(state, ruleId)
       const next = nextOf(rule, today)
+      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      cutFrom(state, rule, next, today)
+      await save(state)
+    },
+
+    /**
+     * 반복 내역에서 '반복 끄기': 그 회차까지 남기고 반복을 끝낸다.
+     * 그 회차와 오늘 중 늦은 날 다음 회차부터 지운다. 이미 기록된 내역은 남는다(endRule과 같은 방식)
+     */
+    async endRuleAfter(ruleId: string, occurrenceDate: IsoDate, today: IsoDate): Promise<void> {
+      const state = await load()
+      const rule = findRule(state, ruleId)
+      const stored = alive(state).some(
+        (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
+      )
+      if (!stored) assertOccurrence(rule, occurrenceDate)
+      const next = firstOccurrenceAfter(
+        patternOf(rule),
+        occurrenceDate > today ? occurrenceDate : today,
+      )
       if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
       cutFrom(state, rule, next, today)
       await save(state)

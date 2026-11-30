@@ -40,9 +40,12 @@ export function recordsToMove(storage: StorageLike): LocalRecords | null {
   return { raw, state, count }
 }
 
+/** 옮기기 결과. moved면 서버가 넣은 개수, conflict면 서버에 이미 기록이 있어 옮기지 않음 */
+export type MoveResult = { kind: 'moved'; counts: ImportCounts } | { kind: 'conflict' }
+
 /**
- * 서버로 옮긴다. 성공하면 원래 값을 보관 키로 옮기고 원래 키를 지워 'moved'.
- * 서버에 이미 기록이 있으면(409) 이 기기 기록은 그대로 두고 다시 묻지 않게 적어 둔 뒤 'conflict'.
+ * 서버로 옮긴다. 성공하면 원래 값을 보관 키로 옮기고 원래 키를 지운 뒤 서버가 넣은 개수를 돌려준다.
+ * 서버에 이미 기록이 있으면(409) 이 기기 기록은 그대로 두고 다시 묻지 않게 적어 둔 뒤 conflict.
  * 다른 오류(연결 실패, 깨진 기록 400)는 그대로 던진다(저장소는 건드리지 않는다)
  */
 export async function moveLocalRecords(
@@ -50,13 +53,14 @@ export async function moveLocalRecords(
   importState: (state: LedgerState) => Promise<ImportCounts>,
   records: LocalRecords,
   now: () => number = Date.now,
-): Promise<'moved' | 'conflict'> {
+): Promise<MoveResult> {
+  let counts: ImportCounts
   try {
-    await importState(records.state)
+    counts = await importState(records.state)
   } catch (err) {
     if (err instanceof ApiError && err.status === 409) {
       storage.setItem(DECLINED_KEY, '1')
-      return 'conflict'
+      return { kind: 'conflict' }
     }
     throw err
   }
@@ -72,8 +76,12 @@ export async function moveLocalRecords(
       // 다시 물어도 서버가 409로 막는다
     }
   }
-  return 'moved'
+  return { kind: 'moved', counts }
 }
+
+/** 옮긴 뒤 안내. 내역 수는 서버가 넣은 개수라 휴지통에 있던 것도 센다 */
+export const movedMessage = (counts: ImportCounts) =>
+  `기록을 서버로 옮겼어요. (내역 ${counts.transactions}건)`
 
 /** 이 브라우저의 localStorage. 막혀 있으면(사생활 보호 모드 등) null */
 export function browserStorage(): MoveStorage | null {

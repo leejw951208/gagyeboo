@@ -222,7 +222,7 @@ export function useDeleteTransaction() {
 
 /**
  * 이 기기 브라우저 저장소에 남은 옛 기록을 서버로 옮긴다(옛 기록 옮기기 배너).
- * 결과는 'moved'(옮김) 또는 'conflict'(서버에 이미 기록이 있어 옮기지 않음)
+ * 결과는 moved(서버가 넣은 개수) 또는 conflict(서버에 이미 기록이 있어 옮기지 않음)
  */
 export function useMoveLocalRecords(storage: MoveStorage) {
   return useLedgerMutation((records: LocalRecords) =>

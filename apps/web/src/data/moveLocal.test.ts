@@ -2,7 +2,13 @@ import { freshLedgerState, type LedgerState, type Transaction } from '@gagyeboo/
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, CONNECTION_ERROR } from './apiLedger'
 import { STORAGE_KEY, localCategoryId } from './localLedger'
-import { DECLINED_KEY, moveLocalRecords, recordsToMove, type MoveStorage } from './moveLocal'
+import {
+  DECLINED_KEY,
+  movedMessage,
+  moveLocalRecords,
+  recordsToMove,
+  type MoveStorage,
+} from './moveLocal'
 
 // 옛 기록 옮기기: 이 기기 브라우저 저장소에 남은 장부를 서버로 한 번 옮긴다(배너가 쓰는 순수 함수)
 
@@ -108,10 +114,13 @@ describe('옛 기록 옮기기', () => {
     storage.setItem(STORAGE_KEY, raw)
   })
 
-  it('성공하면 원래 값을 보관 키로 옮기고 원래 키를 지운다', async () => {
+  it('성공하면 서버가 넣은 개수를 돌려주고, 원래 값을 보관 키로 옮긴 뒤 원래 키를 지운다', async () => {
     const records = recordsToMove(storage)!
     const importState = vi.fn(async () => counts)
-    expect(await moveLocalRecords(storage, importState, records, () => 1764500000000)).toBe('moved')
+    expect(await moveLocalRecords(storage, importState, records, () => 1764500000000)).toEqual({
+      kind: 'moved',
+      counts,
+    })
     expect(importState).toHaveBeenCalledWith(records.state)
     expect(storage.getItem(STORAGE_KEY)).toBeNull()
     expect(storage.getItem(`${STORAGE_KEY}:moved:1764500000000`)).toBe(raw)
@@ -123,7 +132,7 @@ describe('옛 기록 옮기기', () => {
     const importState = vi.fn(async () => {
       throw new ApiError('서버 장부에 이미 기록이 있어 옮길 수 없어요.', 409)
     })
-    expect(await moveLocalRecords(storage, importState, records)).toBe('conflict')
+    expect(await moveLocalRecords(storage, importState, records)).toEqual({ kind: 'conflict' })
     expect(storage.getItem(STORAGE_KEY)).toBe(raw)
     expect(storage.getItem(DECLINED_KEY)).not.toBeNull()
     expect(recordsToMove(storage)).toBeNull()
@@ -136,7 +145,7 @@ describe('옛 기록 옮기기', () => {
       if (key.includes(':moved:')) throw new DOMException('exceeded', 'QuotaExceededError')
       setItem(key, value)
     }
-    expect(await moveLocalRecords(storage, async () => counts, records)).toBe('moved')
+    expect(await moveLocalRecords(storage, async () => counts, records)).toEqual({ kind: 'moved', counts })
     expect(storage.getItem(STORAGE_KEY)).toBe(raw)
     expect(recordsToMove(storage)).toBeNull()
   })
@@ -149,5 +158,12 @@ describe('옛 기록 옮기기', () => {
     await expect(moveLocalRecords(storage, importState, records)).rejects.toThrow(CONNECTION_ERROR)
     expect([...storage.data.keys()]).toEqual([STORAGE_KEY])
     expect(recordsToMove(storage)).not.toBeNull()
+  })
+})
+
+describe('옮긴 뒤 안내', () => {
+  it('서버가 넣은 내역 수(휴지통 포함)를 알린다', () => {
+    expect(movedMessage(counts)).toBe('기록을 서버로 옮겼어요. (내역 3건)')
+    expect(movedMessage({ ...counts, transactions: 0 })).toBe('기록을 서버로 옮겼어요. (내역 0건)')
   })
 })

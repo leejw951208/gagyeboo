@@ -139,7 +139,7 @@ describe('장부 API', () => {
         await fails(http().post('/api/transactions').send(body), 400, message)
       }
       await http().post('/api/transactions').send({ ...lunch(dining), source: 'sms' }).expect(400)
-      await http().post('/api/transactions').expect(400)
+      await http().post('/api/transactions').send().set('content-type', 'application/json').expect(400)
       expect(await db.$count(transactions)).toBe(0)
     })
 
@@ -393,11 +393,11 @@ describe('장부 API', () => {
 
     it('반복 끝내기와 목록에서 지우기', async () => {
       await fails(http().delete(rules(`/${rule.id}`)), 400, '진행 중인 반복은 반복 끝내기로 끝내세요.')
-      const ended = await http().post(rules(`/${rule.id}/end`)).expect(204)
+      const ended = await http().post(rules(`/${rule.id}/end`)).send({}).expect(204)
       expect(ended.text).toBe('')
       expect(await entries('2026-11')).toHaveLength(1)
       expect(await entries('2026-12')).toHaveLength(0)
-      await fails(http().post(rules(`/${rule.id}/end`)), 400, '이미 끝난 반복이에요.')
+      await fails(http().post(rules(`/${rule.id}/end`)).send({}), 400, '이미 끝난 반복이에요.')
       await fails(
         http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: null }),
         400,
@@ -455,7 +455,7 @@ describe('장부 API', () => {
         await fails(http().get(rules(`/${id}/occurrences/2026-10-25/delete-preview`)), 404, missing)
         await fails(http().delete(rules(`/${id}/occurrences/2026-10-25`)), 404, missing)
         await fails(http().patch(rules(`/${id}`)).send({ content: null, endMonth: null }), 404, missing)
-        await fails(http().post(rules(`/${id}/end`)), 404, missing)
+        await fails(http().post(rules(`/${id}/end`)).send({}), 404, missing)
         await fails(http().delete(rules(`/${id}`)), 404, missing)
       }
     })
@@ -559,7 +559,7 @@ describe('장부 API', () => {
 
     it('시작 전에는 없고, 시작하면 201, 두 번 시작은 409', async () => {
       expect(await allocationOf('2026-11')).toEqual({ allocation: null, started: false })
-      const res = await http().post('/api/allocations/start').expect(201)
+      const res = await http().post('/api/allocations/start').send({}).expect(201)
       const started: Allocation = res.body
       expect(started.from).toBe('2026-11')
       expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
@@ -569,13 +569,13 @@ describe('장부 API', () => {
       )
       expect(invest).toMatchObject({ type: 'expense', excludeFromTotal: true })
 
-      await fails(http().post('/api/allocations/start'), 409, '이미 분배를 시작했어요.')
+      await fails(http().post('/api/allocations/start').send({}), 409, '이미 분배를 시작했어요.')
       expect(await allocationOf('2026-11')).toEqual({ allocation: started, started: true })
       expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
 
     it('저장하면 200, 이번 달부터 적용되어 다음 달에도 이어지고, 다음 달 저장은 지난달을 남긴다', async () => {
-      const started: Allocation = (await http().post('/api/allocations/start').expect(201)).body
+      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
       const november = [
         ...plain(started).map((g) => (g.name === '생활비' ? { ...g, amount: 1_000_000 } : g)),
         { id: null, name: '여행', amount: 300_000, categoryIds: [] },
@@ -600,7 +600,7 @@ describe('장부 API', () => {
     })
 
     it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {
-      const groups = plain((await http().post('/api/allocations/start').expect(201)).body)
+      const groups = plain((await http().post('/api/allocations/start').send({}).expect(201)).body)
       const pay = await categoryId('급여', 'income')
       const [first, ...rest] = groups
       const cases: [object, string][] = [

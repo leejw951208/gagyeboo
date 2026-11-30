@@ -4,7 +4,8 @@
   "packageManager": "pnpm@12.9.1",
   "scripts": {
     "dev": "pnpm --filter web dev",
-    "build": "pnpm --filter web build",
+    "dev:api": "pnpm --filter @gagyeboo/shared build && pnpm --filter api build && pnpm --parallel --filter @gagyeboo/shared --filter api run dev",
+    "build": "pnpm -r build",
     "preview": "pnpm --filter web preview",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint"

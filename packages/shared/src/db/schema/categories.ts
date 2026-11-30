@@ -1,0 +1,32 @@
+import { sql } from 'drizzle-orm'
+import {
+  boolean,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
+
+/** 거래 유형. 단식부기라 수입·지출 두 가지뿐이다 */
+export const transactionType = pgEnum('transaction_type', ['income', 'expense'])
+
+/**
+ * 분류(1단계). 서버 하나에 장부 하나라 가계부 구분 컬럼은 없다.
+ * 같은 유형 안에서 이름은 앞뒤 공백·대소문자를 무시하고 겹칠 수 없다.
+ */
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    type: transactionType().notNull(),
+    name: text().notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    /** 켜져 있으면 기록은 남지만 지출 합계에서 빠진다(저축 등). 수입 분류는 늘 false */
+    excludeFromTotal: boolean('exclude_from_total').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('categories_type_name_key').on(t.type, sql`lower(btrim(${t.name}))`)],
+)

@@ -2,8 +2,9 @@
 
 부부 두 사람이 한 장부를 함께 쓰는 PWA 가계부입니다.
 
-지금은 **첫 화면 버전**입니다. 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
-둘이 함께 쓰기(가입·초대·실시간 반영)는 API 서버(`apps/api`)를 붙이면서 만들 예정입니다.
+지금 화면은 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
+집 와이파이 안의 기기가 한 장부를 함께 쓰도록 API 서버(`apps/api`)를 만드는 중입니다(로그인 없음).
+지금은 서버 기초와 분류 API까지 있고, 화면은 아직 서버에 연결되지 않았습니다.
 
 | PC | 휴대폰 | 기록 화면 |
 |---|---|---|
@@ -23,11 +24,33 @@ pnpm dev         # 개발 서버 → http://localhost:5173
 
 | 명령 | 하는 일 |
 |---|---|
-| `pnpm dev` | 개발 서버 |
-| `pnpm test` | 단위 테스트 (Vitest) |
+| `pnpm dev` | 화면 개발 서버 |
+| `pnpm dev:api` | API 서버 → http://localhost:3000/api (아래 '서버 실행') |
+| `pnpm test` | 테스트 (화면·공통 패키지 Vitest, API Jest) |
 | `pnpm lint` | 린트 (oxlint) |
-| `pnpm build` | 타입 검사 후 배포용 빌드 (`apps/web/dist`) |
+| `pnpm build` | 타입 검사 후 빌드 (`apps/web/dist`, `apps/api/dist`) |
 | `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함) |
+
+## 서버 실행
+
+DB는 Docker(Colima)로 띄웁니다. 컨테이너 하나에 DB가 세 개 있습니다.
+
+| DB | 쓰임 |
+|---|---|
+| `gagyeboo` | 실사용 |
+| `gagyeboo_dev` | 개발(`pnpm dev:api` 기본값) |
+| `gagyeboo_test` | 테스트(테스트마다 비움) |
+
+```sh
+colima start                       # Docker 엔진 (로그인 때 자동으로 켜 두려면 brew services start colima)
+docker compose up -d db            # PostgreSQL 18 → 127.0.0.1:5432
+pnpm --filter api db:migrate       # 개발 DB에 마이그레이션 적용
+pnpm dev:api                       # API 서버 → http://localhost:3000/api/health
+```
+
+- 다른 DB를 쓰려면 `DATABASE_URL`을 넘깁니다(`.env.example` 참고).
+- 표를 바꾸면 `packages/shared/src/db/schema`를 고친 뒤 `pnpm --filter api db:generate`로 마이그레이션을 만듭니다.
+- `pnpm test`의 API 테스트는 `gagyeboo_test`에 붙으므로 DB 컨테이너가 켜져 있어야 합니다.
 
 ## 지금 되는 것
 

@@ -3,6 +3,7 @@ import {
   MAX_AMOUNT,
   addAmount,
   endLabel,
+  endMonthBefore,
   firstDateError,
   firstOccurrenceAfter,
   formatNumber,
@@ -35,6 +36,8 @@ import {
   useDeletePreview,
   useDeleteTransaction,
   useEndRule,
+  useEndRuleAfter,
+  useMakeRecurring,
   useSaveOccurrence,
   useSaveTransaction,
   useUpdateFromOccurrence,
@@ -136,6 +139,15 @@ export function EntrySheet({
   const occurrence = series && entry?.occurrenceDate ? { rule: series, date: entry.occurrenceDate } : null
   // 계산한 예정 회차인데 반복 항목을 못 찾으면(아직 못 불러왔거나 다른 탭에서 지움) 고칠 수 없다
   const missingSeries = entry !== null && isVirtualEntry(entry) && series === null
+  // 반복이 아닌 내역(반복 항목이 지워져 연결만 남은 내역 포함). 고치면서 반복으로 바꿀 수 있다
+  const plainEntry = entry !== null && occurrence === null && !missingSeries
+  // '반복 끄기'로 끊을 회차: 이 회차와 오늘 중 늦은 날 다음 회차. 없으면 이미 끝난 반복이라 버튼을 두지 않는다
+  const stopFrom = occurrence
+    ? firstOccurrenceAfter(
+        patternOf(occurrence.rule),
+        occurrence.date > today ? occurrence.date : today,
+      )
+    : null
 
   const [draft] = useState(() => initialDraft(target, today))
   const [type, setType] = useState<TransactionType>(draft.type)
@@ -148,13 +160,14 @@ export function EntrySheet({
   // 최대 금액을 넘게 붙여 넣으면 입력을 받지 않으므로, 왜 안 들어가는지 알려 준다
   const [amountError, setAmountError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [confirmingStop, setConfirmingStop] = useState(false)
   // 기록하다가 맞는 분류가 없으면 그 자리에서 만든다
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [addError, setAddError] = useState<string | null>(null)
   // isPending은 다음 렌더까지 갱신되지 않아, 연달아 제출하면 두 번 만들 수 있다
   const addInFlight = useRef(false)
-  // 반복 등록 (새 내역에서만)
+  // 반복 등록 (새 내역, 반복이 아닌 내역 고치기)
   const [recurring, setRecurring] = useState(target.kind === 'new' && target.recurring)
   const [frequency, setFrequency] = useState<Frequency>('monthly')
   const [endMonth, setEndMonth] = useState<YearMonth | null>(
@@ -170,6 +183,8 @@ export function EntrySheet({
   const deleteFrom = useDeleteFromOccurrence()
   const updateRule = useUpdateRule()
   const endRule = useEndRule()
+  const endAfter = useEndRuleAfter()
+  const makeRecurring = useMakeRecurring()
   const preview = useDeletePreview(
     occurrence?.rule.id ?? '',
     occurrence?.date ?? '',
@@ -314,6 +329,13 @@ export function EntrySheet({
       )
       return
     }
+    if (plainEntry && recurring && entry) {
+      makeRecurring.mutate(
+        { id: entry.id, input: { frequency, endMonth, transaction: input } },
+        { onSuccess: () => done(input.date), onError: fail },
+      )
+      return
+    }
     if (isNew && recurring) {
       createRecurring.mutate(
         { frequency, endMonth, transaction: input },
@@ -347,6 +369,7 @@ export function EntrySheet({
     if (!entry && !ruleTarget) return
     if (!confirmingDelete) {
       setConfirmingDelete(true)
+      setConfirmingStop(false)
       return
     }
     if (ruleTarget) {
@@ -362,6 +385,31 @@ export function EntrySheet({
       return
     }
     remove.mutate(entry.id, { onSuccess: close, onError: fail })
+  }
+
+  /** '반복 끄기': 한 번 누르면 안내, 한 번 더 누르면 이 회차까지 남기고 끝낸다 */
+  function stopRecurring() {
+    if (!occurrence) return
+    if (!confirmingStop) {
+      setConfirmingStop(true)
+      setConfirmingDelete(false)
+      return
+    }
+    endAfter.mutate(
+      { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date },
+      { onSuccess: close, onError: fail },
+    )
+  }
+
+  function stopWarning(): string | null {
+    if (!occurrence || !stopFrom || !confirmingStop) return null
+    const end = endMonthBefore(patternOf(occurrence.rule), stopFrom)
+    const until = end ? `반복이 ${withRo(periodLabel(occurrence.rule.frequency, end))} 끝나요` : '반복이 끝나요'
+    const head =
+      occurrence.date > today
+        ? `이 내역까지만 남기고 ${until}.`
+        : `앞으로의 반복 내역이 없어지고 ${until}.`
+    return `${head} 이미 기록된 내역은 그대로 남아요.`
   }
 
   /** 반복 회차를 지우기 전 안내. 그 회차부터 이후가 모두 지워진다 */
@@ -383,8 +431,10 @@ export function EntrySheet({
     createRecurring.isPending ||
     saveOccurrence.isPending ||
     updateFrom.isPending ||
-    updateRule.isPending
+    updateRule.isPending ||
+    makeRecurring.isPending
   const warning = deleteWarning()
+  const stopNotice = stopWarning()
   const seriesPattern = occurrence
     ? patternOf(occurrence.rule)
     : ruleTarget
@@ -420,9 +470,26 @@ export function EntrySheet({
         </header>
 
         {seriesPattern && (
-          <p className="recurring-info">
-            반복 · {scheduleLabel(seriesPattern)} · {monthLabel(monthOf(seriesPattern.anchorDate))}부터
-            {seriesEnd && ` · ${seriesEnd}`}
+          <div className="recurring-info">
+            <p>
+              반복 · {scheduleLabel(seriesPattern)} · {monthLabel(monthOf(seriesPattern.anchorDate))}부터
+              {seriesEnd && ` · ${seriesEnd}`}
+            </p>
+            {occurrence && stopFrom && (
+              <button
+                type="button"
+                className="recurring-stop"
+                onClick={stopRecurring}
+                disabled={endAfter.isPending}
+              >
+                {confirmingStop ? '한 번 더 누르면 반복 끄기' : '반복 끄기'}
+              </button>
+            )}
+          </div>
+        )}
+        {stopNotice && (
+          <p className="delete-warning recurring-stop-warning" role="alert">
+            {stopNotice}
           </p>
         )}
 
@@ -578,9 +645,10 @@ export function EntrySheet({
           </label>
         </div>
 
-        {isNew && validDate && (
+        {(isNew || plainEntry) && validDate && (
           <RecurringFields
             mode="new"
+            existing={plainEntry}
             enabled={recurring}
             onEnabledChange={setRecurring}
             frequency={frequency}
@@ -667,7 +735,7 @@ export function EntrySheet({
               </button>
             )}
             <button type="submit" className="primary-button" disabled={busy}>
-              {entry ? '고친 내용 저장' : recurring ? '반복 등록' : '저장'}
+              {recurring ? '반복 등록' : entry ? '고친 내용 저장' : '저장'}
             </button>
           </footer>
         )}

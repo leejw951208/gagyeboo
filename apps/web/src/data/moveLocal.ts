@@ -6,7 +6,7 @@ import { STORAGE_KEY, readLocalLedger, type StorageLike } from './localLedger'
 // 서버는 자기 장부가 비어 있을 때만 받는다(POST /api/import, 아니면 409).
 // 옮긴 뒤에도 브라우저 값은 지우지 않고 보관 키로 남긴다.
 
-/** 서버에 이미 기록이 있어 옮기지 않은 기기. 있으면 다시 묻지 않는다 */
+/** 옮기지 않기로 한 기기(서버에 이미 기록이 있었거나, 옮길 수 없는 기록이라 닫았음). 있으면 다시 묻지 않는다 */
 export const DECLINED_KEY = `${STORAGE_KEY}:move-declined`
 
 /** 옮긴 뒤 원래 값을 보관하는 키 */
@@ -40,13 +40,32 @@ export function recordsToMove(storage: StorageLike): LocalRecords | null {
   return { raw, state, count }
 }
 
-/** 옮기기 결과. moved면 서버가 넣은 개수, conflict면 서버에 이미 기록이 있어 옮기지 않음 */
-export type MoveResult = { kind: 'moved'; counts: ImportCounts } | { kind: 'conflict' }
+/**
+ * 옮기기 결과. moved면 서버가 넣은 개수, conflict면 서버에 이미 기록이 있어 옮기지 않음,
+ * rejected면 서버가 옮길 수 없는 기록이라고 함(message는 서버 문구)
+ */
+export type MoveResult =
+  | { kind: 'moved'; counts: ImportCounts }
+  | { kind: 'conflict' }
+  | { kind: 'rejected'; message: string }
+
+/**
+ * 다시 묻지 않게 적어 둔다. 이 기기 기록은 그대로 둔다.
+ * 적어 두지 못해도(저장 공간 부족) 오류를 내지 않는다. 다음에 또 물어도 서버가 409·400으로 막는다
+ */
+export function declineMove(storage: MoveStorage): void {
+  try {
+    storage.setItem(DECLINED_KEY, '1')
+  } catch {
+    // 위 설명대로 그냥 둔다
+  }
+}
 
 /**
  * 서버로 옮긴다. 성공하면 원래 값을 보관 키로 옮기고 원래 키를 지운 뒤 서버가 넣은 개수를 돌려준다.
  * 서버에 이미 기록이 있으면(409) 이 기기 기록은 그대로 두고 다시 묻지 않게 적어 둔 뒤 conflict.
- * 다른 오류(연결 실패, 깨진 기록 400)는 그대로 던진다(저장소는 건드리지 않는다)
+ * 옮길 수 없는 기록이면(400) 저장소는 건드리지 않고 서버 문구와 함께 rejected(닫을 때 declineMove).
+ * 다른 오류(연결 실패, 서버 오류)는 그대로 던진다(저장소는 건드리지 않는다)
  */
 export async function moveLocalRecords(
   storage: MoveStorage,
@@ -59,9 +78,10 @@ export async function moveLocalRecords(
     counts = await importState(records.state)
   } catch (err) {
     if (err instanceof ApiError && err.status === 409) {
-      storage.setItem(DECLINED_KEY, '1')
+      declineMove(storage)
       return { kind: 'conflict' }
     }
+    if (err instanceof ApiError && err.status === 400) return { kind: 'rejected', message: err.message }
     throw err
   }
   try {
@@ -70,18 +90,17 @@ export async function moveLocalRecords(
     storage.removeItem(STORAGE_KEY)
   } catch {
     // 보관하지 못하면(저장 공간 부족) 원래 값을 그대로 두고 다시 묻지 않게만 한다. 서버로는 이미 옮겼다
-    try {
-      storage.setItem(DECLINED_KEY, '1')
-    } catch {
-      // 다시 물어도 서버가 409로 막는다
-    }
+    declineMove(storage)
   }
   return { kind: 'moved', counts }
 }
 
-/** 옮긴 뒤 안내. 내역 수는 서버가 넣은 개수라 휴지통에 있던 것도 센다 */
-export const movedMessage = (counts: ImportCounts) =>
-  `기록을 서버로 옮겼어요. (내역 ${counts.transactions}건)`
+/**
+ * 옮긴 뒤 안내. 내역 수는 배너가 물은 수(휴지통을 뺀 내역)와 같게 한다.
+ * 서버가 넣은 개수(ImportCounts)는 휴지통에 있던 것도 세므로 쓰지 않는다
+ */
+export const movedMessage = (records: Pick<LocalRecords, 'count'>) =>
+  `기록을 서버로 옮겼어요. (내역 ${records.count}건)`
 
 /** 이 브라우저의 localStorage. 막혀 있으면(사생활 보호 모드 등) null */
 export function browserStorage(): MoveStorage | null {

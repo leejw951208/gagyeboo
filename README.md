@@ -25,8 +25,21 @@ docker compose up -d --build     # DB + 서버 + 화면
 
 ### 옛 기록 옮기기
 
-서버에 붙기 전에 브라우저에 적어 둔 기록(`localStorage`)이 있는 기기로 처음 접속하면, 화면 위에 서버로 옮길지 묻는 안내가 뜹니다.
-서버 장부가 비어 있을 때만 옮길 수 있고, 옮긴 뒤에도 브라우저의 원본은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다. 기기마다 따로 적어 둔 기록이 있으면 장부가 빈 처음 한 번만 옮길 수 있으니, 가장 기록이 많은 기기로 먼저 옮기세요.
+서버에 붙기 전에 브라우저에 적어 둔 기록(`localStorage`의 `gagyeboo:v1`)은 **그때 쓰던 주소에만** 있습니다. 브라우저 저장소는 주소(호스트+포트)마다 따로라서 실사용 주소(`:8080`)에서는 보이지 않고, 옮길지 묻는 안내도 뜨지 않습니다. 그래서 한 번만 예전 주소로 화면을 띄워 그 자리에서 실사용 서버로 옮깁니다.
+
+1. 실사용 구성을 올립니다: `docker compose up -d --build`
+2. 예전 주소의 화면을 실사용 서버에 붙여 띄웁니다. `API_TARGET`을 주지 않으면 `/api`가 개발 API(3000, 개발 DB `gagyeboo_dev`)로 가니 꼭 붙입니다.
+   ```sh
+   API_TARGET=http://localhost:8080 pnpm --filter web dev --host
+   ```
+   예전에 `pnpm preview`(4173)로 쓰던 기기가 있으면 `pnpm --filter web build && API_TARGET=http://localhost:8080 pnpm --filter web preview --host`로 띄웁니다(옛 화면이 그대로 보이면 한 번 닫았다 다시 엽니다).
+3. 기기마다 **예전에 쓰던 바로 그 주소**로 엽니다. 휴대폰은 `http://<이 맥의 내부 주소>:5173`(예: http://192.168.0.5:5173), 이 맥은 `http://localhost:5173`입니다. 아이폰에서 그 주소로 홈 화면에 추가한 아이콘으로 썼다면 Safari가 아니라 그 아이콘으로 엽니다(둘은 저장 공간이 따로입니다).
+4. 화면 위 안내에서 `옮기기`를 누릅니다. **누구든 8080에서 기록하기 전에** 합니다. 서버는 장부가 비어 있을 때만 받으므로 처음 옮긴 기기 하나만 들어갑니다. 가장 기록이 많은 기기로 먼저 옮기세요. 두 번째 기기는 `서버에 이미 기록이 있어 이 기기의 기록은 옮기지 않았어요.`가 뜨고, 그 기록은 그 브라우저에 그대로 남습니다.
+5. 다 옮겼으면 개발 서버를 끕니다(Ctrl+C). 이후로는 `http://<이 맥의 내부 주소>:8080`으로만 씁니다.
+
+- 옮긴 뒤에도 브라우저의 원본은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
+- 서버가 옮길 수 없는 기록이라고 하면 그 이유와 `닫기`가 나옵니다. 닫으면 다시 묻지 않고, 기록은 브라우저에 그대로 둡니다.
+- 안내를 다시 보려면(서버 장부를 비우고 다시 옮기는 등) 그 주소에서 브라우저 개발자 도구의 Local Storage를 열어 `gagyeboo:v1:moved:<시각>` 값을 `gagyeboo:v1` 키로 복사하고, `gagyeboo:v1:move-declined` 키를 지운 뒤 새로 고칩니다.
 
 ## 개발
 
@@ -35,19 +48,19 @@ docker compose up -d --build     # DB + 서버 + 화면
 ```sh
 mise install     # Node 24, pnpm 12 설치 (처음 한 번)
 pnpm install     # 의존성 설치 (처음 한 번)
-pnpm dev         # 개발 서버 → http://localhost:5173 (API 서버 `pnpm dev:api`도 함께 켭니다. 아래 '서버 실행')
+pnpm dev         # 화면 개발 서버 → http://localhost:5173 (API 서버는 켜지 않습니다. `pnpm dev:api`로 따로 켭니다)
 ```
 
-개발 DB·서버는 아래 '서버 실행'(`docker compose up -d db`, `pnpm --filter api db:migrate`, `pnpm dev:api`)으로 먼저 켭니다. 같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고(`/api`는 개발 서버가 3000으로 넘김), 터미널에 나오는 `Network:` 주소로 접속합니다.
+`pnpm dev`는 화면만 띄우고 `/api`를 API 서버로 넘기기만 하므로, 개발 DB·서버는 아래 '서버 실행'(`docker compose up -d db`, `pnpm --filter api db:migrate`, `pnpm dev:api`)으로 먼저 켭니다. 같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고(`/api`는 개발 서버가 3000으로 넘김), 터미널에 나오는 `Network:` 주소로 접속합니다. `/api`를 넘길 곳은 환경변수 `API_TARGET`으로 바꿀 수 있습니다(기본 `http://localhost:3000`, 위 '옛 기록 옮기기').
 
 | 명령 | 하는 일 |
 |---|---|
-| `pnpm dev` | 화면 개발 서버. `/api`는 `pnpm dev:api`(3000)로 넘김 |
+| `pnpm dev` | 화면 개발 서버(API는 켜지 않음). `/api`는 `API_TARGET`(기본 `pnpm dev:api`의 3000)으로 넘김 |
 | `pnpm dev:api` | API 서버 → http://localhost:3000/api (아래 '서버 실행') |
 | `pnpm test` | 테스트 (화면·공통 패키지 Vitest, API Jest) |
 | `pnpm lint` | 린트 (oxlint) |
 | `pnpm build` | 타입 검사 후 빌드 (`apps/web/dist`, `apps/api/dist`) |
-| `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함) |
+| `pnpm preview` | 빌드 결과를 로컬에서 열기 (서비스 워커 포함, `/api`는 `pnpm dev`와 같이 넘김) |
 
 ## 서버 실행
 
@@ -117,7 +130,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 - 서버(이 맥)의 PostgreSQL에 저장합니다. 화면은 `/api`로 읽고 쓰며, 서버가 꺼져 있으면 연결 안내만 보여 줍니다.
 - 금액은 원 단위 정수, 날짜는 `YYYY-MM-DD`(한국 시간)로 다룹니다.
-- 서버에 붙기 전에 브라우저 `localStorage`(`gagyeboo:v1`)에 적어 둔 기록이 있으면, 화면 위에서 서버로 옮길지 묻습니다(서버 장부가 비어 있을 때만 옮김). 옮긴 값은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
+- 서버에 붙기 전에 브라우저 `localStorage`(`gagyeboo:v1`)에 적어 둔 기록이 있으면, 화면 위에서 서버로 옮길지 묻습니다(서버 장부가 비어 있을 때만 옮김). 그 기록은 예전에 쓰던 주소에만 있으니 위 '옛 기록 옮기기' 순서대로 그 주소에서 옮깁니다. 옮긴 값은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
 
 ## 구조
 

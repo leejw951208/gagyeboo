@@ -4,6 +4,7 @@ import { ApiError, CONNECTION_ERROR } from './apiLedger'
 import { STORAGE_KEY, localCategoryId } from './localLedger'
 import {
   DECLINED_KEY,
+  declineMove,
   movedMessage,
   moveLocalRecords,
   recordsToMove,
@@ -150,20 +151,62 @@ describe('옛 기록 옮기기', () => {
     expect(recordsToMove(storage)).toBeNull()
   })
 
-  it('다른 오류(연결 실패, 깨진 기록)는 그대로 던지고 저장소는 건드리지 않는다', async () => {
+  it('서버가 옮길 수 없는 기록이라고 하면(400) 그 문구를 돌려주고 저장소는 건드리지 않는다', async () => {
     const records = recordsToMove(storage)!
+    const message = '옮길 수 없는 기록이 있어요. 금액을 확인하세요.'
     const importState = vi.fn(async () => {
+      throw new ApiError(message, 400)
+    })
+    expect(await moveLocalRecords(storage, importState, records)).toEqual({ kind: 'rejected', message })
+    expect([...storage.data.keys()]).toEqual([STORAGE_KEY])
+    // 닫기 전까지는 다음에 열 때 또 묻는다(닫기는 declineMove)
+    expect(recordsToMove(storage)).not.toBeNull()
+  })
+
+  it('다른 오류(연결 실패, 서버 오류)는 그대로 던지고 저장소는 건드리지 않는다', async () => {
+    const records = recordsToMove(storage)!
+    const offline = vi.fn(async () => {
       throw new ApiError(CONNECTION_ERROR, null)
     })
-    await expect(moveLocalRecords(storage, importState, records)).rejects.toThrow(CONNECTION_ERROR)
+    await expect(moveLocalRecords(storage, offline, records)).rejects.toThrow(CONNECTION_ERROR)
+    const broken = vi.fn(async () => {
+      throw new ApiError('서버에서 문제가 생겼어요.', 500)
+    })
+    await expect(moveLocalRecords(storage, broken, records)).rejects.toThrow('서버에서 문제가 생겼어요.')
     expect([...storage.data.keys()]).toEqual([STORAGE_KEY])
     expect(recordsToMove(storage)).not.toBeNull()
   })
 })
 
+describe('옮기지 않기로 하기(400 안내의 닫기)', () => {
+  it('이 기기 기록은 그대로 두고 다시 묻지 않는다', () => {
+    const storage = new MemoryStorage()
+    const raw = JSON.stringify(ledgerWith({ transactions: [tx('a')] }))
+    storage.setItem(STORAGE_KEY, raw)
+    declineMove(storage)
+    expect(storage.getItem(STORAGE_KEY)).toBe(raw)
+    expect(storage.getItem(DECLINED_KEY)).not.toBeNull()
+    expect(recordsToMove(storage)).toBeNull()
+  })
+
+  it('적어 두지 못해도(저장 공간 부족) 오류를 내지 않는다', () => {
+    const storage = new MemoryStorage()
+    storage.setItem = () => {
+      throw new DOMException('exceeded', 'QuotaExceededError')
+    }
+    expect(() => declineMove(storage)).not.toThrow()
+  })
+})
+
 describe('옮긴 뒤 안내', () => {
-  it('서버가 넣은 내역 수(휴지통 포함)를 알린다', () => {
-    expect(movedMessage(counts)).toBe('기록을 서버로 옮겼어요. (내역 3건)')
-    expect(movedMessage({ ...counts, transactions: 0 })).toBe('기록을 서버로 옮겼어요. (내역 0건)')
+  it('배너가 물은 내역 수(휴지통 제외)를 알린다. 서버가 센 수(휴지통 포함)와 다를 수 있다', () => {
+    const storage = new MemoryStorage()
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(ledgerWith({ transactions: [tx('a'), tx('b'), tx('c', '2026-11-29T00:00:00.000Z')] })),
+    )
+    const records = recordsToMove(storage)!
+    expect(movedMessage(records)).toBe('기록을 서버로 옮겼어요. (내역 2건)')
+    expect(movedMessage({ count: 0 })).toBe('기록을 서버로 옮겼어요. (내역 0건)')
   })
 })

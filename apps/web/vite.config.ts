@@ -6,6 +6,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 // 화면 색은 src/styles.css의 --bg와 맞춘다.
 const BACKGROUND = '#FFFFFF'
 
+// 개발·미리보기 서버가 /api를 넘길 곳. 기본은 개발 API(pnpm dev:api, 3000, 개발 DB)다.
+// 옛 기록을 실사용 서버로 옮길 때만 API_TARGET=http://localhost:8080으로 띄운다(README '옛 기록 옮기기').
+// 같은 주소라 CORS가 필요 없고 폰(--host)에서도 된다. 변경 알림(SSE)도 모아 두지 않고 그대로 흘려보낸다
+// (Vite 프록시는 응답을 압축·버퍼링하지 않는다)
+const apiProxy = {
+  '/api': { target: process.env.API_TARGET || 'http://localhost:3000', changeOrigin: false },
+}
+
 export default defineConfig({
   // 공통 패키지(@gagyeboo/shared)는 빌드하지 않고 src의 TypeScript를 바로 읽는다(package.json exports의 source).
   // 화면은 resolve, Node에서 도는 Vitest는 ssr 쪽 조건을 쓴다
@@ -54,11 +62,10 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
-    // 개발 때는 /api를 서버(pnpm dev:api, 3000)로 넘긴다. 같은 주소라 CORS가 필요 없고 폰(--host)에서도 된다.
-    // 변경 알림(SSE)도 모아 두지 않고 그대로 흘려보낸다(Vite 프록시는 응답을 압축·버퍼링하지 않는다)
-    proxy: {
-      '/api': { target: 'http://localhost:3000', changeOrigin: false },
-    },
+    proxy: apiProxy,
+  },
+  preview: {
+    proxy: apiProxy,
   },
   test: {
     include: ['src/**/*.test.ts'],

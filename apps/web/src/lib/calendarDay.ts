@@ -1,10 +1,8 @@
 import type { Totals } from '@gagyeboo/shared/ledger'
-
-/** 달력 칸 한 줄의 종류. 수입(파랑)·지출(빨강)·합계 제외 지출(회색, 저축·투자 등) */
-export type DayLineKind = 'income' | 'expense' | 'excluded'
+import type { AmountKind } from './amountKind'
 
 export interface DayLine {
-  kind: DayLineKind
+  kind: AmountKind
   amount: number
   /** 아직 날짜가 오지 않은 반복 회차의 금액(흐리게) */
   planned: boolean
@@ -12,7 +10,7 @@ export interface DayLine {
 
 type DayAmounts = Pick<Totals, 'income' | 'expense' | 'excludedExpense'>
 
-const KINDS: readonly [DayLineKind, keyof DayAmounts][] = [
+const KINDS: readonly [AmountKind, keyof DayAmounts][] = [
   ['income', 'income'],
   ['expense', 'expense'],
   ['excluded', 'excludedExpense'],

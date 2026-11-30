@@ -16,7 +16,10 @@ export interface Totals {
   remaining: number
 }
 
-export function isExcluded(tx: Transaction, categories: CategoryMap): boolean {
+export function isExcluded(
+  tx: Pick<Transaction, 'type' | 'categoryId'>,
+  categories: CategoryMap,
+): boolean {
   return tx.type === 'expense' && categories.get(tx.categoryId)?.excludeFromTotal === true
 }
 

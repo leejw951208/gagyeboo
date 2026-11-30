@@ -43,6 +43,7 @@ import {
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
+import { isOutsideSeries } from '../lib/occurrence'
 import { RecurringFields } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
@@ -139,6 +140,8 @@ export function EntrySheet({
   const occurrence = series && entry?.occurrenceDate ? { rule: series, date: entry.occurrenceDate } : null
   // 계산한 예정 회차인데 반복 항목을 못 찾으면(아직 못 불러왔거나 다른 탭에서 지움) 고칠 수 없다
   const missingSeries = entry !== null && isVirtualEntry(entry) && series === null
+  // 반복이 끝난 뒤로 남은 회차(날짜를 앞당겨 기록해 둔 내역). 그 내역만 지우고 '이후 모두'는 없다
+  const outsideSeries = occurrence !== null && isOutsideSeries(occurrence.rule, occurrence.date)
   // 반복이 아닌 내역(반복 항목이 지워져 연결만 남은 내역 포함). 고치면서 반복으로 바꿀 수 있다
   const plainEntry = entry !== null && occurrence === null && !missingSeries
   // '반복 끄기'로 끊을 회차: 이 회차와 오늘 중 늦은 날 다음 회차. 없으면 이미 끝난 반복이라 버튼을 두지 않는다
@@ -188,7 +191,7 @@ export function EntrySheet({
   const preview = useDeletePreview(
     occurrence?.rule.id ?? '',
     occurrence?.date ?? '',
-    occurrence !== null && confirmingDelete,
+    occurrence !== null && !outsideSeries && confirmingDelete,
   )
 
   useEffect(() => {
@@ -377,7 +380,7 @@ export function EntrySheet({
       return
     }
     if (!entry) return
-    if (occurrence) {
+    if (occurrence && !outsideSeries) {
       deleteFrom.mutate(
         { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date },
         { onSuccess: close, onError: fail },
@@ -711,16 +714,18 @@ export function EntrySheet({
               type="button"
               className="danger-button"
               onClick={deleteTx}
-              disabled={deleteFrom.isPending}
+              disabled={deleteFrom.isPending || remove.isPending}
             >
               {confirmingDelete ? '한 번 더 누르면 삭제' : '삭제'}
             </button>
             <button type="submit" className="secondary-button" disabled={busy}>
               이 내역만 저장
             </button>
-            <button type="button" className="primary-button" onClick={saveFromHere} disabled={busy}>
-              이후 내역도 모두 바꾸기
-            </button>
+            {!outsideSeries && (
+              <button type="button" className="primary-button" onClick={saveFromHere} disabled={busy}>
+                이후 내역도 모두 바꾸기
+              </button>
+            )}
           </footer>
         ) : (
           <footer className="sheet-actions">

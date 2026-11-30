@@ -69,8 +69,8 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
 | 변경 알림 | `GET /api/events` (SSE) |
 
-`GET /api/events`는 다른 기기가 장부를 바꾸면 `{ "type": "changed" }`를 보내고, 30초마다 빈 주석으로 연결을 유지합니다. 받으면 화면은 장부를 다시 불러옵니다.
-모든 요청은 DB 트랜잭션 하나 안에서 전역 잠금을 잡고 처리해, 두 기기가 동시에 써도 한 번에 하나씩 반영됩니다.
+`GET /api/events`는 장부가 바뀔 때마다 요청을 보낸 기기를 포함해 연결된 모든 기기에 `{ "type": "changed" }`를 보냅니다. 서버가 날짜가 된 반복 회차를 채웠을 때도 보냅니다. 연결은 30초마다 빈 주석으로 유지하며, 받으면 화면은 장부를 다시 불러옵니다.
+`/api/health`와 `/api/events`를 뺀 장부 요청(분류·내역·반복·분배, 서버의 반복 회차 채우기 포함)은 DB 트랜잭션 하나 안에서 전역 잠금을 잡고 처리해, 두 기기가 동시에 써도 한 번에 하나씩 반영됩니다.
 
 ## 지금 되는 것
 

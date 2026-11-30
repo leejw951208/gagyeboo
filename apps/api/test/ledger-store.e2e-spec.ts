@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ArgumentsHost, INestApplication } from '@nestjs/common'
 import { categories, transactions } from '@gagyeboo/shared'
 import {
@@ -10,6 +11,7 @@ import { sql } from 'drizzle-orm'
 import { HttpExceptionFilter } from '../src/common/http-exception.filter.js'
 import type { Database } from '../src/db/db.module.js'
 import type { Clock } from '../src/ledger/clock.js'
+import { DbLedgerStore } from '../src/ledger/db-ledger.store.js'
 import { LedgerService } from '../src/ledger/ledger.service.js'
 import { createTestApp, resetDb } from './app.js'
 
@@ -254,6 +256,26 @@ describe('서버 장부 저장소', () => {
     expect({ tx: await firstRow(), categories: await categoryRows() }).toEqual(before)
     const entries = await service.run((l) => l.listMonthEntries('2026-11', today))
     expect(entries.find((e) => e.id === first.id)?.updatedAt).toBe(first.updatedAt)
+  })
+
+  it('지울 내역을 먼저 지워, 같은 회차를 새 줄로 바꿔 저장해도 유니크 제약에 걸리지 않는다', async () => {
+    const pay = await categoryNamed('급여', 'income')
+    await monthly(salary(pay.id, '2026-10-25'))
+    const replacement = randomUUID()
+    // 저장소를 직접 써서, 한 번의 저장에서 회차 줄 하나를 지우고 같은 회차의 새 줄을 넣는다
+    await db.transaction(async (tx) => {
+      const store = new DbLedgerStore(tx)
+      const state = await store.load()
+      const old = state.transactions.find((t) => t.occurrenceDate === '2026-11-25')!
+      state.transactions = [
+        ...state.transactions.filter((t) => t.id !== old.id),
+        { ...old, id: replacement, amount: 3_600_000 },
+      ]
+      await store.save(state)
+    })
+    expect(
+      await query(`select id, amount from transactions where occurrence_date = '2026-11-25'`),
+    ).toEqual([{ id: replacement, amount: 3_600_000 }])
   })
 
   it('작업 하나가 중간에 실패하면 그 안에서 쓴 것도 모두 되돌린다', async () => {

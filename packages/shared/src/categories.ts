@@ -14,7 +14,10 @@ const nameField = z
     error: `분류 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`,
   })
 
-const typeField = z.enum(transactionType.enumValues, { error: '수입인지 지출인지 고르세요.' })
+/** 수입·지출. 분류와 거래 입력이 같이 쓴다 */
+export const transactionTypeSchema = z.enum(transactionType.enumValues, {
+  error: '수입인지 지출인지 고르세요.',
+})
 
 /** API가 돌려주는 분류 */
 export const categorySchema = createSelectSchema(categories).omit({ createdAt: true })
@@ -23,7 +26,7 @@ export type Category = z.infer<typeof categorySchema>
 /** 분류 추가. 수입 분류의 excludeFromTotal은 서버가 false로 저장한다 */
 export const createCategorySchema = createInsertSchema(categories, {
   name: nameField,
-  type: typeField,
+  type: transactionTypeSchema,
 })
   .pick({ type: true, name: true, excludeFromTotal: true })
   .strict()

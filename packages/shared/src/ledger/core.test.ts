@@ -435,6 +435,18 @@ describe('반복 회차 고치기·삭제', () => {
     expect(await ledger.runRecurring('2027-02-02')).toBe(1) // 12월만 새로 저장. 1월 회차는 이미 있음
   })
 
+  it('이 내역만: 휴지통에 간 회차는 되살리지 않는다(같은 회차가 둘이 되지 않게)', async () => {
+    const [nov] = await ledger.listMonthEntries('2026-11', today)
+    await ledger.deleteTransaction(nov.id)
+    const error = await ledger
+      .saveOccurrence(rule.id, '2026-11-25', { ...salary, date: '2026-11-25', amount: 9 })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(LedgerError)
+    expect(error).toMatchObject({ message: '이미 지워진 내역입니다.', kind: 'invalid' })
+    expect(await ledger.listMonthEntries('2026-11', today)).toEqual([])
+    expect(await ledger.runRecurring(today)).toBe(0)
+  })
+
   it('이후 모두: 그 회차부터 저장·예정이 모두 바뀌고 이전은 그대로', async () => {
     await ledger.saveOccurrence(rule.id, '2026-11-25', { ...salary, date: '2026-11-21', amount: 1 })
     await ledger.updateFromOccurrence(rule.id, '2026-10-25', { ...c, amount: 3_800_000 })

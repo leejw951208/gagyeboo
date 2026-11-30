@@ -1,0 +1,642 @@
+import type { ArgumentsHost, INestApplication } from '@nestjs/common'
+import { categories, transactions } from '@gagyeboo/shared'
+import type {
+  Allocation,
+  AllocationGroupInput,
+  Category,
+  MonthEntry,
+  RecurringRule,
+  RuleContent,
+  Transaction,
+  TransactionInput,
+} from '@gagyeboo/shared/ledger'
+import { eq, sql } from 'drizzle-orm'
+import request from 'supertest'
+import { HttpExceptionFilter } from '../src/common/http-exception.filter.js'
+import type { Database } from '../src/db/db.module.js'
+import type { Clock } from '../src/ledger/clock.js'
+import { createTestApp, resetDb } from './app.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** 어디에도 없는 id */
+const MISSING_ID = '3f1c9a3e-8a0a-4a4f-9f5e-1c2b3d4e5f60'
+
+// 기대값은 장부 코어 테스트(packages/shared/src/ledger/core.test.ts)와 같게 둔다. 서버와 화면이 같은 결과를 내야 한다
+describe('장부 API', () => {
+  let app: INestApplication
+  let db: Database
+  let today = '2026-11-29'
+  let tick = 0
+  // 오늘은 고정(테스트마다 바꿀 수 있음), 지금은 부를 때마다 1초씩 간다(수정 시각 순서가 갈리게)
+  const clock: Clock = {
+    today: () => today,
+    now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, tick++)),
+  }
+  const http = () => request(app.getHttpServer())
+
+  beforeAll(async () => {
+    ;({ app, db } = await createTestApp({ clock }))
+  })
+
+  beforeEach(async () => {
+    await resetDb(db)
+    today = '2026-11-29'
+    tick = 0
+  })
+
+  afterAll(async () => {
+    await app.close()
+  })
+
+  /** 요청이 그 상태 코드와 문구로 실패하는지 */
+  const fails = async (req: request.Test, status: number, message: string) => {
+    const res = await req
+    expect({ status: res.status, body: res.body }).toEqual({ status, body: { message } })
+  }
+
+  const categoryId = async (name: string, type: 'income' | 'expense' = 'expense') => {
+    const list: Category[] = (await http().get('/api/categories').expect(200)).body
+    return list.find((c) => c.name === name && c.type === type)!.id
+  }
+
+  const entries = async (month: string): Promise<MonthEntry[]> =>
+    (await http().get('/api/entries').query({ month }).expect(200)).body
+
+  const addTransaction = async (input: TransactionInput): Promise<Transaction> =>
+    (await http().post('/api/transactions').send(input).expect(201)).body
+
+  describe('내역', () => {
+    const lunch = (categoryId: string): TransactionInput => ({
+      type: 'expense',
+      amount: 12_000,
+      date: '2026-11-28',
+      categoryId,
+      paymentMethod: ' 신한카드 ',
+      memo: '  ',
+    })
+
+    it('추가하면 201로 다듬은 내역을 주고, 그 달 목록에만 보인다', async () => {
+      const dining = await categoryId('외식')
+      const tx = await addTransaction(lunch(dining))
+      expect(tx).toEqual({
+        id: expect.stringMatching(UUID),
+        type: 'expense',
+        amount: 12_000,
+        date: '2026-11-28',
+        categoryId: dining,
+        paymentMethod: '신한카드',
+        memo: null,
+        recurringRuleId: null,
+        occurrenceDate: null,
+        createdAt: tx.createdAt,
+        updatedAt: tx.createdAt,
+        deletedAt: null,
+      })
+      expect(await entries('2026-11')).toEqual([{ ...tx, planned: false }])
+      expect(await entries('2026-10')).toEqual([])
+    })
+
+    it('고치면 200(작성 시각은 그대로), 지우면 204로 목록에서 빠진다', async () => {
+      const dining = await categoryId('외식')
+      const tx = await addTransaction(lunch(dining))
+      const res = await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), amount: 15_000, date: '2026-10-31' })
+        .expect(200)
+      const updated: Transaction = res.body
+      expect(updated).toMatchObject({ id: tx.id, amount: 15_000, date: '2026-10-31', createdAt: tx.createdAt })
+      expect(updated.updatedAt > tx.updatedAt).toBe(true)
+      expect(await entries('2026-10')).toEqual([{ ...updated, planned: false }])
+      expect(await entries('2026-11')).toEqual([])
+
+      const removed = await http().delete(`/api/transactions/${tx.id}`).expect(204)
+      expect(removed.text).toBe('')
+      expect(await entries('2026-10')).toEqual([])
+      // 휴지통에 간 내역은 고칠 수 없다(장부 코어 문구). 다시 지우는 것은 아무 일 없이 204
+      await fails(
+        http().patch(`/api/transactions/${tx.id}`).send(lunch(dining)),
+        400,
+        '이미 지워진 내역입니다.',
+      )
+      await http().delete(`/api/transactions/${tx.id}`).expect(204)
+    })
+
+    it('잘못된 입력은 400과 장부 코어와 같은 문구이고, 아무것도 저장하지 않는다', async () => {
+      const dining = await categoryId('외식')
+      const cases: [object, string][] = [
+        [{ ...lunch(dining), amount: 0 }, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ ...lunch(dining), amount: 10.5 }, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ ...lunch(dining), amount: '12000' }, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ ...lunch(dining), amount: 2_147_483_648 }, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ ...lunch(dining), amount: undefined }, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ ...lunch(dining), date: '2026-02-30' }, '날짜를 확인하세요.'],
+        [{ ...lunch(dining), date: 20261128 }, '날짜를 확인하세요.'],
+        [{ ...lunch(dining), type: 'income' }, '분류를 고르세요.'],
+        [{ ...lunch(dining), categoryId: 'nope' }, '분류를 고르세요.'],
+        [{ ...lunch(dining), type: 'transfer' }, '수입인지 지출인지 고르세요.'],
+      ]
+      for (const [body, message] of cases) {
+        await fails(http().post('/api/transactions').send(body), 400, message)
+      }
+      await http().post('/api/transactions').send({ ...lunch(dining), source: 'sms' }).expect(400)
+      await http().post('/api/transactions').expect(400)
+      expect(await db.$count(transactions)).toBe(0)
+    })
+
+    it('결제수단·메모는 보내지 않으면 비운다', async () => {
+      const dining = await categoryId('외식')
+      const { paymentMethod: _p, memo: _m, ...rest } = lunch(dining)
+      const tx = await addTransaction(rest as TransactionInput)
+      expect(tx).toMatchObject({ paymentMethod: null, memo: null })
+    })
+
+    it('없는 내역은 고치면 400(지워진 내역과 같은 문구), 지우기는 아무 일 없이 204', async () => {
+      const dining = await categoryId('외식')
+      for (const id of [MISSING_ID, 'nope']) {
+        await fails(
+          http().patch(`/api/transactions/${id}`).send(lunch(dining)),
+          400,
+          '이미 지워진 내역입니다.',
+        )
+        await http().delete(`/api/transactions/${id}`).expect(204)
+      }
+    })
+
+    it('분류별 사용 횟수와 최근에 쓴 결제수단', async () => {
+      const dining = await categoryId('외식')
+      const food = await categoryId('식비')
+      await addTransaction(lunch(dining))
+      await addTransaction({ ...lunch(dining), paymentMethod: '현금' })
+      await addTransaction({ ...lunch(food), paymentMethod: null })
+      expect((await http().get('/api/category-usage').expect(200)).body).toEqual({
+        [dining]: 2,
+        [food]: 1,
+      })
+      expect((await http().get('/api/payment-methods').expect(200)).body).toEqual(['현금', '신한카드'])
+    })
+
+    it('처음(빈 장부)에는 사용 횟수·결제수단이 비어 있다', async () => {
+      expect((await http().get('/api/category-usage').expect(200)).body).toEqual({})
+      expect((await http().get('/api/payment-methods').expect(200)).body).toEqual([])
+    })
+  })
+
+  describe('월 내역의 달', () => {
+    it('형식이 틀리거나 없는 달은 400 날짜를 확인하세요', async () => {
+      for (const month of ['2026-13', '2026-00', '2026-1', '26-11', 'abc', '2026-11-01']) {
+        await fails(http().get('/api/entries').query({ month }), 400, '날짜를 확인하세요.')
+      }
+      await fails(http().get('/api/entries'), 400, '날짜를 확인하세요.')
+      await fails(http().get('/api/entries?month=2026-11&month=2026-12'), 400, '날짜를 확인하세요.')
+    })
+  })
+
+  describe('반복', () => {
+    let pay: string
+    let rule: RecurringRule
+    const salary = (): TransactionInput => ({
+      type: 'income',
+      amount: 3_500_000,
+      date: '2026-09-25',
+      categoryId: pay,
+      paymentMethod: null,
+      memo: '월급',
+    })
+    const content = (): RuleContent => {
+      const { date: _date, ...rest } = salary()
+      return rest
+    }
+    const rules = (path = '') => `/api/recurring-rules${path}`
+    const listRules = async (): Promise<RecurringRule[]> => (await http().get(rules()).expect(200)).body
+    const amountIn = async (month: string) => (await entries(month))[0]?.amount
+
+    beforeEach(async () => {
+      pay = await categoryId('급여', 'income')
+      const res = await http()
+        .post(rules())
+        .send({ frequency: 'monthly', endMonth: null, transaction: salary() })
+        .expect(201)
+      rule = res.body
+    })
+
+    it('지난 날짜로 만들면 오늘까지의 회차는 저장되고, 다음 달부터는 예정으로 보인다', async () => {
+      expect(rule).toMatchObject({
+        id: expect.stringMatching(UUID),
+        frequency: 'monthly',
+        anchorDate: '2026-09-25',
+        endMonth: null,
+        values: [{ from: '2026-09-25', amount: 3_500_000, memo: '월급', categoryId: pay }],
+      })
+      expect(await listRules()).toEqual([rule])
+      expect(await entries('2026-11')).toEqual([
+        expect.objectContaining({
+          id: expect.stringMatching(UUID),
+          date: '2026-11-25',
+          occurrenceDate: '2026-11-25',
+          recurringRuleId: rule.id,
+          planned: false,
+        }),
+      ])
+      expect(await entries('2026-09')).toHaveLength(1)
+      expect(await entries('2026-08')).toHaveLength(0)
+      expect(await entries('2026-12')).toEqual([
+        expect.objectContaining({ id: `rule:${rule.id}:2026-12-25`, planned: true, date: '2026-12-25' }),
+      ])
+      expect(await db.$count(transactions)).toBe(3) // 9·10·11월만 저장
+    })
+
+    it('월 내역을 불러올 때 날짜가 된 회차를 채운다', async () => {
+      today = '2026-12-26'
+      expect(await entries('2026-12')).toEqual([
+        expect.objectContaining({ id: expect.stringMatching(UUID), date: '2026-12-25', planned: false }),
+      ])
+      expect(await db.$count(transactions)).toBe(4)
+    })
+
+    it('이 내역만: 저장된 회차는 그것만 바뀌고, 예정 회차는 고친 값으로 미리 저장되어 여전히 예정', async () => {
+      const res = await http()
+        .put(rules(`/${rule.id}/occurrences/2026-10-25`))
+        .send({ ...salary(), date: '2026-10-24', amount: 4_000_000 })
+        .expect(200)
+      expect(res.body).toMatchObject({ date: '2026-10-24', occurrenceDate: '2026-10-25', amount: 4_000_000 })
+      expect(await amountIn('2026-11')).toBe(3_500_000)
+
+      await http()
+        .put(rules(`/${rule.id}/occurrences/2027-01-25`))
+        .send({ ...salary(), date: '2027-02-01', amount: 4_000_000 })
+        .expect(200)
+      expect(await entries('2027-01')).toEqual([])
+      const feb = await entries('2027-02')
+      expect(feb).toHaveLength(2)
+      expect(feb).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ date: '2027-02-01', amount: 4_000_000, planned: true }),
+          expect.objectContaining({ date: '2027-02-25', amount: 3_500_000, planned: true }),
+        ]),
+      )
+    })
+
+    it('이후 모두: 그 회차부터 저장·예정이 모두 바뀌고 이전은 그대로, 이력이 하나 는다', async () => {
+      await http()
+        .put(rules(`/${rule.id}/occurrences/2026-11-25`))
+        .send({ ...salary(), date: '2026-11-21', amount: 1 })
+        .expect(200)
+      const res = await http()
+        .put(rules(`/${rule.id}/from/2026-10-25`))
+        .send({ ...content(), amount: 3_800_000 })
+        .expect(200)
+      const updated: RecurringRule = res.body
+      expect(updated.values.map((v) => [v.from, v.amount])).toEqual([
+        ['2026-09-25', 3_500_000],
+        ['2026-10-25', 3_800_000],
+      ])
+      expect(await listRules()).toEqual([updated])
+      expect(await amountIn('2026-09')).toBe(3_500_000)
+      expect(await amountIn('2026-10')).toBe(3_800_000)
+      expect((await entries('2026-11'))[0]).toMatchObject({ amount: 3_800_000, date: '2026-11-21' })
+      expect(await amountIn('2027-05')).toBe(3_800_000)
+    })
+
+    it('이력이 바뀌면 DB 이력 줄도 바뀐 대로: 앞쪽에서 다시 하면 뒤 줄이 지워지고, 다른 반복의 줄은 그대로', async () => {
+      const valueRows = async (ruleId: string) =>
+        (
+          await db.execute(
+            sql`select "from"::text as "from", amount from recurring_rule_values
+                where rule_id = ${ruleId} order by "from"`,
+          )
+        ).rows
+      const other: RecurringRule = (
+        await http()
+          .post(rules())
+          .send({ frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2026-10-10' } })
+          .expect(201)
+      ).body
+      const at = (from: string, amount: number) => ({ from, amount })
+
+      await http().put(rules(`/${rule.id}/from/2027-03-25`)).send({ ...content(), amount: 3_800_000 }).expect(200)
+      await http().put(rules(`/${other.id}/from/2027-03-10`)).send({ ...content(), amount: 1 }).expect(200)
+      expect(await valueRows(rule.id)).toEqual([at('2026-09-25', 3_500_000), at('2027-03-25', 3_800_000)])
+
+      // 앞쪽(12월)에서 다시 하면 3월 이력은 덮여 없어진다
+      await http().put(rules(`/${rule.id}/from/2026-12-25`)).send({ ...content(), amount: 3_600_000 }).expect(200)
+      expect(await valueRows(rule.id)).toEqual([at('2026-09-25', 3_500_000), at('2026-12-25', 3_600_000)])
+      expect(await amountIn('2027-04')).toBe(3_600_000)
+
+      // 12월 회차부터 지우면 12월 이력도 없어지고 11월로 끝난다
+      await http().delete(rules(`/${rule.id}/occurrences/2026-12-25`)).expect(204)
+      expect(await valueRows(rule.id)).toEqual([at('2026-09-25', 3_500_000)])
+      expect((await listRules()).find((r) => r.id === rule.id)?.endMonth).toBe('2026-11')
+
+      expect(await valueRows(other.id)).toEqual([at('2026-10-10', 3_500_000), at('2027-03-10', 1)])
+    })
+
+    it('삭제 미리보기와 삭제: 그 회차부터 끝나고 저장된 이후 내역은 휴지통으로', async () => {
+      expect(
+        (await http().get(rules(`/${rule.id}/occurrences/2026-10-25/delete-preview`)).expect(200)).body,
+      ).toEqual({ first: false, endMonth: '2026-09', recordedCount: 2 })
+      expect(
+        (await http().get(rules(`/${rule.id}/occurrences/2026-09-25/delete-preview`)).expect(200)).body,
+      ).toEqual({ first: true, endMonth: null, recordedCount: 3 })
+
+      const res = await http().delete(rules(`/${rule.id}/occurrences/2026-10-25`)).expect(204)
+      expect(res.text).toBe('')
+      expect(await entries('2026-09')).toHaveLength(1)
+      expect(await entries('2026-10')).toHaveLength(0)
+      expect(await entries('2026-12')).toHaveLength(0)
+      expect((await listRules())[0].endMonth).toBe('2026-09')
+    })
+
+    it('삭제: 첫 회차면 반복 항목과 내역이 모두 없어진다', async () => {
+      await http().delete(rules(`/${rule.id}/occurrences/2026-09-25`)).expect(204)
+      expect(await listRules()).toEqual([])
+      expect(await entries('2026-11')).toHaveLength(0)
+      expect(await entries('2026-12')).toHaveLength(0)
+    })
+
+    it('반복 고치기: 내용은 다음 회차부터, 종료 뒤로는 없다. 종료는 다음 회차 달보다 이를 수 없다', async () => {
+      const res = await http()
+        .patch(rules(`/${rule.id}`))
+        .send({ content: { ...content(), amount: 3_700_000 }, endMonth: '2027-06' })
+        .expect(200)
+      expect(res.body).toMatchObject({ id: rule.id, endMonth: '2027-06' })
+      expect(await amountIn('2026-11')).toBe(3_500_000)
+      expect(await amountIn('2026-12')).toBe(3_700_000)
+      expect(await amountIn('2027-06')).toBe(3_700_000)
+      expect(await entries('2027-07')).toEqual([])
+
+      await fails(
+        http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: '2026-11' }),
+        400,
+        '종료는 다음 회차가 있는 달보다 이를 수 없어요.',
+      )
+      // 종료를 없애려면 endMonth: null을 보낸다. 빠뜨리면 종료가 사라지지 않게 막는다
+      await http().patch(rules(`/${rule.id}`)).send({ content: null }).expect(400)
+      await http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: null }).expect(200)
+      expect((await listRules())[0].endMonth).toBeNull()
+    })
+
+    it('반복 끝내기와 목록에서 지우기', async () => {
+      await fails(http().delete(rules(`/${rule.id}`)), 400, '진행 중인 반복은 반복 끝내기로 끝내세요.')
+      const ended = await http().post(rules(`/${rule.id}/end`)).expect(204)
+      expect(ended.text).toBe('')
+      expect(await entries('2026-11')).toHaveLength(1)
+      expect(await entries('2026-12')).toHaveLength(0)
+      await fails(http().post(rules(`/${rule.id}/end`)), 400, '이미 끝난 반복이에요.')
+      await fails(
+        http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: null }),
+        400,
+        '이미 끝난 반복이에요.',
+      )
+
+      await http().delete(rules(`/${rule.id}`)).expect(204)
+      expect(await listRules()).toEqual([])
+      // 이미 기록된 내역은 남고, 어느 반복에서 왔는지도 그대로다
+      expect((await entries('2026-11'))[0].recurringRuleId).toBe(rule.id)
+    })
+
+    it('휴지통에 간 회차는 이 내역만으로 되살리지 않는다(서버 오류가 아니라 400)', async () => {
+      const [nov] = await entries('2026-11')
+      await http().delete(`/api/transactions/${nov.id}`).expect(204)
+      await fails(
+        http()
+          .put(rules(`/${rule.id}/occurrences/2026-11-25`))
+          .send({ ...salary(), date: '2026-11-25', amount: 9 }),
+        400,
+        '이미 지워진 내역입니다.',
+      )
+      expect(await entries('2026-11')).toEqual([])
+      expect(await db.$count(transactions)).toBe(3)
+    })
+
+    it('회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요', async () => {
+      await fails(http().delete(rules(`/${rule.id}/occurrences/2026-10-24`)), 400, '반복 회차가 아닙니다.')
+      const badDates = ['2026-02-30', '2026-1-25', '20261025', 'abc']
+      for (const date of badDates) {
+        await fails(
+          http().put(rules(`/${rule.id}/occurrences/${date}`)).send(salary()),
+          400,
+          '날짜를 확인하세요.',
+        )
+        await fails(
+          http().put(rules(`/${rule.id}/from/${date}`)).send(content()),
+          400,
+          '날짜를 확인하세요.',
+        )
+        await fails(
+          http().get(rules(`/${rule.id}/occurrences/${date}/delete-preview`)),
+          400,
+          '날짜를 확인하세요.',
+        )
+        await fails(http().delete(rules(`/${rule.id}/occurrences/${date}`)), 400, '날짜를 확인하세요.')
+      }
+    })
+
+    it('없는 반복 항목은 404', async () => {
+      for (const id of [MISSING_ID, 'nope']) {
+        const missing = '없는 반복 항목입니다.'
+        await fails(http().put(rules(`/${id}/occurrences/2026-10-25`)).send(salary()), 404, missing)
+        await fails(http().put(rules(`/${id}/from/2026-10-25`)).send(content()), 404, missing)
+        await fails(http().get(rules(`/${id}/occurrences/2026-10-25/delete-preview`)), 404, missing)
+        await fails(http().delete(rules(`/${id}/occurrences/2026-10-25`)), 404, missing)
+        await fails(http().patch(rules(`/${id}`)).send({ content: null, endMonth: null }), 404, missing)
+        await fails(http().post(rules(`/${id}/end`)), 404, missing)
+        await fails(http().delete(rules(`/${id}`)), 404, missing)
+      }
+    })
+
+    it('잘못된 등록은 400과 장부 코어와 같은 문구', async () => {
+      const cases: [object, string][] = [
+        [{ frequency: 'weekly', endMonth: null, transaction: salary() }, '반복 주기를 고르세요.'],
+        [{ frequency: 'monthly', endMonth: '2026-13', transaction: salary() }, '날짜를 확인하세요.'],
+        [{ frequency: 'monthly', endMonth: '2026-08', transaction: salary() }, '종료는 시작보다 이를 수 없어요.'],
+        [{ frequency: 'yearly', endMonth: '2027-07', transaction: salary() }, '매년 반복의 종료는 연도로 고르세요.'],
+        [
+          { frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2025-11-28' } },
+          '첫 날짜는 1년 전까지 고를 수 있어요.',
+        ],
+        [
+          { frequency: 'monthly', endMonth: null, transaction: { ...salary(), amount: 0 } },
+          '금액을 1원 이상 정수로 입력하세요.',
+        ],
+      ]
+      for (const [body, message] of cases) await fails(http().post(rules()).send(body), 400, message)
+      await http().post(rules()).send({ frequency: 'monthly', endMonth: null }).expect(400)
+      expect(await listRules()).toEqual([rule])
+    })
+  })
+
+  describe('분류 삭제', () => {
+    it('쓰는 곳을 세고, 옮길 분류를 고르면 내역·휴지통·반복 이력을 옮긴 뒤 지운다', async () => {
+      const dining = await categoryId('외식')
+      const food = await categoryId('식비')
+      const other = await categoryId('기타')
+      const pay = await categoryId('급여', 'income')
+      const lunch: TransactionInput = {
+        type: 'expense',
+        amount: 12_000,
+        date: '2026-11-28',
+        categoryId: dining,
+        paymentMethod: null,
+        memo: null,
+      }
+      const { date: _date, ...lunchContent } = lunch
+      await addTransaction(lunch)
+      const trashed = await addTransaction(lunch)
+      await http().delete(`/api/transactions/${trashed.id}`).expect(204)
+      const created = await http()
+        .post('/api/recurring-rules')
+        .send({ frequency: 'monthly', endMonth: null, transaction: { ...lunch, date: '2026-10-28' } })
+        .expect(201)
+      const rule: RecurringRule = created.body
+      await http()
+        .put(`/api/recurring-rules/${rule.id}/from/2026-12-28`)
+        .send({ ...lunchContent, categoryId: food })
+        .expect(200)
+
+      expect((await http().get(`/api/categories/${dining}/references`).expect(200)).body).toEqual({
+        transactions: 3,
+        rules: 1,
+      })
+      await fails(http().delete(`/api/categories/${dining}`), 400, '옮길 분류를 고르세요.')
+      for (const moveTo of [pay, dining, 'nope']) {
+        await fails(
+          http().delete(`/api/categories/${dining}`).query({ moveTo }),
+          400,
+          '같은 유형의 다른 분류를 고르세요.',
+        )
+      }
+
+      const res = await http().delete(`/api/categories/${dining}`).query({ moveTo: other }).expect(204)
+      expect(res.text).toBe('')
+      const left: Category[] = (await http().get('/api/categories').expect(200)).body
+      expect(left.some((c) => c.id === dining)).toBe(false)
+      const nov = await entries('2026-11')
+      expect(nov).toHaveLength(2)
+      expect(nov.every((e) => e.categoryId === other)).toBe(true)
+      expect((await entries('2026-10'))[0].categoryId).toBe(other)
+      const [moved] = (await http().get('/api/recurring-rules').expect(200)).body as RecurringRule[]
+      expect(moved.values.map((v) => v.categoryId)).toEqual([other, food])
+      expect((await http().get(`/api/categories/${other}/references`).expect(200)).body).toEqual({
+        transactions: 3,
+        rules: 1,
+      })
+      // 휴지통 내역도 옮겨져 있다
+      expect(await db.$count(transactions, eq(transactions.categoryId, other))).toBe(4)
+    })
+
+    it('쓰지 않는 분류는 옮길 분류 없이 지우고, 없는 분류는 404', async () => {
+      const education = await categoryId('교육')
+      await http().delete(`/api/categories/${education}`).expect(204)
+      const left: Category[] = (await http().get('/api/categories').expect(200)).body
+      expect(left.some((c) => c.name === '교육')).toBe(false)
+      for (const id of [MISSING_ID, 'nope']) {
+        await fails(http().delete(`/api/categories/${id}`), 404, '없는 분류입니다.')
+      }
+    })
+  })
+
+  describe('분배', () => {
+    const plain = (a: Allocation): AllocationGroupInput[] =>
+      a.groups.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds }))
+    const allocationOf = async (month: string) =>
+      (await http().get(`/api/allocations/${month}`).expect(200)).body
+
+    it('시작 전에는 없고, 시작하면 201, 두 번 시작은 409', async () => {
+      expect(await allocationOf('2026-11')).toEqual({ allocation: null, started: false })
+      const res = await http().post('/api/allocations/start').expect(201)
+      const started: Allocation = res.body
+      expect(started.from).toBe('2026-11')
+      expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
+      expect(started.groups.every((g) => g.amount === 0 && UUID.test(g.id))).toBe(true)
+      const invest = (await http().get('/api/categories').expect(200)).body.find(
+        (c: Category) => c.name === '투자',
+      )
+      expect(invest).toMatchObject({ type: 'expense', excludeFromTotal: true })
+
+      await fails(http().post('/api/allocations/start'), 409, '이미 분배를 시작했어요.')
+      expect(await allocationOf('2026-11')).toEqual({ allocation: started, started: true })
+      expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
+    })
+
+    it('저장하면 200, 이번 달부터 적용되어 다음 달에도 이어지고, 다음 달 저장은 지난달을 남긴다', async () => {
+      const started: Allocation = (await http().post('/api/allocations/start').expect(201)).body
+      const november = [
+        ...plain(started).map((g) => (g.name === '생활비' ? { ...g, amount: 1_000_000 } : g)),
+        { id: null, name: '여행', amount: 300_000, categoryIds: [] },
+      ]
+      const res = await http().put('/api/allocations').send({ groups: november }).expect(200)
+      const saved: Allocation = res.body
+      const n = started.groups.length
+      expect(saved.from).toBe('2026-11')
+      expect(saved.groups.slice(0, n).map((g) => g.id)).toEqual(started.groups.map((g) => g.id))
+      expect(saved.groups[0].amount).toBe(1_000_000)
+      expect(saved.groups[n]).toMatchObject({ id: expect.stringMatching(UUID), name: '여행', amount: 300_000 })
+      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
+      expect(await allocationOf('2027-03')).toEqual({ allocation: saved, started: true })
+
+      today = '2026-12-03'
+      const december = plain(saved).map((g) => (g.name === '여행' ? { ...g, amount: 0 } : g))
+      const dec: Allocation = (await http().put('/api/allocations').send({ groups: december }).expect(200))
+        .body
+      expect(dec.from).toBe('2026-12')
+      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
+      expect(await allocationOf('2026-12')).toEqual({ allocation: dec, started: true })
+    })
+
+    it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {
+      const groups = plain((await http().post('/api/allocations/start').expect(201)).body)
+      const pay = await categoryId('급여', 'income')
+      const [first, ...rest] = groups
+      const cases: [object, string][] = [
+        [{ ...first, amount: 1.5 }, '계획 금액을 확인하세요.'],
+        [{ ...first, amount: -1 }, '계획 금액을 확인하세요.'],
+        [{ ...first, name: '  ' }, '항목 이름을 입력하세요.'],
+        [{ ...first, categoryIds: [...first.categoryIds, pay] }, '지출 분류만 묶을 수 있어요.'],
+      ]
+      for (const [group, message] of cases) {
+        await fails(http().put('/api/allocations').send({ groups: [group, ...rest] }), 400, message)
+      }
+      await http().put('/api/allocations').send(groups).expect(400)
+      await http().put('/api/allocations').send({}).expect(400)
+      for (const month of ['2026-13', 'abc', '2026-1']) {
+        await fails(http().get(`/api/allocations/${month}`), 400, '날짜를 확인하세요.')
+      }
+    })
+  })
+
+  describe('오류 응답', () => {
+    const respond = (exception: unknown) => {
+      const sent: { status?: number; body?: unknown } = {}
+      const res = {
+        status(code: number) {
+          sent.status = code
+          return res
+        },
+        json(body: unknown) {
+          sent.body = body
+        },
+      }
+      const host = { switchToHttp: () => ({ getResponse: () => res }) } as unknown as ArgumentsHost
+      new HttpExceptionFilter().catch(exception, host)
+      return sent
+    }
+
+    it('DB 유니크 위반은 서버 오류(500)가 아니라 409 이미 있는 내용이에요', async () => {
+      // 보통은 장부 코어가 먼저 막는다. 막지 못한 겹침이 서버 오류로 보이지 않게 하는 마지막 그물이다
+      const duplicated = await db
+        .insert(categories)
+        .values([
+          { type: 'expense', name: '간식', sortOrder: 100 },
+          { type: 'expense', name: '간식', sortOrder: 101 },
+        ])
+        .then(
+          () => null,
+          (error: unknown) => error,
+        )
+      expect(duplicated).not.toBeNull()
+      const conflict = { status: 409, body: { message: '이미 있는 내용이에요.' } }
+      expect(respond(duplicated)).toEqual(conflict)
+      expect(respond(Object.assign(new Error('pg'), { code: '23505' }))).toEqual(conflict)
+    })
+  })
+})

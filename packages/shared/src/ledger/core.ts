@@ -574,12 +574,19 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       input: TransactionInput,
     ): Promise<Transaction> {
       const state = await load()
-      findRule(state, ruleId)
+      const rule = findRule(state, ruleId)
       const stored = alive(state).find(
         (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
       )
       // 이미 저장된 회차는 반복이 끝난 뒤(종료 밖)에도 그 내역만은 고칠 수 있다
-      if (!stored) assertOccurrence(findRule(state, ruleId), occurrenceDate)
+      if (!stored) {
+        assertOccurrence(rule, occurrenceDate)
+        // 휴지통에 간 회차는 되살리지 않는다. 새로 만들면 같은 회차가 둘이 된다(서버는 유니크 제약에 걸린다)
+        const trashed = state.transactions.some(
+          (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
+        )
+        if (trashed) throw new LedgerError('이미 지워진 내역입니다.')
+      }
       const values = validate(state, input)
       const stamp = now().toISOString()
       if (stored) {

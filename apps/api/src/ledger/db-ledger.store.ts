@@ -16,7 +16,7 @@ import {
   recurringRules,
   transactions,
 } from '@gagyeboo/shared/schema'
-import { and, asc, eq, getTableColumns, inArray, or, sql, type SQL } from 'drizzle-orm'
+import { asc, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm'
 import type { IndexColumn, PgColumn, PgTable, PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import type { Database } from '../db/db.module.js'
 
@@ -163,14 +163,27 @@ async function upsert<T extends PgTable>(
   }
 }
 
-/** 키 목록으로 줄을 지운다(나눠서) */
+/**
+ * 키 목록으로 줄을 지운다(나눠서). 조건은 늘 SQL이어야 한다:
+ * Drizzle은 where(undefined)를 '조건 없음'으로 보아 표 전체를 지운다
+ */
 async function removeWhere(
   tx: LedgerTx,
   table: PgTable,
   keys: string[],
-  where: (keys: string[]) => SQL | undefined,
+  where: (keys: string[]) => SQL,
 ) {
+  if (keys.length === 0) return
   for (const chunk of chunks(keys)) await tx.delete(table).where(where(chunk))
+}
+
+/** 반복 이력 줄 키(반복 항목 id, from) 목록에 드는 줄 */
+function valueKeysIn(keys: string[]): SQL {
+  const pairs = keys.map((key) => {
+    const [ruleId, from] = key.split('|')
+    return sql`(${ruleId}::uuid, ${from}::date)`
+  })
+  return sql`(${recurringRuleValues.ruleId}, ${recurringRuleValues.from}) in (${sql.join(pairs, sql`, `)})`
 }
 
 /**
@@ -279,6 +292,10 @@ export class DbLedgerStore implements LedgerStore {
     const t = diff(rows.transactions, next.transactions, before.transactions)
     const a = diff(rows.allocations, next.allocations, before.allocations)
 
+    // 내역은 아무 표도 참조하지 않으므로 먼저 지운다. 한 번의 저장에서 회차 줄을 지우고
+    // 같은 회차의 새 줄을 넣어도(반복 항목 id, 회차 날짜) 유니크 제약에 걸리지 않게 하려는 것이다
+    await removeWhere(tx, transactions, t.removed, (ids) => inArray(transactions.id, ids))
+
     // 넣기·고치기는 참조되는 표부터: 분류 → 반복 항목 → 이력 → 내역 → 분배
     await upsert(tx, categories, [categories.id], c.upserts)
     await upsert(tx, recurringRules, [recurringRules.id], r.upserts)
@@ -291,16 +308,8 @@ export class DbLedgerStore implements LedgerStore {
     await upsert(tx, transactions, [transactions.id], t.upserts)
     await upsert(tx, allocations, [allocations.fromMonth], a.upserts)
 
-    // 지우기는 거꾸로: 내역 → 이력 → 반복 항목 → 분류. 분류를 지울 때는 쓰던 줄이 이미 옮겨져 있다
-    await removeWhere(tx, transactions, t.removed, (ids) => inArray(transactions.id, ids))
-    await removeWhere(tx, recurringRuleValues, v.removed, (keys) =>
-      or(
-        ...keys.map((key) => {
-          const [ruleId, from] = key.split('|')
-          return and(eq(recurringRuleValues.ruleId, ruleId), eq(recurringRuleValues.from, from))
-        }),
-      ),
-    )
+    // 나머지 지우기는 거꾸로: 이력 → 반복 항목 → 분류. 분류를 지울 때는 쓰던 줄이 이미 옮겨져 있다
+    await removeWhere(tx, recurringRuleValues, v.removed, valueKeysIn)
     await removeWhere(tx, recurringRules, r.removed, (ids) => inArray(recurringRules.id, ids))
     await removeWhere(tx, categories, c.removed, (ids) => inArray(categories.id, ids))
     await removeWhere(tx, allocations, a.removed, (months) => inArray(allocations.fromMonth, months))

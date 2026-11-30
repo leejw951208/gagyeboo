@@ -57,7 +57,7 @@ describe('서버 튼튼함', () => {
       .send('{"type":')
       .expect(400)
     expect(bad.body).toEqual({ message: '요청 형식을 확인하세요.' })
-    const missing = await http().delete('/api/categories/x').expect(404)
+    const missing = await http().delete('/api/nowhere/x').expect(404)
     expect(missing.body).toEqual({ message: '없는 주소예요.' })
   })
 })

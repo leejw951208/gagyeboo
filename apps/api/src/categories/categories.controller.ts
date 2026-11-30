@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common'
 import {
   type CreateCategoryInput,
   type UpdateCategoryInput,
@@ -36,5 +47,22 @@ export class CategoriesController {
     @Body(new ZodValidationPipe(updateCategorySchema)) input: UpdateCategoryInput,
   ) {
     return this.ledger.run((l) => l.updateCategory(id, input))
+  }
+
+  /** 지우기 전에 보여 줄, 그 분류를 쓰는 내역(휴지통 제외)·반복 항목 수 */
+  @Get(':id/references')
+  references(@Param('id') id: string) {
+    return this.ledger.run((l) => l.categoryReferences(id))
+  }
+
+  /**
+   * 분류를 지운다. 내역(휴지통 포함)·반복 이력이 쓰고 있으면 moveTo(같은 유형의 다른 분류)로 옮긴 뒤 지운다.
+   * 쓰는 곳이 있는데 moveTo가 없으면 400 '옮길 분류를 고르세요.'(장부 코어)
+   */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id') id: string, @Query('moveTo') moveTo: unknown): Promise<void> {
+    const target = typeof moveTo === 'string' && moveTo !== '' ? moveTo : null
+    await this.ledger.run((l) => l.deleteCategory(id, target))
   }
 }

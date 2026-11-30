@@ -1,9 +1,9 @@
+import { freshLedgerState, type Transaction } from '@gagyeboo/shared/ledger'
 import { describe, expect, it } from 'vitest'
-import { defaultCategories } from '../data/defaultCategories'
-import type { Transaction } from '../data/types'
+import { localCategoryId } from '../data/localLedger'
 import { transactionsToCsv } from './csv'
 
-const categories = new Map(defaultCategories().map((c) => [c.id, c]))
+const categories = new Map(freshLedgerState(localCategoryId).categories.map((c) => [c.id, c]))
 
 const base: Omit<Transaction, 'id' | 'amount' | 'date' | 'memo'> = {
   type: 'expense',

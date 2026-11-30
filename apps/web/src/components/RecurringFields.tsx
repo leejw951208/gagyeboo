@@ -1,7 +1,10 @@
+import {
+  scheduleLabel,
+  type Frequency,
+  type IsoDate,
+  type YearMonth,
+} from '@gagyeboo/shared/ledger'
 import { useId } from 'react'
-import type { Frequency } from '../data/types'
-import type { IsoDate, YearMonth } from '../lib/date'
-import { scheduleLabel } from '../lib/recurring'
 
 interface Props {
   /** new: 새 내역(스위치로 켜고 끔, 주기 선택) / rule: 반복 항목 고치기(항상 켜짐, 주기·날짜 읽기 전용) */

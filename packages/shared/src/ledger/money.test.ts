@@ -6,7 +6,7 @@ import {
   isValidAmount,
   parseAmountInput,
   shortWon,
-} from './money'
+} from './money.js'
 
 describe('parseAmountInput', () => {
   it('쉼표와 기호를 빼고 정수로 읽는다', () => {

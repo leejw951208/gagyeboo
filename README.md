@@ -84,9 +84,11 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 ```
 apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
-  src/lib                날짜(한국 시간)·금액·월 집계·CSV — 화면과 무관한 계산
-  src/data               데이터 모델, 브라우저 저장소(localLedger), TanStack Query 훅
+  src/lib                CSV 내보내기
+  src/data               브라우저 저장소(localLedger), TanStack Query 훅
   src/components         화면 조각
+packages/shared
+  src/ledger             장부 코어(@gagyeboo/shared/ledger): 규칙·데이터 모델, 날짜(한국 시간)·금액·월 집계
 ```
 
 화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 읽습니다.

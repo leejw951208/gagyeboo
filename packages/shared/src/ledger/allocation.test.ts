@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Allocation, MonthEntry } from '../data/types'
-import { summarizeAllocation } from './allocation'
+import type { Allocation, MonthEntry } from './types.js'
+import { summarizeAllocation } from './allocation.js'
 
 let seq = 0
 function entry(

@@ -1,4 +1,4 @@
-import { addMonths, monthLabel, type YearMonth } from '../lib/date'
+import { addMonths, monthLabel, type YearMonth } from '@gagyeboo/shared/ledger'
 
 interface Props {
   month: YearMonth

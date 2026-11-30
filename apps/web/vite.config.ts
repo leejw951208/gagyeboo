@@ -1,12 +1,22 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defaultClientConditions, defaultServerConditions, defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // 화면 색은 src/styles.css의 --bg와 맞춘다.
 const BACKGROUND = '#FFFFFF'
 
 export default defineConfig({
+  // 공통 패키지(@gagyeboo/shared)는 빌드하지 않고 src의 TypeScript를 바로 읽는다(package.json exports의 source).
+  // 화면은 resolve, Node에서 도는 Vitest는 ssr 쪽 조건을 쓴다
+  resolve: {
+    conditions: ['source', ...defaultClientConditions],
+  },
+  ssr: {
+    resolve: {
+      conditions: ['source', ...defaultServerConditions],
+    },
+  },
   plugins: [
     react(),
     VitePWA({

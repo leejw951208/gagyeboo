@@ -1,8 +1,9 @@
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
 import { z } from 'zod'
 import { categories, transactionType } from './db/schema/categories.js'
+import { CATEGORY_NAME_MAX } from './ledger/limits.js'
 
-export const CATEGORY_NAME_MAX = 20
+export { CATEGORY_NAME_MAX }
 
 /** 분류 이름: 앞뒤 공백을 지우고, 글자(코드 포인트) 기준 20자까지. 문구는 화면과 같다 */
 const nameField = z

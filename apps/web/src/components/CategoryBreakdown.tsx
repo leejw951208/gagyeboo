@@ -1,6 +1,10 @@
-import type { Transaction } from '../data/types'
-import { expenseByCategory, type CategoryMap, type CategoryShare } from '../lib/ledger'
-import { formatWon } from '../lib/money'
+import {
+  expenseByCategory,
+  formatWon,
+  type CategoryMap,
+  type CategoryShare,
+  type Transaction,
+} from '@gagyeboo/shared/ledger'
 
 interface Props {
   transactions: readonly Transaction[]

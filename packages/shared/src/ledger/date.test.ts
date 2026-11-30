@@ -8,7 +8,7 @@ import {
   monthOf,
   msUntilNextKstMidnight,
   todayKST,
-} from './date'
+} from './date.js'
 
 describe('todayKST', () => {
   it('UTC로는 전날이어도 한국 시간 날짜를 돌려준다', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { oneYearBefore } from './date'
+import { oneYearBefore } from './date.js'
 import {
   endLabel,
   endMonthBefore,
@@ -11,7 +11,7 @@ import {
   periodLabel,
   periodRangeLabel,
   scheduleLabel,
-} from './recurring'
+} from './recurring.js'
 
 const monthly = (anchorDate: string, endMonth: string | null = null) => ({
   frequency: 'monthly' as const,

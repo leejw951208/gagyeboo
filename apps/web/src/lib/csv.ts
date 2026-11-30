@@ -1,5 +1,4 @@
-import type { Transaction } from '../data/types'
-import type { CategoryMap } from './ledger'
+import type { CategoryMap, Transaction } from '@gagyeboo/shared/ledger'
 
 const BOM = '﻿'
 const HEADER = ['날짜', '구분', '분류', '금액', '결제수단', '메모', '지출 합계 제외']

@@ -1,7 +1,7 @@
-import type { IsoDate, YearMonth } from '../lib/date'
+import type { IsoDate, YearMonth } from './date.js'
 
 // docs/features.md 5장 데이터 모델 초안을 따른다.
-// 서버(apps/api)가 생기면 이 타입은 packages/shared의 스키마로 옮긴다.
+// 화면과 서버가 함께 쓰는 장부 모양이다. API 응답도 이 모양으로 준다.
 
 export type TransactionType = 'income' | 'expense'
 
@@ -130,4 +130,18 @@ export interface DeletePreview {
   endMonth: YearMonth | null
   /** 함께 휴지통으로 가는, 이미 기록된 내역 수 */
   recordedCount: number
+}
+
+/**
+ * 장부 하나 전체. 장부 코어가 저장소에서 읽어 고친 뒤 통째로 넘기는 단위다.
+ * version은 올리지 않고 필드만 더한다. 올리면 서비스 워커에 남은 예전 화면이
+ * 새 데이터를 깨진 것으로 보고 빈 장부로 시작하기 때문이다(화면 localStorage 저장소).
+ */
+export interface LedgerState {
+  version: 1
+  categories: Category[]
+  transactions: Transaction[]
+  recurringRules: RecurringRule[]
+  /** 그 달부터 적용되는 분배. from 오름차순, 이번 달보다 뒤는 두지 않는다 */
+  allocations: Allocation[]
 }

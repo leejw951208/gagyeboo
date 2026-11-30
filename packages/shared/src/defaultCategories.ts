@@ -1,5 +1,5 @@
 // 처음 쓰는 장부에 채우는 기본 분류(docs/features.md 2.5).
-// 화면의 apps/web/src/data/defaultCategories.ts와 같은 목록·순서다.
+// 서버 분류 초기 데이터와 장부 코어의 freshLedgerState(화면·서버 공통)가 이 목록을 쓴다.
 
 export interface DefaultCategory {
   type: 'income' | 'expense'

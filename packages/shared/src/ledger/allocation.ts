@@ -1,4 +1,4 @@
-import type { Allocation, AllocationGroup, MonthEntry } from '../data/types'
+import type { Allocation, AllocationGroup, MonthEntry } from './types.js'
 
 export interface AllocationRow {
   group: AllocationGroup

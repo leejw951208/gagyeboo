@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import {
+  isoDateSchema,
+  newRecurringRuleSchema,
+  ruleContentSchema,
+  saveAllocationSchema,
+  transactionInputSchema,
+  updateRecurringRuleSchema,
+  yearMonthSchema,
+} from './api.js'
+
+const firstMessage = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+  result.error?.issues[0]?.message
+
+const lunch = {
+  type: 'expense',
+  amount: 12_000,
+  date: '2026-11-28',
+  categoryId: 'expense-2',
+  paymentMethod: '신한카드',
+  memo: null,
+}
+
+describe('경로의 날짜·달', () => {
+  it('달력에 있는 날짜만 받는다', () => {
+    expect(isoDateSchema.safeParse('2026-02-28').success).toBe(true)
+    for (const bad of ['2026-02-30', '2026-2-28', '20260228', '', undefined]) {
+      expect(firstMessage(isoDateSchema.safeParse(bad))).toBe('날짜를 확인하세요.')
+    }
+  })
+
+  it('달은 YYYY-MM, 1~12월만 받는다', () => {
+    expect(yearMonthSchema.safeParse('2026-12').success).toBe(true)
+    for (const bad of ['2026-13', '2026-00', '2026-1', '2026-11-01', undefined]) {
+      expect(firstMessage(yearMonthSchema.safeParse(bad))).toBe('날짜를 확인하세요.')
+    }
+  })
+})
+
+describe('거래 입력', () => {
+  it('모양만 본다: 금액 범위·분류가 있는지·날짜가 달력에 있는지는 장부 코어 몫', () => {
+    expect(transactionInputSchema.safeParse({ ...lunch, amount: 0 }).success).toBe(true)
+    expect(transactionInputSchema.safeParse({ ...lunch, categoryId: 'nope' }).success).toBe(true)
+    expect(transactionInputSchema.safeParse({ ...lunch, date: '2026-02-30' }).success).toBe(true)
+  })
+
+  it('정수가 아닌 금액, 잘못된 유형, 모르는 필드는 막는다(문구는 장부 코어와 같게)', () => {
+    expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, amount: 1.5 }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, amount: '1' }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, type: 'transfer' }))).toBe(
+      '수입인지 지출인지 고르세요.',
+    )
+    expect(transactionInputSchema.safeParse({ ...lunch, source: 'sms' }).success).toBe(false)
+  })
+
+  it('결제수단·메모는 빠지면 null', () => {
+    const { paymentMethod: _p, memo: _m, ...rest } = lunch
+    expect(transactionInputSchema.parse(rest)).toEqual({ ...rest, paymentMethod: null, memo: null })
+  })
+
+  it('회차 내용은 날짜가 없다', () => {
+    const { date: _d, ...content } = lunch
+    expect(ruleContentSchema.parse(content)).toEqual(content)
+    expect(ruleContentSchema.safeParse(lunch).success).toBe(false)
+  })
+})
+
+describe('반복 입력', () => {
+  it('주기와 종료 달을 본다. 종료는 빠지면 계속(null)', () => {
+    expect(newRecurringRuleSchema.parse({ frequency: 'monthly', transaction: lunch })).toEqual({
+      frequency: 'monthly',
+      endMonth: null,
+      transaction: lunch,
+    })
+    expect(
+      firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'weekly', endMonth: null, transaction: lunch })),
+    ).toBe('반복 주기를 고르세요.')
+    expect(
+      firstMessage(
+        newRecurringRuleSchema.safeParse({ frequency: 'monthly', endMonth: '2026-13', transaction: lunch }),
+      ),
+    ).toBe('날짜를 확인하세요.')
+  })
+
+  it('반복 고치기는 내용과 종료를 모두 보내야 한다(종료가 모르게 사라지지 않게)', () => {
+    expect(updateRecurringRuleSchema.safeParse({ content: null, endMonth: null }).success).toBe(true)
+    expect(updateRecurringRuleSchema.safeParse({ content: null }).success).toBe(false)
+    expect(updateRecurringRuleSchema.safeParse({ endMonth: '2027-01' }).success).toBe(false)
+  })
+})
+
+describe('분배 저장', () => {
+  const group = { id: null, name: '생활비', amount: 0, categoryIds: ['expense-1'] }
+
+  it('항목 목록을 받는다. 새 항목은 id가 null이고 빠져도 null', () => {
+    const { id: _id, ...noId } = group
+    expect(saveAllocationSchema.parse({ groups: [noId] })).toEqual({ groups: [group] })
+  })
+
+  it('정수가 아닌 계획 금액은 장부 코어와 같은 문구로 막는다', () => {
+    expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...group, amount: 1.5 }] }))).toBe(
+      '계획 금액을 확인하세요.',
+    )
+    expect(saveAllocationSchema.safeParse([group]).success).toBe(false)
+  })
+})

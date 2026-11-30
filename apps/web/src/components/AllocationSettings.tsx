@@ -1,9 +1,15 @@
+import {
+  CATEGORY_NAME_MAX,
+  MAX_AMOUNT,
+  formatNumber,
+  formatWon,
+  parseAmountInput,
+  type Allocation,
+  type Category,
+  type IsoDate,
+} from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { CATEGORY_NAME_MAX } from '../data/localLedger'
 import { useSaveAllocation } from '../data/queries'
-import type { Allocation, Category } from '../data/types'
-import type { IsoDate } from '../lib/date'
-import { MAX_AMOUNT, formatNumber, formatWon, parseAmountInput } from '../lib/money'
 import { CheckIcon, PencilIcon, TrashIcon } from './icons'
 
 interface Props {

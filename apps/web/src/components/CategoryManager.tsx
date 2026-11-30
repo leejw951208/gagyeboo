@@ -1,13 +1,17 @@
+import {
+  CATEGORY_NAME_MAX,
+  moveTotalWarning,
+  type Category,
+  type CategoryPatch,
+  type TransactionType,
+} from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { CATEGORY_NAME_MAX } from '../data/localLedger'
 import {
   useCategoryReferences,
   useCreateCategory,
   useDeleteCategory,
   useUpdateCategory,
 } from '../data/queries'
-import type { Category, CategoryPatch, TransactionType } from '../data/types'
-import { moveTotalWarning } from '../lib/ledger'
 import { CheckIcon, PencilIcon, TrashIcon } from './icons'
 
 interface Props {

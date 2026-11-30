@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { defaultCategories } from '../data/defaultCategories'
-import type { Transaction, TransactionInput } from '../data/types'
+import { freshLedgerState } from './core.js'
+import type { Transaction, TransactionInput } from './types.js'
 import {
   excludedCategoryNames,
   expenseByCategory,
   groupByDay,
   moveTotalWarning,
   summarize,
-} from './ledger'
+} from './ledger.js'
 
-const categories = new Map(defaultCategories().map((c) => [c.id, c]))
+const categories = new Map(
+  freshLedgerState((type, index) => `${type}-${index + 1}`).categories.map((c) => [c.id, c]),
+)
 const idOf = (type: 'income' | 'expense', name: string) =>
   [...categories.values()].find((c) => c.type === type && c.name === name)!.id
 

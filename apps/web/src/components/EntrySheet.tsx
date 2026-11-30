@@ -1,5 +1,33 @@
+import {
+  CATEGORY_NAME_MAX,
+  MAX_AMOUNT,
+  addAmount,
+  endLabel,
+  firstDateError,
+  firstOccurrenceAfter,
+  formatNumber,
+  formatWon,
+  isValidIsoDate,
+  isVirtualEntry,
+  monthLabel,
+  monthOf,
+  occurrencesBetween,
+  parseAmountInput,
+  patternOf,
+  periodLabel,
+  scheduleLabel,
+  valuesAt,
+  withRo,
+  type Category,
+  type Frequency,
+  type IsoDate,
+  type MonthEntry,
+  type RecurringRule,
+  type TransactionInput,
+  type TransactionType,
+  type YearMonth,
+} from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { CATEGORY_NAME_MAX, isVirtualEntry, patternOf, valuesAt } from '../data/localLedger'
 import {
   useCreateCategory,
   useCreateRecurring,
@@ -12,25 +40,6 @@ import {
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
-import type {
-  Category,
-  Frequency,
-  MonthEntry,
-  RecurringRule,
-  TransactionInput,
-  TransactionType,
-} from '../data/types'
-import { isValidIsoDate, monthLabel, monthOf, type IsoDate, type YearMonth } from '../lib/date'
-import { withRo } from '../lib/korean'
-import { MAX_AMOUNT, addAmount, formatNumber, formatWon, parseAmountInput } from '../lib/money'
-import {
-  endLabel,
-  firstDateError,
-  firstOccurrenceAfter,
-  occurrencesBetween,
-  periodLabel,
-  scheduleLabel,
-} from '../lib/recurring'
 import { RecurringFields } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */

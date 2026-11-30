@@ -5,10 +5,15 @@ import { sql } from 'drizzle-orm'
 import { AppModule } from '../src/app.module.js'
 import { APP_OPTIONS, configureApp } from '../src/configure-app.js'
 import { DB, type Database } from '../src/db/db.module.js'
+import { CLOCK, type Clock } from '../src/ledger/clock.js'
 
-/** main.ts와 같은 설정(접두사·오류 처리)으로 앱을 띄운다 */
-export async function createTestApp(): Promise<{ app: INestApplication; db: Database }> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
+/** main.ts와 같은 설정(접두사·오류 처리)으로 앱을 띄운다. clock을 주면 서버 시계를 그것으로 바꾼다 */
+export async function createTestApp(
+  options: { clock?: Clock } = {},
+): Promise<{ app: INestApplication; db: Database }> {
+  const builder = Test.createTestingModule({ imports: [AppModule] })
+  if (options.clock) builder.overrideProvider(CLOCK).useValue(options.clock)
+  const moduleRef = await builder.compile()
   const app = moduleRef.createNestApplication<NestExpressApplication>(APP_OPTIONS)
   configureApp(app)
   await app.init()

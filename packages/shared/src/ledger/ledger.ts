@@ -1,5 +1,5 @@
-import type { Category, CategoryReferences, Transaction } from '../data/types'
-import type { IsoDate } from './date'
+import type { Category, CategoryReferences, Transaction } from './types.js'
+import type { IsoDate } from './date.js'
 
 // 월 집계 규칙
 // - 수입: income 거래의 합

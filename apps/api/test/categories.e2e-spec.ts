@@ -104,7 +104,7 @@ describe('분류 API', () => {
         expect(res.body).toEqual({ message })
       }
       await http().post('/api/categories').send({ type: 'expense', name: '커피', color: 'red' }).expect(400)
-      await http().post('/api/categories').expect(400)
+      await http().post('/api/categories').set('content-type', 'application/json').expect(400)
     })
   })
 

@@ -1,4 +1,4 @@
-import type { Frequency } from '../data/types'
+import type { Frequency } from './types.js'
 import {
   addMonths,
   daysInMonth,
@@ -7,7 +7,7 @@ import {
   oneYearBefore,
   type IsoDate,
   type YearMonth,
-} from './date'
+} from './date.js'
 
 // 반복 회차 계산. 화면·저장소와 무관한 순수 함수만 둔다.
 // 회차는 항상 기준일(anchorDate)에서 몇 번째(k)인지로 계산한다.

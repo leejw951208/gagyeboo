@@ -5,12 +5,19 @@
   "type": "module",
   "exports": {
     ".": {
+      "source": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./schema": {
+      "source": "./src/db/schema/index.ts",
       "types": "./src/db/schema/index.ts",
       "default": "./dist/db/schema/index.js"
+    },
+    "./ledger": {
+      "source": "./src/ledger/index.ts",
+      "types": "./src/ledger/index.ts",
+      "default": "./dist/ledger/index.js"
     }
   },
   "scripts": {

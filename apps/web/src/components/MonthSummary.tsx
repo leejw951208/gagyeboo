@@ -1,5 +1,4 @@
-import type { Totals } from '../lib/ledger'
-import { formatWon } from '../lib/money'
+import { formatWon, type Totals } from '@gagyeboo/shared/ledger'
 
 interface Props {
   totals: Totals

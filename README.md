@@ -9,7 +9,26 @@
 |---|---|---|
 | ![PC 화면](screenshots/desktop.png) | ![휴대폰 화면](screenshots/mobile.png) | ![기록 화면](screenshots/mobile-entry.png) |
 
-## 실행
+## 실사용
+
+이 맥에서 DB·서버·화면을 한 번에 올립니다. 화면은 서버(8080)가 함께 내 줍니다.
+
+```sh
+colima start                     # Docker 엔진(로그인 때 자동으로 켜 두려면 brew services start colima)
+docker compose up -d --build     # DB + 서버 + 화면
+```
+
+- 같은 와이파이의 PC·휴대폰에서 `http://<이 맥의 내부 주소>:8080`으로 접속합니다(예: http://192.168.0.5:8080). 휴대폰은 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.
+- 기록은 `db-data` Docker 볼륨의 `gagyeboo` DB에 있습니다. 컨테이너를 내렸다 올려도 남습니다(`docker compose down -v`는 볼륨까지 지우니 쓰지 않습니다).
+- 서버는 켜질 때 마이그레이션을 적용하고(`RUN_MIGRATIONS=true`), `restart: unless-stopped`라 맥을 다시 켜도 Colima가 켜져 있으면 함께 올라옵니다.
+- 새 버전으로 올리기: `git pull && docker compose up -d --build`
+
+### 옛 기록 옮기기
+
+서버에 붙기 전에 브라우저에 적어 둔 기록(`localStorage`)이 있는 기기로 처음 접속하면, 화면 위에 서버로 옮길지 묻는 안내가 뜹니다.
+서버 장부가 비어 있을 때만 옮길 수 있고, 옮긴 뒤에도 브라우저의 원본은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다. 기기마다 따로 적어 둔 기록이 있으면 장부가 빈 처음 한 번만 옮길 수 있으니, 가장 기록이 많은 기기로 먼저 옮기세요.
+
+## 개발
 
 필요한 것: [mise](https://mise.jdx.dev) (Node·pnpm 버전을 `mise.toml`에 맞춰 줍니다)
 
@@ -19,7 +38,7 @@ pnpm install     # 의존성 설치 (처음 한 번)
 pnpm dev         # 개발 서버 → http://localhost:5173 (API 서버 `pnpm dev:api`도 함께 켭니다. 아래 '서버 실행')
 ```
 
-같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고, 터미널에 나오는 `Network:` 주소로 접속합니다.
+개발 DB·서버는 아래 '서버 실행'(`docker compose up -d db`, `pnpm --filter api db:migrate`, `pnpm dev:api`)으로 먼저 켭니다. 같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고(`/api`는 개발 서버가 3000으로 넘김), 터미널에 나오는 `Network:` 주소로 접속합니다.
 
 | 명령 | 하는 일 |
 |---|---|

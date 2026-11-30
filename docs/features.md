@@ -64,7 +64,6 @@
 | P1 | 자동 기록 ★ | 앱을 열지 않아도 서버 스케줄러가 해당 날짜에 내역을 만듦. 내역에 '반복' 표시. 첫 화면 버전: 앱을 열 때 날짜가 지난 회차를 채움 |
 | P1 | 반복 항목 목록 | 월 고정 수입·고정 지출 합계를 함께 보여 줌 |
 | P1 | 수정, 삭제 | 수정은 '이 내역만 저장' / '이후 내역도 모두 바꾸기'. 반복 항목 수정은 다음 회차부터 적용하고 지난 내역은 바뀌지 않음. 삭제하면 그 회차부터 이후가 모두 지워지고 반복이 끝남(지우기 전에 알림) |
-| P2 | 금액이 바뀌는 항목은 '확인 필요' ★ | 관리비, 공과금 등. 지난 금액으로 기록해 두고, 금액을 확인하면 확정. 확인 전에는 통계에 '예상' 표시 |
 | P2 | 이번 회차만 건너뛰기 | |
 | P2 | 놓친 기록 채우기 | 서버가 멈췄던 날짜의 기록은 다음 실행 때 만듦. 같은 회차는 두 번 만들지 않음. 첫 화면 버전에 있음(앱을 열 때) |
 | P2 | 달력·월 요약에 예정 항목 표시 | 아직 날짜가 오지 않은 반복 항목을 흐리게 보여 줌. 합계에는 넣지 않음. 첫 화면 버전에 있음(앞으로의 달 모두) |
@@ -124,8 +123,8 @@
 
 | 우선순위 | 기능 | 비고 |
 |---|---|---|
-| P2 | 앱 안 알림 | 반복 항목 자동 기록됨, '확인 필요', 예산 80%·100% 도달 |
-| P3 | 웹 푸시 | 상대가 기록함, 반복 항목 확인 필요, 예산 초과, 기록 리마인더. iOS는 16.4 이상에서 홈 화면에 추가한 경우만 가능 |
+| P2 | 앱 안 알림 | 반복 항목 자동 기록됨, 예산 80%·100% 도달 |
+| P3 | 웹 푸시 | 상대가 기록함, 예산 초과, 기록 리마인더. iOS는 16.4 이상에서 홈 화면에 추가한 경우만 가능 |
 
 ### 2.9 데이터·보안
 
@@ -166,6 +165,7 @@
 | 다크 모드 | 흰 바탕 한 가지로 결정 |
 | 매주 반복, 횟수로 끝내기 | 매월·매년만 쓰기로 결정 |
 | 반복 일시 중지, 끝난 반복 다시 살리기 | 삭제·종료 월로 대신하기로 결정 |
+| 금액이 바뀌는 반복 항목의 '확인 필요' | 관리비처럼 달마다 바뀌면 그 회차만 고쳐 쓰기로 결정('이 내역만 저장') |
 | 항목별 이월(봉투 방식) | 매달 새로 시작하는 계획 대비 실제로 결정 |
 | 가입·로그인, 초대 코드, 작성자 표시, 멤버 관리, 누가 더 썼나, 소셜 로그인 | 집 와이파이 안에서만 쓰고 로그인을 두지 않기로 결정(서버 하나에 장부 하나) |
 | 분류 숨기기 | 삭제(내역은 다른 분류로 옮김)로 대신하기로 결정 |
@@ -183,7 +183,7 @@
 
 **2단계: 입력이 빨라지고 관리가 쉬워진다**
 - 문자 붙여넣기 인식(분류 추천, 중복 감지, 취소 처리)
-- 반복 항목 '확인 필요'·건너뛰기·놓친 기록 채우기, 예정 항목 표시
+- 반복 항목 건너뛰기·놓친 기록 채우기, 예정 항목 표시
 - 휴지통, 여러 건 삭제
 - 분류별 한도, 하루 권장 지출
 - 통계(분류 비중, 6개월 추이, 습관 지표, 고정·변동 지출), 필터, 검색
@@ -201,13 +201,15 @@
 
 | 테이블 | 주요 컬럼 |
 |---|---|
-| `categories` | id, type(수입/지출), name, sort_order, exclude_from_total |
-| `transactions` | id, type, amount, date, category_id, payment_method, merchant, memo, source(직접/붙여넣기/반복), recurring_rule_id, occurrence_date, needs_confirm, deleted_at |
-| `recurring_rules` | id, type, amount, category_id, payment_method, memo, frequency(매월/매년), day_of_month, month, start_date, end_month, amount_varies, next_run_date |
+| `categories` | id, type(수입/지출), name, sort_order, exclude_from_total, created_at (같은 유형 안에서 이름 유일, 공백·대소문자 무시) |
+| `transactions` | id, type, amount, date, category_id, payment_method, memo, recurring_rule_id, occurrence_date, created_at, updated_at, deleted_at |
+| `recurring_rules` | id, frequency(매월/매년), anchor_date(시작일, 회차 계산 기준), end_month(선택), created_at, updated_at |
+| `recurring_rule_values` | rule_id, from(적용 시작 날짜), type, amount, category_id, payment_method, memo — '이후 모두' 수정 이력. (rule_id, from)이 키, 반복 항목을 지우면 같이 지워짐 |
 | `allocations` | from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록) — 그 달부터 적용되는 분배 한 벌 |
-| `merchant_categories` | merchant, category_id (붙여넣기 분류 추천용) |
+| `merchant_categories` | merchant, category_id (붙여넣기 분류 추천용, 아직 없음) |
 
-- `transactions`의 (`recurring_rule_id`, `occurrence_date`)에 유니크 제약을 걸어 같은 회차가 두 번 기록되지 않게 한다.
+- `transactions`의 (`recurring_rule_id`, `occurrence_date`)에 유니크 제약을 걸어 같은 회차가 두 번 기록되지 않게 한다. `recurring_rule_id`에는 외래 키가 없어, 반복 항목을 지워도 이미 기록된 내역은 어느 반복에서 왔는지 남는다.
+- 반복 회차는 저장하지 않고 `anchor_date`와 `recurring_rule_values` 이력에서 계산한다. 거래의 `source`·`merchant`는 아직 없다.
 
 ---
 

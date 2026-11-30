@@ -4,7 +4,7 @@
 
 지금 화면은 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
 집 와이파이 안의 기기가 한 장부를 함께 쓰도록 API 서버(`apps/api`)를 만드는 중입니다(로그인 없음).
-지금은 서버 기초와 분류 API까지 있고, 화면은 아직 서버에 연결되지 않았습니다.
+서버에는 장부 API(분류·내역·반복·분배)와 변경 알림(SSE)까지 있고, 화면은 아직 서버에 연결되지 않았습니다.
 
 | PC | 휴대폰 | 기록 화면 |
 |---|---|---|
@@ -48,9 +48,29 @@ pnpm --filter api db:migrate       # 개발 DB에 마이그레이션 적용
 pnpm dev:api                       # API 서버 → http://localhost:3000/api/health
 ```
 
+- 새 마이그레이션이 들어 있는 커밋을 받았으면 `pnpm --filter api db:migrate`를 다시 실행합니다.
+- 서버는 켜질 때와 매일 0시(한국 시간)에 날짜가 된 반복 회차를 채웁니다.
 - 다른 DB를 쓰려면 `DATABASE_URL`을 넘깁니다(`.env.example` 참고).
 - 표를 바꾸면 `packages/shared/src/db/schema`를 고친 뒤 `pnpm --filter api db:generate`로 마이그레이션을 만듭니다.
 - `pnpm test`의 API 테스트는 `gagyeboo_test`에 붙으므로 DB 컨테이너가 켜져 있어야 합니다.
+
+## API
+
+모든 경로는 `/api` 아래에 있고 로그인은 없습니다. 오류는 `{ message }`로 돌아옵니다.
+
+| 영역 | 경로 |
+|---|---|
+| 상태 | `GET /api/health` |
+| 분류 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
+| 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 반복 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
+| 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id` |
+| 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
+| 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
+| 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
+| 변경 알림 | `GET /api/events` (SSE) |
+
+`GET /api/events`는 다른 기기가 장부를 바꾸면 `{ "type": "changed" }`를 보내고, 30초마다 빈 주석으로 연결을 유지합니다. 받으면 화면은 장부를 다시 불러옵니다.
+모든 요청은 DB 트랜잭션 하나 안에서 전역 잠금을 잡고 처리해, 두 기기가 동시에 써도 한 번에 하나씩 반영됩니다.
 
 ## 지금 되는 것
 

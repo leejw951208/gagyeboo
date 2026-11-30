@@ -56,6 +56,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>()
+    // 이미 응답(SSE 등)을 보내기 시작했으면 오류 본문을 덧붙일 수 없다. 연결만 닫는다
+    if (res.headersSent) {
+      this.logger.error(exception)
+      res.end()
+      return
+    }
     const parserError = bodyParserError(exception)
     if (parserError) {
       res.status(parserError.status).json({ message: parserError.message })

@@ -13,38 +13,14 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { STORAGE_KEY, createLocalLedger, type StorageLike } from './localLedger'
+import { createApiLedger } from './apiLedger'
+import { moveLocalRecords, type LocalRecords, type MoveStorage } from './moveLocal'
+import { EVENTS_URL, watchServerEvents } from './serverEvents'
 
-// 데이터는 모두 TanStack Query로 읽는다. 지금은 브라우저 저장소를 쓰지만,
-// API가 생기면 ledger 구현만 fetch로 바꾸고 이 훅들은 그대로 쓴다.
+// 데이터는 모두 TanStack Query로 서버 장부 API에서 읽는다(apiLedger.ts).
+// 다른 기기가 바꾸면 서버의 변경 알림(SSE)을 받아 다시 불러온다(useServerEvents).
 
-class MemoryStorage implements StorageLike {
-  private data = new Map<string, string>()
-  getItem(key: string) {
-    return this.data.get(key) ?? null
-  }
-  setItem(key: string, value: string) {
-    this.data.set(key, value)
-  }
-}
-
-function pickStorage(): { storage: StorageLike; persistent: boolean } {
-  try {
-    const probe = `${STORAGE_KEY}:probe`
-    window.localStorage.setItem(probe, '1')
-    window.localStorage.removeItem(probe)
-    return { storage: window.localStorage, persistent: true }
-  } catch {
-    // 사생활 보호 모드 등에서 저장소를 막으면 탭을 닫을 때까지만 기억한다
-    return { storage: new MemoryStorage(), persistent: false }
-  }
-}
-
-const picked = pickStorage()
-const ledger = createLocalLedger(picked.storage)
-
-/** 브라우저가 기록을 저장할 수 있는지 */
-export const isPersistent = picked.persistent
+const ledger = createApiLedger()
 
 export const ledgerKeys = {
   all: ['ledger'] as const,
@@ -65,7 +41,10 @@ export function useCategories() {
   return { ...query, byId }
 }
 
-/** 그 달의 내역과 예정 반복 회차. today가 바뀌면(자정을 넘겨 다시 열면) 예정 판정도 다시 한다 */
+/**
+ * 그 달의 내역과 예정 반복 회차. 예정 판정은 서버가 서버의 오늘로 한다.
+ * today는 보내지 않지만 쿼리 키에 넣어, 자정을 넘기면(다시 열면) 다시 불러온다
+ */
 export function useMonthEntries(month: YearMonth, today: IsoDate) {
   return useQuery({
     queryKey: ledgerKeys.entries(month, today),
@@ -98,35 +77,6 @@ export function useToday(): IsoDate {
     }
   }, [today])
   return today
-}
-
-/**
- * 날짜가 지난 반복 회차를 채운다. 앱이 뜰 때와 날짜가 바뀌어 다시 보일 때 돈다.
- * 서버가 생기면 서버 스케줄러가 맡고, 이 훅은 SSE 무효화로 바뀐다.
- */
-export function useRecurringCatchUp(today: IsoDate): string | null {
-  const client = useQueryClient()
-  // 채우기에 실패하면(저장 공간 부족 등) 날짜가 지난 회차가 목록에서 조용히 사라지므로 알린다
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    ledger.runRecurring(today).then(
-      (created) => {
-        if (cancelled) return
-        setError(null)
-        if (created > 0) void client.invalidateQueries({ queryKey: ledgerKeys.all })
-      },
-      (err: unknown) => {
-        if (cancelled) return
-        const reason = err instanceof Error ? err.message : String(err)
-        setError(`반복 내역을 기록하지 못했어요. ${reason}`)
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [client, today])
-  return error
 }
 
 /** 장부를 바꾸는 뮤테이션. 성공하면 장부 쿼리를 모두 다시 불러온다 */
@@ -271,15 +221,28 @@ export function useDeleteTransaction() {
 }
 
 /**
- * 다른 탭에서 기록이 바뀌면 다시 불러온다.
- * 서버가 생기면 이 자리에서 SSE 변경 이벤트를 받아 같은 방식으로 무효화한다.
+ * 이 기기 브라우저 저장소에 남은 옛 기록을 서버로 옮긴다(옛 기록 옮기기 배너).
+ * 결과는 'moved'(옮김) 또는 'conflict'(서버에 이미 기록이 있어 옮기지 않음)
  */
-export function useCrossTabSync(client: QueryClient) {
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) client.invalidateQueries({ queryKey: ledgerKeys.all })
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [client])
+export function useMoveLocalRecords(storage: MoveStorage) {
+  return useLedgerMutation((records: LocalRecords) =>
+    moveLocalRecords(storage, ledger.importState, records),
+  )
+}
+
+/**
+ * 서버의 변경 알림(SSE)을 듣고, 바뀌었다고 하면 장부 쿼리를 모두 다시 불러온다.
+ * 앱이 다시 보일 때 연결이 끊겨 있으면 새로 연결한다. 화면에 다시 나타날 때 다시 불러오기는
+ * TanStack Query 기본 동작(refetchOnWindowFocus)이 한다.
+ */
+export function useServerEvents(client: QueryClient) {
+  useEffect(
+    () =>
+      watchServerEvents(
+        () => new EventSource(EVENTS_URL),
+        () => void client.invalidateQueries({ queryKey: ledgerKeys.all }),
+        document,
+      ),
+    [client],
+  )
 }

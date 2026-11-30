@@ -1,0 +1,85 @@
+import type { ImportCounts, LedgerState } from '@gagyeboo/shared/ledger'
+import { ApiError } from './apiLedger'
+import { STORAGE_KEY, readLocalLedger, type StorageLike } from './localLedger'
+
+// 옛 기록 옮기기: 서버에 붙기 전 이 기기 브라우저 저장소에 적어 둔 장부를 서버로 한 번 옮긴다.
+// 서버는 자기 장부가 비어 있을 때만 받는다(POST /api/import, 아니면 409).
+// 옮긴 뒤에도 브라우저 값은 지우지 않고 보관 키로 남긴다.
+
+/** 서버에 이미 기록이 있어 옮기지 않은 기기. 있으면 다시 묻지 않는다 */
+export const DECLINED_KEY = `${STORAGE_KEY}:move-declined`
+
+/** 옮긴 뒤 원래 값을 보관하는 키 */
+export const movedKey = (time: number) => `${STORAGE_KEY}:moved:${time}`
+
+export interface MoveStorage extends StorageLike {
+  removeItem(key: string): void
+}
+
+export interface LocalRecords {
+  /** 저장소에 있던 그대로의 값(보관용) */
+  raw: string
+  /** 지금 모양으로 맞춘 장부(서버로 보낸다) */
+  state: LedgerState
+  /** 배너에 보일 기록 수: 휴지통을 뺀 내역 수 */
+  count: number
+}
+
+/**
+ * 옮길 옛 기록. 저장소에 장부가 있고, 살아 있는 내역·반복·분배 중 하나라도 있고,
+ * 옮기지 않기로 한 적이 없을 때만. 아니면 null(기본 분류만 있거나 휴지통 내역만 있는 장부는 묻지 않는다)
+ */
+export function recordsToMove(storage: StorageLike): LocalRecords | null {
+  if (storage.getItem(DECLINED_KEY) !== null) return null
+  const raw = storage.getItem(STORAGE_KEY)
+  if (raw === null) return null
+  const state = readLocalLedger(raw)
+  if (!state) return null
+  const count = state.transactions.filter((t) => t.deletedAt === null).length
+  if (count === 0 && state.recurringRules.length === 0 && state.allocations.length === 0) return null
+  return { raw, state, count }
+}
+
+/**
+ * 서버로 옮긴다. 성공하면 원래 값을 보관 키로 옮기고 원래 키를 지워 'moved'.
+ * 서버에 이미 기록이 있으면(409) 이 기기 기록은 그대로 두고 다시 묻지 않게 적어 둔 뒤 'conflict'.
+ * 다른 오류(연결 실패, 깨진 기록 400)는 그대로 던진다(저장소는 건드리지 않는다)
+ */
+export async function moveLocalRecords(
+  storage: MoveStorage,
+  importState: (state: LedgerState) => Promise<ImportCounts>,
+  records: LocalRecords,
+  now: () => number = Date.now,
+): Promise<'moved' | 'conflict'> {
+  try {
+    await importState(records.state)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      storage.setItem(DECLINED_KEY, '1')
+      return 'conflict'
+    }
+    throw err
+  }
+  try {
+    // 복사한 뒤 지운다
+    storage.setItem(movedKey(now()), records.raw)
+    storage.removeItem(STORAGE_KEY)
+  } catch {
+    // 보관하지 못하면(저장 공간 부족) 원래 값을 그대로 두고 다시 묻지 않게만 한다. 서버로는 이미 옮겼다
+    try {
+      storage.setItem(DECLINED_KEY, '1')
+    } catch {
+      // 다시 물어도 서버가 409로 막는다
+    }
+  }
+  return 'moved'
+}
+
+/** 이 브라우저의 localStorage. 막혀 있으면(사생활 보호 모드 등) null */
+export function browserStorage(): MoveStorage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}

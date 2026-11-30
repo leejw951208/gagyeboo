@@ -2,9 +2,8 @@
 
 부부 두 사람이 한 장부를 함께 쓰는 PWA 가계부입니다.
 
-지금 화면은 서버 없이 브라우저 안에서만 동작하고, 적은 내역은 그 브라우저에 저장됩니다.
-집 와이파이 안의 기기가 한 장부를 함께 쓰도록 API 서버(`apps/api`)를 만드는 중입니다(로그인 없음).
-서버에는 장부 API(분류·내역·반복·분배)와 변경 알림(SSE)까지 있고, 화면은 아직 서버에 연결되지 않았습니다.
+장부는 이 맥에서 도는 API 서버(`apps/api`)와 PostgreSQL에 있고, 집 와이파이 안의 기기가 화면으로 함께 씁니다(로그인 없음).
+한 기기에서 적으면 서버의 변경 알림(SSE)으로 다른 기기 화면도 바로 바뀝니다.
 
 | PC | 휴대폰 | 기록 화면 |
 |---|---|---|
@@ -17,14 +16,14 @@
 ```sh
 mise install     # Node 24, pnpm 12 설치 (처음 한 번)
 pnpm install     # 의존성 설치 (처음 한 번)
-pnpm dev         # 개발 서버 → http://localhost:5173
+pnpm dev         # 개발 서버 → http://localhost:5173 (API 서버 `pnpm dev:api`도 함께 켭니다. 아래 '서버 실행')
 ```
 
 같은 와이파이의 휴대폰에서 보려면 `pnpm --filter web dev --host`로 띄우고, 터미널에 나오는 `Network:` 주소로 접속합니다.
 
 | 명령 | 하는 일 |
 |---|---|
-| `pnpm dev` | 화면 개발 서버 |
+| `pnpm dev` | 화면 개발 서버. `/api`는 `pnpm dev:api`(3000)로 넘김 |
 | `pnpm dev:api` | API 서버 → http://localhost:3000/api (아래 '서버 실행') |
 | `pnpm test` | 테스트 (화면·공통 패키지 Vitest, API Jest) |
 | `pnpm lint` | 린트 (oxlint) |
@@ -86,7 +85,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 분류 관리: 목록의 각 줄에서 바로 이름 바꾸기·'지출 합계에서 빼기' 켜고 끄기(연필), 삭제(휴지통, 내역은 다른 분류로 옮김)
 - 달력 보기: 내역 위 달력 버튼으로 전환, 일별 합계(줄인 금액), 날짜를 누르면 그날 내역과 바로 기록
 - 항목별 분배: 수입을 생활비·고정비·저축 등으로 나눠 계획하고, 항목에 묶은 분류의 기록으로 이번 달 계획 대비 실제를 봄(달마다 따로 저장)
-- 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매년으로 등록, 종료 년·월 선택. 앱을 열 때 지난 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
+- 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매년으로 등록, 종료 년·월 선택. 서버가 날짜가 된 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
 - 반복 내역 고치기: '이 내역만 저장' / '이후 내역도 모두 바꾸기', 삭제하면 그 회차부터 이후가 지워지고 반복이 끝남
 - 반복 항목 화면: 목록, 이번 달 고정 수입·지출, 설정 고치기, 반복 끝내기
 - 이 달 내역 CSV 내보내기 (UTF-8 BOM, 엑셀에서 한글이 깨지지 않음)
@@ -97,20 +96,20 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 ## 데이터
 
-- 브라우저 `localStorage`의 `gagyeboo:v1` 키 하나에 저장합니다. 다른 브라우저·기기와는 공유되지 않습니다.
+- 서버(이 맥)의 PostgreSQL에 저장합니다. 화면은 `/api`로 읽고 쓰며, 서버가 꺼져 있으면 연결 안내만 보여 줍니다.
 - 금액은 원 단위 정수, 날짜는 `YYYY-MM-DD`(한국 시간)로 다룹니다.
-- 저장된 데이터를 읽을 수 없으면 지우지 않고 `gagyeboo:v1:broken:<시각>` 키로 옮겨 둔 뒤 새로 시작합니다.
+- 서버에 붙기 전에 브라우저 `localStorage`(`gagyeboo:v1`)에 적어 둔 기록이 있으면, 화면 위에서 서버로 옮길지 묻습니다(서버 장부가 비어 있을 때만 옮김). 옮긴 값은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
 
 ## 구조
 
 ```
 apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
   src/lib                CSV 내보내기
-  src/data               브라우저 저장소(localLedger), TanStack Query 훅
+  src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기, TanStack Query 훅
   src/components         화면 조각
 packages/shared
   src/ledger             장부 코어(@gagyeboo/shared/ledger): 규칙·데이터 모델, 날짜(한국 시간)·금액·월 집계
 ```
 
-화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 읽습니다.
-API 서버가 생기면 `localLedger.ts` 자리를 `fetch` 호출로 바꾸고, 화면 코드는 그대로 둡니다.
+화면은 모든 데이터를 TanStack Query 훅(`src/data/queries.ts`)으로 서버 API에서 읽습니다.
+`apiLedger.ts`는 장부 코어와 같은 함수 모양으로 API를 부르고, 변경 알림을 받으면 장부 쿼리를 모두 다시 불러옵니다.

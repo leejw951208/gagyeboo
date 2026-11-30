@@ -42,7 +42,7 @@ import type {
 } from './types.js'
 
 // 장부 규칙(분류·내역·반복·분배). 저장소를 모른다.
-// 화면은 localStorage 저장소(apps/web/src/data/localLedger.ts)로, 서버는 DB 저장소로 같은 코어를 돌린다.
+// 서버가 DB 저장소로 코어를 돌린다(서버에 붙기 전에는 화면이 브라우저 저장소로 같은 코어를 돌렸다).
 // 함수마다 store.load()로 장부 전체를 읽어 고친 뒤 store.save()로 통째로 넘긴다.
 
 /**

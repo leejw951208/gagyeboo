@@ -38,6 +38,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // 서버 API(/api)는 서비스 워커가 손대지 않는다. 주소로 열어도 앱 화면(index.html)으로 바꾸지 않고,
+        // 아래 캐시 규칙도 글꼴만 잡으므로 장부 응답과 변경 알림(SSE)은 늘 서버로 간다
+        navigateFallbackDenylist: [/^\/api(\/|$)/],
         // 글꼴은 미리 받지 않고(분할 파일이 많아 설치가 무거워짐), 한 번 쓴 파일만 캐시해 둔다
         runtimeCaching: [
           {
@@ -51,6 +54,11 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    // 개발 때는 /api를 서버(pnpm dev:api, 3000)로 넘긴다. 같은 주소라 CORS가 필요 없고 폰(--host)에서도 된다.
+    // 변경 알림(SSE)도 모아 두지 않고 그대로 흘려보낸다(Vite 프록시는 응답을 압축·버퍼링하지 않는다)
+    proxy: {
+      '/api': { target: 'http://localhost:3000', changeOrigin: false },
+    },
   },
   test: {
     include: ['src/**/*.test.ts'],

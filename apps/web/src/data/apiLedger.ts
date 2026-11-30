@@ -1,0 +1,111 @@
+import type { Ledger } from '@gagyeboo/shared/ledger'
+
+// 서버 장부 API(apps/api, README의 API 표)를 부르는 클라이언트.
+// 장부 코어(Ledger)와 같은 함수 이름·인자·반환 모양이라, 화면 쪽(queries.ts의 TanStack Query 훅)은 그대로 쓴다.
+// 오늘은 서버가 정하므로 코어의 today 인자는 받기만 하고 보내지 않는다.
+// 서버가 켜질 때·조회할 때 반복 회차를 채우므로 runRecurring은 없고, 화면이 쓰지 않는 listTransactions도 없다.
+
+export type ApiLedger = Omit<Ledger, 'runRecurring' | 'listTransactions'>
+
+/** 서버에 닿지 못했을 때 화면에 보이는 문구 */
+export const CONNECTION_ERROR = '서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.'
+const UNREADABLE = '서버 응답을 읽을 수 없어요.'
+
+/** 서버가 오류로 답했거나 닿지 못함. status는 응답 상태 코드(닿지 못했으면 null) */
+export class ApiError extends Error {
+  readonly status: number | null
+
+  constructor(message: string, status: number | null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+
+const BASE = '/api'
+
+/** 경로 조각(id·날짜·달)을 주소에 넣는다 */
+const seg = (value: string) => encodeURIComponent(value)
+
+/** 오류 응답의 문구. 서버는 늘 { message }로 답한다 */
+async function errorOf(res: Response): Promise<ApiError> {
+  const body: unknown = await res.json().catch(() => null)
+  const message = (body as { message?: unknown } | null)?.message
+  if (typeof message === 'string' && message !== '') return new ApiError(message, res.status)
+  // 문구 없는 5xx는 서버가 아니라 중간(개발 때 Vite 프록시 등)이 서버에 닿지 못한 것이다
+  if (res.status >= 500) return new ApiError(CONNECTION_ERROR, res.status)
+  return new ApiError(`${UNREADABLE} (${res.status})`, res.status)
+}
+
+/** fetch는 브라우저 것을 쓴다. 테스트는 흉내 낸 것을 넘긴다 */
+export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)): ApiLedger {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const init: RequestInit = { method, headers: { Accept: 'application/json' } }
+    // 서버는 JSON이 아닌 POST를 받지 않는다(415). 본문이 없는 POST도 빈 객체를 JSON으로 보낸다
+    if (body !== undefined || method === 'POST') {
+      init.headers = { ...init.headers, 'Content-Type': 'application/json' }
+      init.body = JSON.stringify(body ?? {})
+    }
+    let res: Response
+    try {
+      res = await fetchFn(`${BASE}${path}`, init)
+    } catch {
+      throw new ApiError(CONNECTION_ERROR, null)
+    }
+    if (!res.ok) throw await errorOf(res)
+    // 성공 본문이 없으면(204) undefined
+    if (res.status === 204) return undefined as T
+    try {
+      return (await res.json()) as T
+    } catch {
+      throw new ApiError(UNREADABLE, res.status)
+    }
+  }
+
+  const get = <T>(path: string) => call<T>('GET', path)
+
+  return {
+    listCategories: () => get('/categories'),
+    createCategory: (input) => call('POST', '/categories', input),
+    updateCategory: (id, patch) => call('PATCH', `/categories/${seg(id)}`, patch),
+    categoryReferences: (id) => get(`/categories/${seg(id)}/references`),
+    deleteCategory: (id, moveTo) =>
+      call(
+        'DELETE',
+        `/categories/${seg(id)}${moveTo === null ? '' : `?${new URLSearchParams({ moveTo })}`}`,
+      ),
+
+    allocationFor: (month) => get(`/allocations/${seg(month)}`),
+    startAllocation: () => call('POST', '/allocations/start'),
+    saveAllocation: (groups) => call('PUT', '/allocations', { groups }),
+
+    listRecurringRules: () => get('/recurring-rules'),
+    createRecurringRule: (input) => call('POST', '/recurring-rules', input),
+    listMonthEntries: (month) => get(`/entries?${new URLSearchParams({ month })}`),
+    saveOccurrence: (ruleId, occurrenceDate, input) =>
+      call('PUT', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}`, input),
+    updateFromOccurrence: (ruleId, occurrenceDate, content) =>
+      call('PUT', `/recurring-rules/${seg(ruleId)}/from/${seg(occurrenceDate)}`, content),
+    previewDeleteFrom: (ruleId, occurrenceDate) =>
+      get(`/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}/delete-preview`),
+    deleteFromOccurrence: (ruleId, occurrenceDate) =>
+      call('DELETE', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}`),
+    updateRule: (ruleId, change) =>
+      call('PATCH', `/recurring-rules/${seg(ruleId)}`, {
+        content: change.content,
+        endMonth: change.endMonth,
+      }),
+    endRule: (ruleId) => call('POST', `/recurring-rules/${seg(ruleId)}/end`),
+    removeRule: (ruleId) => call('DELETE', `/recurring-rules/${seg(ruleId)}`),
+
+    categoryUsage: () => get('/category-usage'),
+    paymentMethods: () => get('/payment-methods'),
+    createTransaction: (input) => call('POST', '/transactions', input),
+    updateTransaction: (id, input) => call('PATCH', `/transactions/${seg(id)}`, input),
+    deleteTransaction: (id) => call('DELETE', `/transactions/${seg(id)}`),
+
+    importState: (local) => call('POST', '/import', local),
+  }
+}

@@ -1,7 +1,8 @@
 /*
   가계부 화면 스타일
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
-  - 지출과 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내, 달력 칸의 지출 합계에만
+  - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액에
+  - 합계 제외 지출(저축·투자 등) 금액은 회색
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
 */
 
@@ -99,6 +100,10 @@ button:disabled {
 
 .income {
   color: var(--income);
+}
+
+.expense {
+  color: var(--danger);
 }
 
 .negative {
@@ -454,6 +459,19 @@ button:disabled {
   font-size: 15px;
   font-weight: 600;
   text-align: right;
+}
+
+/* 금액 색: 수입 파랑, 지출 빨강, 합계 제외 지출 회색(달력과 같음). 예정은 위 규칙대로 회색 */
+.row:not(.row-planned) .row-amount[data-kind='income'] {
+  color: var(--income);
+}
+
+.row:not(.row-planned) .row-amount[data-kind='expense'] {
+  color: var(--danger);
+}
+
+.row-amount[data-kind='excluded'] {
+  color: var(--ink-soft);
 }
 
 /* ── 분류별 지출 ────────────────────────────── */

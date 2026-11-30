@@ -2,10 +2,10 @@ import {
   dayLabel,
   formatWon,
   groupByDay,
-  isExcluded,
   type CategoryMap,
   type MonthEntry,
 } from '@gagyeboo/shared/ledger'
+import { amountKind } from '../lib/amountKind'
 
 interface Props {
   /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
@@ -36,14 +36,15 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
             <h3>{dayLabel(day.date)}</h3>
             <p className="day-total">
               {day.income > 0 && <span className="income">+{formatWon(day.income)}</span>}
-              {day.expense > 0 && <span>−{formatWon(day.expense)}</span>}
+              {day.expense > 0 && <span className="expense">−{formatWon(day.expense)}</span>}
             </p>
           </div>
           <ul className="rows">
             {day.items.map((tx) => {
               const category = categories.get(tx.categoryId)
-              const excluded = isExcluded(tx, categories)
-              const isIncome = tx.type === 'income'
+              const kind = amountKind(tx, categories)
+              const excluded = kind === 'excluded'
+              const isIncome = kind === 'income'
               return (
                 <li key={tx.id}>
                   <button
@@ -66,7 +67,7 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
                         {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
                       </span>
                     )}
-                    <span className={`row-amount amount${isIncome ? ' income' : ''}`}>
+                    <span className="row-amount amount" data-kind={kind}>
                       <span className="sr-only">
                         {tx.planned ? '예정 ' : ''}
                         {isIncome ? '수입' : '지출'}{' '}

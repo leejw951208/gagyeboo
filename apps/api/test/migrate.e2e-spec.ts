@@ -1,0 +1,71 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { Pool } from 'pg'
+import { migrationsDir, runMigrationsOnStart, webDist } from '../src/config.js'
+import { runMigrations } from '../src/db/migrate.js'
+import { TEST_DATABASE_URL } from './env.js'
+
+/** 켜질 때 마이그레이션(RUN_MIGRATIONS=true)을 확인하려고 잠깐 만들었다 지우는 빈 DB */
+const FRESH_DB = 'gagyeboo_test_migrate'
+const freshUrl = TEST_DATABASE_URL.replace(/\/[^/]+$/, `/${FRESH_DB}`)
+
+describe('시작 시 마이그레이션', () => {
+  const admin = new Pool({ connectionString: TEST_DATABASE_URL })
+  const env = { ...process.env }
+
+  afterEach(() => {
+    process.env = { ...env }
+  })
+
+  afterAll(async () => {
+    await admin.query(`drop database if exists ${FRESH_DB} with (force)`)
+    await admin.end()
+  })
+
+  it('RUN_MIGRATIONS=true일 때만 켠다', () => {
+    delete process.env.RUN_MIGRATIONS
+    expect(runMigrationsOnStart()).toBe(false)
+    process.env.RUN_MIGRATIONS = 'false'
+    expect(runMigrationsOnStart()).toBe(false)
+    process.env.RUN_MIGRATIONS = 'true'
+    expect(runMigrationsOnStart()).toBe(true)
+  })
+
+  it('폴더는 기본이 이 앱의 db/migrations이고, MIGRATIONS_DIR로 바꿀 수 있다', () => {
+    delete process.env.MIGRATIONS_DIR
+    expect(existsSync(join(migrationsDir(), 'meta', '_journal.json'))).toBe(true)
+    process.env.MIGRATIONS_DIR = '/srv/migrations'
+    expect(migrationsDir()).toBe('/srv/migrations')
+  })
+
+  it('WEB_DIST는 비어 있으면 없는 것으로 본다', () => {
+    delete process.env.WEB_DIST
+    expect(webDist()).toBeUndefined()
+    process.env.WEB_DIST = ''
+    expect(webDist()).toBeUndefined()
+    process.env.WEB_DIST = '/srv/web'
+    expect(webDist()).toBe('/srv/web')
+  })
+
+  it('빈 DB에 표를 만들고, 다시 돌려도 아무 일 없다', async () => {
+    await admin.query(`drop database if exists ${FRESH_DB} with (force)`)
+    await admin.query(`create database ${FRESH_DB}`)
+    await runMigrations(freshUrl)
+    await runMigrations(freshUrl)
+    const fresh = new Pool({ connectionString: freshUrl })
+    try {
+      const { rows } = await fresh.query<{ tablename: string }>(
+        `select tablename from pg_tables where schemaname = 'public' order by tablename`,
+      )
+      expect(rows.map((r) => r.tablename)).toEqual([
+        'allocations',
+        'categories',
+        'recurring_rule_values',
+        'recurring_rules',
+        'transactions',
+      ])
+    } finally {
+      await fresh.end()
+    }
+  })
+})

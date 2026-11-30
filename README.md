@@ -67,6 +67,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
+| 옛 기록 가져오기 | `POST /api/import`(브라우저 저장소에 있던 장부 전체. 서버 장부에 내역·반복·분배가 없을 때만 받고 아니면 409, 분류까지 통째로 바꾸며 모든 id를 새 uuid로 바꾼다) |
 | 변경 알림 | `GET /api/events` (SSE) |
 
 `GET /api/events`는 장부가 바뀔 때마다 요청을 보낸 기기를 포함해 연결된 모든 기기에 `{ "type": "changed" }`를 보냅니다. 서버가 날짜가 된 반복 회차를 채웠을 때도 보냅니다. 연결은 30초마다 빈 주석으로 유지하며, 받으면 화면은 장부를 다시 불러옵니다.

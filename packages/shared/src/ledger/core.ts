@@ -3,6 +3,7 @@ import {
   daysInMonth,
   isInMonth,
   isValidIsoDate,
+  isValidYearMonth,
   monthOf,
   type IsoDate,
   type YearMonth,
@@ -25,6 +26,8 @@ import type {
   CategoryPatch,
   CategoryReferences,
   DeletePreview,
+  Frequency,
+  ImportCounts,
   LedgerState,
   MonthAllocation,
   MonthEntry,
@@ -73,6 +76,13 @@ export class LedgerError extends Error {
 
 const MEMO_MAX = 200
 const PAYMENT_MAX = 30
+
+/** 옛 기록 가져오기에서 서버 장부에 이미 기록이 있을 때 */
+const IMPORT_CONFLICT = '서버 장부에 이미 기록이 있어 옮길 수 없어요.'
+/** 옛 기록 가져오기에서 옛 장부가 규칙에 맞지 않을 때. 뒤에 어디가 틀렸는지 붙인다 */
+const IMPORT_BROKEN = '옮길 수 없는 기록이 있어요.'
+const DUPLICATE_ID = '같은 id가 여러 번 있어요.'
+const STAMP_ERROR = '기록 시각을 확인하세요.'
 
 /** 분배를 시작할 때 만드는 기본 항목과, 이름으로 찾아 묶을 지출 분류 */
 const DEFAULT_ALLOCATION: { name: string; categories: string[] }[] = [
@@ -156,6 +166,61 @@ export const isVirtualEntry = (tx: Pick<Transaction, 'id'>) => tx.id.startsWith(
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
   return trimmed === '' ? null : trimmed.slice(0, max)
+}
+
+/** 반복 종료 달 검증. 만들 때와 옛 기록을 가져올 때 같이 쓴다 */
+function checkEndMonth(frequency: Frequency, anchorDate: IsoDate, endMonth: YearMonth) {
+  if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')
+  if (frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {
+    throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
+  }
+}
+
+/** 작성·수정·삭제 시각(ISO 문자열). 읽을 수 없는 시각은 DB에 넣을 수 없다 */
+function checkStamp(value: string): string {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+    throw new LedgerError(STAMP_ERROR)
+  }
+  return value
+}
+
+/**
+ * 장부의 모든 id(분류·내역·반복·분배 항목)를 새로 만들고, 서로의 참조를 새 id로 잇는다.
+ * 같은 옛 id는 같은 새 id가 된다: 목록에서 지운 반복의 회차들은 함께 같은 새 반복 id를,
+ * 여러 달 분배에 걸친 같은 항목은 같은 새 항목 id를 갖는다
+ */
+function withNewIds(state: LedgerState, newId: () => string): LedgerState {
+  const mapper = () => {
+    const ids = new Map<string, string>()
+    return (old: string) => {
+      let id = ids.get(old)
+      if (id === undefined) {
+        id = newId()
+        ids.set(old, id)
+      }
+      return id
+    }
+  }
+  const category = mapper()
+  const rule = mapper()
+  const group = mapper()
+  const categories = state.categories.map((c) => ({ ...c, id: category(c.id) }))
+  const recurringRules = state.recurringRules.map((r) => ({
+    ...r,
+    id: rule(r.id),
+    values: r.values.map((v) => ({ ...v, categoryId: category(v.categoryId) })),
+  }))
+  const transactions = state.transactions.map((t) => ({
+    ...t,
+    id: newId(),
+    categoryId: category(t.categoryId),
+    recurringRuleId: t.recurringRuleId === null ? null : rule(t.recurringRuleId),
+  }))
+  const allocations = state.allocations.map((a) => ({
+    from: a.from,
+    groups: a.groups.map((g) => ({ ...g, id: group(g.id), categoryIds: g.categoryIds.map(category) })),
+  }))
+  return { version: 1, categories, transactions, recurringRules, allocations }
 }
 
 export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
@@ -310,6 +375,144 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     rule.updatedAt = stamp
   }
 
+  /** 분배 항목 검증. 새 항목(id가 null)은 id를 받는다. 분배 저장과 옛 기록 가져오기가 같이 쓴다 */
+  function validateGroups(state: LedgerState, groups: AllocationGroupInput[]): AllocationGroup[] {
+    const expenseIds = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id))
+    const names = new Set<string>()
+    const bound = new Set<string>()
+    return groups.map((g) => {
+      const name = g.name.trim()
+      if (name === '') throw new LedgerError('항목 이름을 입력하세요.')
+      if ([...name].length > CATEGORY_NAME_MAX) {
+        throw new LedgerError(`항목 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
+      }
+      if (names.has(nameKey(name))) throw new LedgerError('같은 이름의 항목이 있어요.')
+      names.add(nameKey(name))
+      if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
+        throw new LedgerError('계획 금액을 확인하세요.')
+      }
+      for (const id of g.categoryIds) {
+        if (!expenseIds.has(id)) throw new LedgerError('지출 분류만 묶을 수 있어요.')
+        if (bound.has(id)) throw new LedgerError('분류 하나는 항목 하나에만 묶을 수 있어요.')
+        bound.add(id)
+      }
+      return { id: g.id ?? newId(), name, amount: g.amount, categoryIds: [...g.categoryIds] }
+    })
+  }
+
+  /** 옮겨 올 반복 항목 하나. 내용은 이미 확인한 분류(state)로 본다 */
+  function checkImportedRule(state: LedgerState, rule: RecurringRule): RecurringRule {
+    if (rule.frequency !== 'monthly' && rule.frequency !== 'yearly') {
+      throw new LedgerError('반복 주기를 고르세요.')
+    }
+    if (!isValidIsoDate(rule.anchorDate)) throw new LedgerError('날짜를 확인하세요.')
+    if (rule.endMonth !== null) {
+      if (!isValidYearMonth(rule.endMonth)) throw new LedgerError('날짜를 확인하세요.')
+      checkEndMonth(rule.frequency, rule.anchorDate, rule.endMonth)
+    }
+    // 이력은 from 오름차순이고 첫 이력은 시작일부터다(valuesAt이 기대하는 모양, DB 키는 반복 id + from)
+    const values: RuleValues[] = []
+    for (const v of rule.values) {
+      const previous = values[values.length - 1]
+      const inOrder = previous ? v.from > previous.from : v.from === rule.anchorDate
+      if (!isValidIsoDate(v.from) || !inOrder) throw new LedgerError('반복 이력을 확인하세요.')
+      values.push({ from: v.from, ...validateContent(state, v) })
+    }
+    if (values.length === 0) throw new LedgerError('반복 이력을 확인하세요.')
+    return {
+      id: rule.id,
+      frequency: rule.frequency,
+      anchorDate: rule.anchorDate,
+      endMonth: rule.endMonth,
+      values,
+      createdAt: checkStamp(rule.createdAt),
+      updatedAt: checkStamp(rule.updatedAt),
+    }
+  }
+
+  /**
+   * 옮겨 올 장부를 이 코어의 규칙으로 확인하고 다듬는다(id는 그대로).
+   * 브라우저 저장소의 장부도 같은 코어가 만들었으므로, 규칙에 맞지 않으면 깨진 기록으로 본다.
+   * 반복 id가 가리키는 반복이 없는 내역은 받는다(목록에서 지운 반복의 회차)
+   */
+  function checkImported(local: LedgerState): LedgerState {
+    const state: LedgerState = {
+      version: 1,
+      categories: [],
+      transactions: [],
+      recurringRules: [],
+      allocations: [],
+    }
+    const categoryIds = new Set<string>()
+    for (const c of local.categories) {
+      if (c.type !== 'income' && c.type !== 'expense') {
+        throw new LedgerError('수입인지 지출인지 고르세요.')
+      }
+      if (categoryIds.has(c.id)) throw new LedgerError(DUPLICATE_ID)
+      if (!Number.isSafeInteger(c.sortOrder) || Math.abs(c.sortOrder) > MAX_AMOUNT) {
+        throw new LedgerError('분류 순서를 확인하세요.')
+      }
+      state.categories.push({
+        id: c.id,
+        type: c.type,
+        name: validateCategoryName(state, c.type, c.name),
+        sortOrder: c.sortOrder,
+        excludeFromTotal: c.type === 'expense' && c.excludeFromTotal === true,
+      })
+      categoryIds.add(c.id)
+    }
+    for (const type of ['expense', 'income'] as const) {
+      if (!state.categories.some((c) => c.type === type)) {
+        throw new LedgerError('분류가 하나는 있어야 해요.')
+      }
+    }
+
+    const ruleIds = new Set<string>()
+    for (const rule of local.recurringRules) {
+      if (ruleIds.has(rule.id)) throw new LedgerError(DUPLICATE_ID)
+      ruleIds.add(rule.id)
+      state.recurringRules.push(checkImportedRule(state, rule))
+    }
+
+    const occurrences = new Set<string>()
+    for (const t of local.transactions) {
+      const values = validate(state, t)
+      const { recurringRuleId, occurrenceDate } = t
+      if (
+        (recurringRuleId === null) !== (occurrenceDate === null) ||
+        (occurrenceDate !== null && !isValidIsoDate(occurrenceDate))
+      ) {
+        throw new LedgerError('반복 회차를 확인하세요.')
+      }
+      if (recurringRuleId !== null && occurrenceDate !== null) {
+        // 같은 회차는 한 번만(서버는 유니크 제약)
+        const key = occurrenceKey(recurringRuleId, occurrenceDate)
+        if (occurrences.has(key)) throw new LedgerError('같은 반복 회차가 두 번 있어요.')
+        occurrences.add(key)
+      }
+      state.transactions.push({
+        ...values,
+        id: t.id,
+        recurringRuleId,
+        occurrenceDate,
+        createdAt: checkStamp(t.createdAt),
+        updatedAt: checkStamp(t.updatedAt),
+        deletedAt: t.deletedAt === null ? null : checkStamp(t.deletedAt),
+      })
+    }
+
+    const months = new Set<YearMonth>()
+    const byMonth = [...local.allocations].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    for (const a of byMonth) {
+      if (!isValidYearMonth(a.from) || months.has(a.from)) {
+        throw new LedgerError('분배 달을 확인하세요.')
+      }
+      months.add(a.from)
+      state.allocations.push({ from: a.from, groups: validateGroups(state, a.groups) })
+    }
+    return state
+  }
+
   /** 오늘 이후의 다음 회차. 없으면 끝난 반복 */
   const nextOf = (rule: RecurringRule, today: IsoDate) => firstOccurrenceAfter(patternOf(rule), today)
 
@@ -448,29 +651,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     async saveAllocation(groups: AllocationGroupInput[], today: IsoDate): Promise<Allocation> {
       const state = await load()
       const month = monthOf(today)
-      const expenseIds = new Set(
-        state.categories.filter((c) => c.type === 'expense').map((c) => c.id),
-      )
-      const names = new Set<string>()
-      const bound = new Set<string>()
-      const next: AllocationGroup[] = groups.map((g) => {
-        const name = g.name.trim()
-        if (name === '') throw new LedgerError('항목 이름을 입력하세요.')
-        if ([...name].length > CATEGORY_NAME_MAX) {
-          throw new LedgerError(`항목 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
-        }
-        if (names.has(nameKey(name))) throw new LedgerError('같은 이름의 항목이 있어요.')
-        names.add(nameKey(name))
-        if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
-          throw new LedgerError('계획 금액을 확인하세요.')
-        }
-        for (const id of g.categoryIds) {
-          if (!expenseIds.has(id)) throw new LedgerError('지출 분류만 묶을 수 있어요.')
-          if (bound.has(id)) throw new LedgerError('분류 하나는 항목 하나에만 묶을 수 있어요.')
-          bound.add(id)
-        }
-        return { id: g.id ?? newId(), name, amount: g.amount, categoryIds: [...g.categoryIds] }
-      })
+      const next = validateGroups(state, groups)
       const allocation: Allocation = { from: month, groups: next }
       // 이번 달 것은 바꾸고, 그보다 뒤 이력은 두지 않는다(미래 달 분배는 만들지 않음)
       state.allocations = [...state.allocations.filter((a) => a.from < month), allocation]
@@ -494,12 +675,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const tooOld = firstDateError(anchorDate, today)
       if (tooOld) throw new LedgerError(tooOld)
       const endMonth = input.endMonth
-      if (endMonth !== null) {
-        if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')
-        if (input.frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {
-          throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
-        }
-      }
+      if (endMonth !== null) checkEndMonth(input.frequency, anchorDate, endMonth)
       const stamp = now().toISOString()
       const rule: RecurringRule = {
         id: newId(),
@@ -793,6 +969,40 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (tx.deletedAt !== null) return
       tx.deletedAt = now().toISOString()
       await save(state)
+    },
+
+    /**
+     * 옛 기록 가져오기: 브라우저 저장소에 있던 장부를 빈 장부에 통째로 넣는다(분류까지 바꾼다).
+     * 내역(휴지통 포함)·반복·분배가 하나라도 있으면 conflict. 분류만 있으면 빈 장부로 본다(합치기는 하지 않는다).
+     * 옛 장부는 이 코어의 규칙으로 확인해, 맞지 않으면 아무것도 바꾸지 않고 invalid.
+     * 모든 id를 새로 만들고 서로의 참조를 새 id로 잇는다. 브라우저의 기본 분류 id는 'expense-1' 같은 모양이라
+     * 서버 uuid 칸에 그대로 넣을 수 없다. 작성·수정·삭제 시각은 그대로 둔다
+     */
+    async importState(local: LedgerState): Promise<ImportCounts> {
+      const state = await load()
+      if (
+        state.transactions.length > 0 ||
+        state.recurringRules.length > 0 ||
+        state.allocations.length > 0
+      ) {
+        throw new LedgerError(IMPORT_CONFLICT, 'conflict')
+      }
+      let checked: LedgerState
+      try {
+        checked = checkImported(local)
+      } catch (error) {
+        // 깨진 옛 장부는 모두 invalid다. 분류 이름이 겹치는 것(코어에선 conflict)도 서버와 부딪힌 게 아니라 옛 장부 문제다
+        if (error instanceof LedgerError) throw new LedgerError(`${IMPORT_BROKEN} ${error.message}`)
+        throw error
+      }
+      const next = withNewIds(checked, newId)
+      await save(next)
+      return {
+        categories: next.categories.length,
+        transactions: next.transactions.length,
+        recurringRules: next.recurringRules.length,
+        allocations: next.allocations.length,
+      }
     },
   }
 }

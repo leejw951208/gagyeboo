@@ -1,10 +1,11 @@
-import { createInsertSchema, createUpdateSchema } from 'drizzle-zod'
+import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
 import { z } from 'zod'
 import { transactionTypeSchema } from './categories.js'
 import { allocations } from './db/schema/allocations.js'
-import { recurringFrequency, recurringRules } from './db/schema/recurring.js'
+import { categories } from './db/schema/categories.js'
+import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
 import { transactions } from './db/schema/transactions.js'
-import { isValidIsoDate } from './ledger/date.js'
+import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
 
 // 장부 API 요청 검증. 모양(타입·필수 여부·정수 여부)만 본다.
 // 금액 범위, 분류가 있는지, 날짜가 달력에 있는지 같은 의미 검증은 장부 코어가 해서 화면과 같은 문구가 나온다.
@@ -21,7 +22,7 @@ export const isoDateSchema = z
 /** 경로·쿼리·본문의 달(YYYY-MM). 1~12월만 */
 export const yearMonthSchema = z
   .string({ error: DATE_ERROR })
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: DATE_ERROR })
+  .refine(isValidYearMonth, { error: DATE_ERROR })
 
 /** 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null */
 export const transactionInputSchema = createInsertSchema(transactions, {
@@ -81,3 +82,76 @@ export const saveAllocationSchema = createInsertSchema(allocations, {
   .pick({ groups: true })
   .strict()
 export type SaveAllocationBody = z.infer<typeof saveAllocationSchema>
+
+// 옛 기록 가져오기(POST /api/import): 브라우저 저장소에 있던 장부(LedgerState) 전체.
+// 여기서는 모양만 보고 지금 모양으로 맞춘다. 금액·날짜·참조 같은 규칙은 장부 코어(importState)가 본다.
+// 브라우저의 id는 uuid가 아닐 수 있어('expense-1') id 칸은 문자열만 보고, 시각은 ISO 문자열로 받는다.
+// 모르는 칸은 버린다(예전 분류의 hidden 등)
+
+const IMPORT_SHAPE_ERROR = '옮길 기록을 읽을 수 없어요.'
+
+const importCategorySchema = createSelectSchema(categories, {
+  id: z.string(),
+  type: transactionTypeSchema,
+}).omit({ createdAt: true })
+
+const importTransactionSchema = createSelectSchema(transactions, {
+  id: z.string(),
+  type: transactionTypeSchema,
+  categoryId: z.string(),
+  // 반복 기능 이전 데이터에는 두 칸이 없다
+  recurringRuleId: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  occurrenceDate: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  deletedAt: z.string().nullable(),
+})
+
+const importRuleSchema = createSelectSchema(recurringRules, {
+  id: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}).extend({
+  values: z.array(
+    createSelectSchema(recurringRuleValues, {
+      type: transactionTypeSchema,
+      categoryId: z.string(),
+    }).omit({ ruleId: true }),
+  ),
+})
+
+const importAllocationSchema = createSelectSchema(allocations, {
+  groups: z.array(allocationGroupInputSchema.extend({ id: z.string() })),
+})
+  .omit({ fromMonth: true })
+  .extend({ from: z.string() })
+
+const ledgerStateSchema = z.object({
+  version: z.literal(1),
+  categories: z.array(importCategorySchema),
+  transactions: z.array(importTransactionSchema),
+  // 반복·분배 기능 이전 데이터에는 칸이 없다(화면 저장소도 빈 목록으로 읽었다)
+  recurringRules: z
+    .array(importRuleSchema)
+    .nullish()
+    .transform((v) => v ?? []),
+  allocations: z
+    .array(importAllocationSchema)
+    .nullish()
+    .transform((v) => v ?? []),
+})
+
+/** 옛 기록 가져오기 본문. 모양이 어디서 틀렸든 화면에는 한 문구로 알린다 */
+export const importLedgerSchema = z.unknown().transform((value, ctx) => {
+  const parsed = ledgerStateSchema.safeParse(value)
+  if (parsed.success) return parsed.data
+  ctx.addIssue({ code: 'custom', message: IMPORT_SHAPE_ERROR })
+  return z.NEVER
+})
+export type ImportLedgerBody = z.infer<typeof importLedgerSchema>

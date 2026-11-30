@@ -131,6 +131,13 @@ export function useCreateRecurring() {
   )
 }
 
+/** 이미 적은 일반 내역을 반복으로 */
+export function useMakeRecurring() {
+  return useLedgerMutation(({ id, input }: { id: string; input: NewRecurringInput }) =>
+    ledger.makeRecurring(id, input, todayKST()),
+  )
+}
+
 /** '이 내역만 저장' */
 export function useSaveOccurrence() {
   return useLedgerMutation(
@@ -172,6 +179,13 @@ export function useUpdateRule() {
 
 export function useEndRule() {
   return useLedgerMutation((ruleId: string) => ledger.endRule(ruleId, todayKST()))
+}
+
+/** 반복 내역에서 '반복 끄기': 그 회차까지 남기고 끝낸다 */
+export function useEndRuleAfter() {
+  return useLedgerMutation(({ ruleId, occurrenceDate }: { ruleId: string; occurrenceDate: IsoDate }) =>
+    ledger.endRuleAfter(ruleId, occurrenceDate, todayKST()),
+  )
 }
 
 export function useRemoveRule() {

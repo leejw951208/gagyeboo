@@ -95,6 +95,13 @@ const writes: Case[] = [
     '/api/recurring-rules/r-1/from/2026-12-25',
     content,
   ],
+  [
+    '일반 내역을 반복으로',
+    (l) => l.makeRecurring('t-1', { frequency: 'yearly', endMonth: null, transaction: lunch }, today),
+    'POST',
+    '/api/transactions/t-1/recurring',
+    { frequency: 'yearly', endMonth: null, transaction: lunch },
+  ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
     '분배 저장',
@@ -110,6 +117,13 @@ const noContent: Case[] = [
   ['분류 지우기(옮길 곳 없음)', (l) => l.deleteCategory('c-1', null), 'DELETE', '/api/categories/c-1'],
   ['분류 지우기(옮기기)', (l) => l.deleteCategory('c-1', 'c 2'), 'DELETE', '/api/categories/c-1?moveTo=c+2'],
   ['반복 끝내기(본문 없음)', (l) => l.endRule('r-1', today), 'POST', '/api/recurring-rules/r-1/end', {}],
+  [
+    '이 회차까지 남기고 반복 끄기(본문 없음)',
+    (l) => l.endRuleAfter('r-1', '2026-12-25', today),
+    'POST',
+    '/api/recurring-rules/r-1/occurrences/2026-12-25/end',
+    {},
+  ],
   ['끝난 반복 지우기', (l) => l.removeRule('r-1', today), 'DELETE', '/api/recurring-rules/r-1'],
   ['그 회차부터 지우기', (l) => l.deleteFromOccurrence('r-1', '2026-12-25'), 'DELETE', '/api/recurring-rules/r-1/occurrences/2026-12-25'],
 ]

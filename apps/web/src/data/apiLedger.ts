@@ -83,6 +83,8 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
 
     listRecurringRules: () => get('/recurring-rules'),
     createRecurringRule: (input) => call('POST', '/recurring-rules', input),
+    makeRecurring: (transactionId, input) =>
+      call('POST', `/transactions/${seg(transactionId)}/recurring`, input),
     listMonthEntries: (month) => get(`/entries?${new URLSearchParams({ month })}`),
     saveOccurrence: (ruleId, occurrenceDate, input) =>
       call('PUT', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}`, input),
@@ -98,6 +100,8 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
         endMonth: change.endMonth,
       }),
     endRule: (ruleId) => call('POST', `/recurring-rules/${seg(ruleId)}/end`),
+    endRuleAfter: (ruleId, occurrenceDate) =>
+      call('POST', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}/end`),
     removeRule: (ruleId) => call('DELETE', `/recurring-rules/${seg(ruleId)}`),
 
     categoryUsage: () => get('/category-usage'),

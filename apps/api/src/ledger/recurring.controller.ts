@@ -92,6 +92,16 @@ export class RecurringController {
     return this.ledger.run((l) => l.updateFromOccurrence(id, date, content))
   }
 
+  /** 반복 끄기: 그 회차까지 남기고 끝낸다. 그 회차와 오늘 중 늦은 날 다음 회차부터 지우고, 기록된 내역은 남긴다 */
+  @Post(':id/occurrences/:date/end')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async endAfter(
+    @Param('id') id: string,
+    @Param('date', occurrenceDate) date: string,
+  ): Promise<void> {
+    await this.ledger.run((l) => l.endRuleAfter(id, date, this.clock.today()))
+  }
+
   /** 그 회차부터 지우기 전에 보여 줄 안내 */
   @Get(':id/occurrences/:date/delete-preview')
   previewDelete(@Param('id') id: string, @Param('date', occurrenceDate) date: string) {

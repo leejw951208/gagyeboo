@@ -9,6 +9,8 @@ import { useId } from 'react'
 interface Props {
   /** new: 새 내역(스위치로 켜고 끔, 주기 선택) / rule: 반복 항목 고치기(항상 켜짐, 주기·날짜 읽기 전용) */
   mode: 'new' | 'rule'
+  /** 이미 적은 내역을 반복으로 바꾸는 중. 그 내역은 이미 기록돼 있어 지난 회차 수에서 뺀다 */
+  existing?: boolean
   enabled: boolean
   onEnabledChange: (enabled: boolean) => void
   frequency: Frequency
@@ -31,6 +33,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 /** 기록 화면의 '반복' 칸. 꺼져 있으면 한 줄만 보인다 */
 export function RecurringFields({
   mode,
+  existing = false,
   enabled,
   onEnabledChange,
   frequency,
@@ -138,9 +141,13 @@ export function RecurringFields({
               {dateError}
             </p>
           )}
-          {pastCount >= 2 && (
-            <p className="recurring-note">지난 회차를 포함해 {pastCount}건이 바로 기록돼요</p>
-          )}
+          {existing
+            ? pastCount >= 2 && (
+                <p className="recurring-note">지난 회차 {pastCount - 1}건이 함께 기록돼요</p>
+              )
+            : pastCount >= 2 && (
+                <p className="recurring-note">지난 회차를 포함해 {pastCount}건이 바로 기록돼요</p>
+              )}
         </div>
       )}
     </section>

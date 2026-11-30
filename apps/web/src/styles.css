@@ -1750,14 +1750,35 @@ button:disabled {
   font-size: 13px;
 }
 
-/* 반복 내역 고치기 화면 맨 위의 반복 정보 */
+/* 반복 내역 고치기 화면 맨 위의 반복 정보. 반복 내역이면 오른쪽에 '반복 끄기' */
 .recurring-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 14px;
   font-weight: 600;
+}
+
+.recurring-stop {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.recurring-stop-warning {
+  margin-top: 0;
 }
 
 .delete-warning {

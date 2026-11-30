@@ -44,7 +44,9 @@ import type {
 
 /**
  * 장부 전체를 읽고 쓰는 저장소. 아직 아무것도 없으면(처음) load가 freshLedgerState로 만든 장부를 돌려준다.
- * 한 작업의 load → save 사이에 다른 작업의 save가 끼어들지 않게 하는 것도 저장소 몫이다.
+ * 장부 함수 한 번을 다른 작업과 겹치지 않게 하는 것은 저장소가 아니라 부르는 쪽 몫이다.
+ * 읽기만 하거나 오류로 끝나는 함수는 save 없이 load만 하므로, load·save 단위가 아니라 함수 호출 전체를 감싸야 한다
+ * (화면은 작업을 하나씩 돌리고, 서버는 트랜잭션과 잠금으로 감싼다).
  */
 export interface LedgerStore {
   load(): Promise<LedgerState>
@@ -517,8 +519,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     /**
      * 날짜가 지난 회차를 채운다. 앱을 열 때와 다시 화면에 나타날 때 부른다.
      * 서버가 생기면 이 일은 서버 스케줄러가 맡는다.
-     * 불러오기 → 채우기 → 저장 사이에 다른 작업이 끼어들지 않게 하는 건 저장소 몫이다
-     * (화면 저장소는 작업을 하나씩 돌리고, 서버는 트랜잭션과 잠금을 쓴다).
+     * 불러오기 → 채우기 → 저장 사이에 다른 작업이 끼어들지 않게 하는 건 부르는 쪽 몫이다
+     * (화면은 작업을 하나씩 돌리고, 서버는 트랜잭션과 잠금을 쓴다).
      */
     async runRecurring(today: IsoDate): Promise<number> {
       const state = await load()

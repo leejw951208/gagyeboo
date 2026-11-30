@@ -10,6 +10,7 @@ export default {
   moduleNameMapper: {
     '^@gagyeboo/shared$': '<rootDir>/../../packages/shared/src/index.ts',
     '^@gagyeboo/shared/schema$': '<rootDir>/../../packages/shared/src/db/schema/index.ts',
+    '^@gagyeboo/shared/ledger$': '<rootDir>/../../packages/shared/src/ledger/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   globalSetup: '<rootDir>/test/global-setup.ts',

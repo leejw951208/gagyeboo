@@ -1,0 +1,291 @@
+import type { ArgumentsHost, INestApplication } from '@nestjs/common'
+import { categories, transactions } from '@gagyeboo/shared'
+import {
+  LedgerError,
+  type AllocationGroup,
+  type LedgerErrorKind,
+  type TransactionInput,
+} from '@gagyeboo/shared/ledger'
+import { sql } from 'drizzle-orm'
+import { HttpExceptionFilter } from '../src/common/http-exception.filter.js'
+import type { Database } from '../src/db/db.module.js'
+import type { Clock } from '../src/ledger/clock.js'
+import { LedgerService } from '../src/ledger/ledger.service.js'
+import { createTestApp, resetDb } from './app.js'
+
+const today = '2026-11-29'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+describe('서버 장부 저장소', () => {
+  let app: INestApplication
+  let db: Database
+  let service: LedgerService
+  let tick = 0
+  // 부를 때마다 1초씩 가는 시계. 저장 시각이 겹치지 않아 바뀐 줄과 안 바뀐 줄을 가려낼 수 있다
+  const clock: Clock = {
+    today: () => today,
+    now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, tick++)),
+  }
+
+  beforeAll(async () => {
+    ;({ app, db } = await createTestApp({ clock }))
+    service = app.get(LedgerService)
+  })
+
+  beforeEach(async () => {
+    await resetDb(db)
+    tick = 0
+  })
+
+  afterAll(async () => {
+    await app.close()
+  })
+
+  /** DB를 직접 읽는다(장부 코어를 거치지 않고 저장된 모양 그대로 보려고) */
+  const query = async <T = Record<string, unknown>>(text: string): Promise<T[]> =>
+    (await db.execute(sql.raw(text))).rows as T[]
+
+  const categoryNamed = async (name: string, type: 'income' | 'expense' = 'expense') =>
+    (await service.run((l) => l.listCategories())).find((c) => c.name === name && c.type === type)!
+
+  const lunch = (categoryId: string, date = '2026-11-28'): TransactionInput => ({
+    type: 'expense',
+    amount: 12_000,
+    date,
+    categoryId,
+    paymentMethod: '신한카드',
+    memo: null,
+  })
+
+  const salary = (categoryId: string, date: string): TransactionInput => ({
+    type: 'income',
+    amount: 3_500_000,
+    date,
+    categoryId,
+    paymentMethod: null,
+    memo: '월급',
+  })
+
+  const monthly = (transaction: TransactionInput) =>
+    service.run((l) =>
+      l.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction }, today),
+    )
+
+  it('빈 DB에서 처음 읽으면 기본 분류 17개를 넣고, 다시 읽어도 17개 그대로', async () => {
+    const first = await service.run((l) => l.listCategories())
+    expect(first).toHaveLength(17)
+    expect(first.every((c) => UUID.test(c.id))).toBe(true)
+    expect(await db.$count(categories)).toBe(17)
+
+    const again = await service.run((l) => l.listCategories())
+    expect(again.map((c) => c.id).sort()).toEqual(first.map((c) => c.id).sort())
+    expect(await db.$count(categories)).toBe(17)
+  })
+
+  it('내역의 날짜는 하루도 밀리지 않고 금액은 정수로 저장한다. 다시 읽으면 같은 모양', async () => {
+    const food = await categoryNamed('식비')
+    const nov = await service.run((l) => l.createTransaction(lunch(food.id)))
+    const dec = await service.run((l) => l.createTransaction(lunch(food.id, '2026-12-01')))
+
+    expect(await query(`select date::text as date, amount from transactions order by date`)).toEqual([
+      { date: '2026-11-28', amount: 12_000 },
+      { date: '2026-12-01', amount: 12_000 },
+    ])
+    expect(await service.run((l) => l.listMonthEntries('2026-11', today))).toEqual([
+      { ...nov, planned: false },
+    ])
+    expect(await service.run((l) => l.listMonthEntries('2026-12', today))).toEqual([
+      { ...dec, planned: false },
+    ])
+  })
+
+  it('지난 날짜로 반복 항목을 만들면 회차 내역과 이력 1줄을, 이후 모두 바꾸면 이력 2줄을 저장한다', async () => {
+    const pay = await categoryNamed('급여', 'income')
+    const input = salary(pay.id, '2026-10-25')
+    const rule = await monthly(input)
+
+    expect(
+      await query(
+        `select frequency, anchor_date::text as anchor_date, end_month from recurring_rules`,
+      ),
+    ).toEqual([{ frequency: 'monthly', anchor_date: '2026-10-25', end_month: null }])
+    const occurrences = () =>
+      query(
+        `select occurrence_date::text as occurrence_date, date::text as date, amount
+         from transactions where recurring_rule_id = '${rule.id}' order by occurrence_date`,
+      )
+    expect(await occurrences()).toEqual([
+      { occurrence_date: '2026-10-25', date: '2026-10-25', amount: 3_500_000 },
+      { occurrence_date: '2026-11-25', date: '2026-11-25', amount: 3_500_000 },
+    ])
+    const values = () =>
+      query(`select "from"::text as "from", amount from recurring_rule_values order by "from"`)
+    expect(await values()).toEqual([{ from: '2026-10-25', amount: 3_500_000 }])
+
+    const { date: _date, ...content } = input
+    const updated = await service.run((l) =>
+      l.updateFromOccurrence(rule.id, '2026-11-25', { ...content, amount: 3_800_000 }),
+    )
+    expect(await values()).toEqual([
+      { from: '2026-10-25', amount: 3_500_000 },
+      { from: '2026-11-25', amount: 3_800_000 },
+    ])
+    expect((await occurrences()).map((r) => r.amount)).toEqual([3_500_000, 3_800_000])
+    expect(await service.run((l) => l.listRecurringRules())).toEqual([updated])
+  })
+
+  it('내역·휴지통·반복 이력·분배가 쓰는 분류를 옮겨 지우면 그 줄이 없어지고 외래 키 오류가 없다', async () => {
+    const snack = await service.run((l) => l.createCategory({ type: 'expense', name: '간식' }))
+    const food = await categoryNamed('식비')
+    await service.run((l) => l.createTransaction(lunch(snack.id)))
+    const trashed = await service.run((l) => l.createTransaction(lunch(snack.id, '2026-11-27')))
+    await service.run((l) => l.deleteTransaction(trashed.id))
+    await monthly(lunch(snack.id, '2026-11-01'))
+    const started = await service.run((l) => l.startAllocation(today))
+    const saved = await service.run((l) =>
+      l.saveAllocation(
+        started.groups.map((g, i) => ({
+          ...g,
+          categoryIds: i === 0 ? [...g.categoryIds, snack.id] : g.categoryIds,
+        })),
+        today,
+      ),
+    )
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
+
+    await service.run((l) => l.deleteCategory(snack.id, food.id))
+
+    expect(await query(`select id from categories where id = '${snack.id}'`)).toEqual([])
+    expect(await query(`select distinct category_id from transactions`)).toEqual([
+      { category_id: food.id },
+    ])
+    expect(
+      await query(`select deleted_at is not null as trashed from transactions where id = '${trashed.id}'`),
+    ).toEqual([{ trashed: true }])
+    expect(await query(`select distinct category_id from recurring_rule_values`)).toEqual([
+      { category_id: food.id },
+    ])
+    const [allocation] = await query<{ groups: AllocationGroup[] }>(`select groups from allocations`)
+    expect(allocation.groups.flatMap((g) => g.categoryIds)).not.toContain(snack.id)
+  })
+
+  it('끝난 반복을 목록에서 지우거나 첫 회차부터 지우면 반복 항목과 이력 줄이 지워진다', async () => {
+    const pay = await categoryNamed('급여', 'income')
+    const ruleRows = (id: string) => query(`select id from recurring_rules where id = '${id}'`)
+    const valueRows = (id: string) =>
+      query(`select "from" from recurring_rule_values where rule_id = '${id}'`)
+
+    const ended = await monthly(salary(pay.id, '2026-10-25'))
+    const { date: _date, ...content } = salary(pay.id, '2026-10-25')
+    await service.run((l) => l.updateFromOccurrence(ended.id, '2026-11-25', { ...content, amount: 1 }))
+    expect(await valueRows(ended.id)).toHaveLength(2)
+    await service.run((l) => l.endRule(ended.id, today))
+    await service.run((l) => l.removeRule(ended.id, today))
+    expect(await ruleRows(ended.id)).toEqual([])
+    expect(await valueRows(ended.id)).toEqual([])
+    // 이미 기록된 내역은 남고, 어느 반복에서 왔는지도 그대로다(코어 동작과 같게)
+    expect(
+      await query(
+        `select occurrence_date::text as d from transactions
+         where recurring_rule_id = '${ended.id}' and deleted_at is null order by 1`,
+      ),
+    ).toEqual([{ d: '2026-10-25' }, { d: '2026-11-25' }])
+
+    const dropped = await monthly(salary(pay.id, '2026-09-25'))
+    await service.run((l) => l.deleteFromOccurrence(dropped.id, '2026-09-25'))
+    expect(await ruleRows(dropped.id)).toEqual([])
+    expect(await valueRows(dropped.id)).toEqual([])
+    expect(
+      await query(
+        `select count(*)::int as alive from transactions
+         where recurring_rule_id = '${dropped.id}' and deleted_at is null`,
+      ),
+    ).toEqual([{ alive: 0 }])
+  })
+
+  it('동시에 들어온 작업은 한 줄로 서서, 내역 수가 맞고 회차가 겹치지 않는다', async () => {
+    const food = await categoryNamed('식비')
+    const pay = await categoryNamed('급여', 'income')
+    const rule = await monthly(salary(pay.id, '2026-10-25'))
+
+    // 첫 반복 채우기는 저장한 뒤 커밋 전에 붙잡아 두고, 그동안 나머지 작업(반복 채우기 하나 더 + 내역 10개)을 보낸다.
+    // 잠금이 없으면 둘째 반복 채우기가 커밋 전 장부를 읽어 같은 회차를 또 만든다
+    const later = '2027-01-31'
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const first = service.run(async (l) => {
+      const created = await l.runRecurring(later)
+      await held
+      return created
+    })
+    const others = Promise.all([
+      service.run((l) => l.runRecurring(later)),
+      ...Array.from({ length: 10 }, (_, i) =>
+        service.run((l) =>
+          l.createTransaction(lunch(food.id, `2026-11-${String(i + 1).padStart(2, '0')}`)),
+        ),
+      ),
+    ])
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    release()
+    const [created, [again]] = await Promise.all([first, others])
+
+    expect([created, again].sort()).toEqual([0, 2])
+    expect(await db.$count(transactions)).toBe(2 + 10 + 2)
+    expect(
+      await query(
+        `select occurrence_date::text as d from transactions
+         where recurring_rule_id = '${rule.id}' order by 1`,
+      ),
+    ).toEqual([{ d: '2026-10-25' }, { d: '2026-11-25' }, { d: '2026-12-25' }, { d: '2027-01-25' }])
+  })
+
+  it('저장은 달라진 줄만 쓴다: 다른 내역을 더해도 기존 내역·분류 줄은 그대로', async () => {
+    const food = await categoryNamed('식비')
+    const first = await service.run((l) => l.createTransaction(lunch(food.id)))
+    // xmin은 줄을 고칠 때마다 바뀐다. 같은 값으로 덮어써도 바뀌므로 '안 건드림'을 확인할 수 있다
+    const firstRow = () =>
+      query(`select xmin::text as xmin, updated_at from transactions where id = '${first.id}'`)
+    const categoryRows = () => query(`select id, xmin::text as xmin from categories order by id`)
+    const before = { tx: await firstRow(), categories: await categoryRows() }
+
+    await service.run((l) => l.createTransaction(lunch(food.id, '2026-11-27')))
+
+    expect({ tx: await firstRow(), categories: await categoryRows() }).toEqual(before)
+    const entries = await service.run((l) => l.listMonthEntries('2026-11', today))
+    expect(entries.find((e) => e.id === first.id)?.updatedAt).toBe(first.updatedAt)
+  })
+
+  it('작업 하나가 중간에 실패하면 그 안에서 쓴 것도 모두 되돌린다', async () => {
+    const food = await categoryNamed('식비')
+    await expect(
+      service.run(async (l) => {
+        await l.createTransaction(lunch(food.id))
+        throw new LedgerError('중간에 실패')
+      }),
+    ).rejects.toThrow('중간에 실패')
+    expect(await db.$count(transactions)).toBe(0)
+  })
+
+  it('장부 오류는 종류에 맞는 상태 코드와 그 문구로 답한다', () => {
+    const filter = new HttpExceptionFilter()
+    const respond = (kind: LedgerErrorKind) => {
+      const sent: { status?: number; body?: unknown } = {}
+      const res = {
+        status(code: number) {
+          sent.status = code
+          return res
+        },
+        json(body: unknown) {
+          sent.body = body
+        },
+      }
+      const host = { switchToHttp: () => ({ getResponse: () => res }) } as unknown as ArgumentsHost
+      filter.catch(new LedgerError('문구', kind), host)
+      return sent
+    }
+    expect(respond('invalid')).toEqual({ status: 400, body: { message: '문구' } })
+    expect(respond('not_found')).toEqual({ status: 404, body: { message: '문구' } })
+    expect(respond('conflict')).toEqual({ status: 409, body: { message: '문구' } })
+  })
+})

@@ -5,7 +5,15 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common'
+import { LedgerError, type LedgerErrorKind } from '@gagyeboo/shared/ledger'
 import type { Response } from 'express'
+
+/** 장부 코어 오류 종류별 상태 코드 */
+const LEDGER_STATUS: Record<LedgerErrorKind, number> = {
+  invalid: 400,
+  not_found: 404,
+  conflict: 409,
+}
 
 /** 본문 해석기(body-parser) 오류 종류별 문구. 화면에는 늘 한국어로 보여 준다 */
 const BODY_PARSER_MESSAGES: Record<string, string> = {
@@ -26,6 +34,7 @@ function bodyParserError(exception: unknown): { status: number; message: string 
 
 /**
  * 오류 응답을 `{ message }` 하나로 맞춘다. 화면은 message를 그대로 보여 준다.
+ * 장부 코어 오류(LedgerError)는 종류에 맞는 상태 코드(400·404·409)로 답한다.
  * 예상하지 못한 오류는 로그만 남기고 내용을 감춘다.
  */
 @Catch()
@@ -37,6 +46,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const parserError = bodyParserError(exception)
     if (parserError) {
       res.status(parserError.status).json({ message: parserError.message })
+      return
+    }
+    if (exception instanceof LedgerError) {
+      res.status(LEDGER_STATUS[exception.kind]).json({ message: exception.message })
       return
     }
     if (exception instanceof HttpException) {

@@ -233,8 +233,7 @@ export function useMoveLocalRecords(storage: MoveStorage) {
 
 /**
  * 서버의 변경 알림(SSE)을 듣고, 바뀌었다고 하면 장부 쿼리를 모두 다시 불러온다.
- * 앱이 다시 보일 때 연결이 끊겨 있으면 새로 연결한다. 화면에 다시 나타날 때 다시 불러오기는
- * TanStack Query 기본 동작(refetchOnWindowFocus)이 한다.
+ * 앱이 다시 보일 때마다 연결을 새로 열고 장부 쿼리를 다시 불러온다(백그라운드에서 얼어 있던 연결 대신).
  */
 export function useServerEvents(client: QueryClient) {
   useEffect(

@@ -3,12 +3,8 @@
 
 export const EVENTS_URL = '/api/events'
 
-/** EventSource.CLOSED. 브라우저가 다시 붙지 않고 포기한 연결(서버가 200이 아닌 응답을 준 경우 등) */
-const CLOSED = 2
-
 /** 쓰는 것만 뽑은 EventSource 모양(테스트에서 흉내 낸다) */
 export interface ChangeSource {
-  readonly readyState: number
   onopen: ((event: Event) => void) | null
   onerror: ((event: Event) => void) | null
   onmessage: ((event: MessageEvent) => void) | null
@@ -35,8 +31,9 @@ function isChanged(data: unknown): boolean {
  * 변경 알림을 듣는다. onChanged는 장부를 다시 불러올 때마다 부른다:
  * - changed를 받았을 때
  * - 끊겼던 연결을 브라우저가 다시 붙였을 때(그동안 놓친 변경이 있을 수 있다)
- * - 앱이 다시 보일 때 연결이 닫혀 있으면 새로 열면서(아이폰 PWA는 백그라운드로 가면 연결이 끊긴다)
- * 돌려준 함수를 부르면 연결을 닫고 그만 듣는다.
+ * - 앱이 다시 보일 때마다 연결을 닫고 새로 열면서. 아이폰 PWA는 백그라운드로 가면 연결이 끊기는데,
+ *   돌아와도 readyState가 OPEN이나 CONNECTING으로 남은 채 아무것도 오지 않을 수 있어 상태를 믿지 않는다
+ * 연결은 늘 하나만 연다. 돌려준 함수를 부르면 지금 연결을 닫고 그만 듣는다.
  */
 export function watchServerEvents(
   open: () => ChangeSource,
@@ -61,7 +58,7 @@ export function watchServerEvents(
 
   let source = connect()
   const onVisibility = () => {
-    if (page.visibilityState !== 'visible' || source.readyState !== CLOSED) return
+    if (page.visibilityState !== 'visible') return
     source.close()
     source = connect()
     onChanged()

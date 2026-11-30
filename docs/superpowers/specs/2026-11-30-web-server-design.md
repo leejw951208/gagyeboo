@@ -27,7 +27,7 @@
 ### 화면
 - `apps/web/src/data/apiLedger.ts`: 장부 코어의 `Ledger`와 같은 함수 이름·인자·반환 모양으로 서버 API를 부른다(2단계 경로 표 그대로). 서버가 오늘을 정하므로 `today` 인자는 보내지 않는다. 오류 응답의 `message`로 `Error`를 던져 지금 화면의 오류 표시가 그대로 동작하게 한다. 연결 실패는 `서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.`
 - `queries.ts`는 이 클라이언트를 쓴다. 브라우저 저장소용 탭 간 동기화와 '저장이 막힌 브라우저' 안내, 화면이 직접 하던 반복 회차 채우기는 뺀다(서버가 한다).
-- SSE: `EventSource('/api/events')`. `changed`를 받으면 장부 쿼리(`['ledger']`)를 모두 무효화한다. 끊기면 브라우저가 다시 연결하고, 앱이 다시 보일 때(visibilitychange) 연결이 없으면 새로 열고 장부를 다시 불러온다.
+- SSE: `EventSource('/api/events')`. `changed`를 받으면 장부 쿼리(`['ledger']`)를 모두 무효화한다. 끊기면 브라우저가 다시 연결하고, 앱이 다시 보일 때(visibilitychange)마다 지금 연결을 닫고 새로 열어 장부를 다시 불러온다(리뷰에서 바뀜: 아이폰 PWA는 돌아와도 연결이 열린 것처럼 남은 채 알림이 오지 않을 수 있어 상태를 믿지 않는다. 연결은 늘 하나).
 - 개발: `vite.config.ts`의 `server.proxy`로 `/api` → `http://localhost:3000`(SSE가 끊기지 않게). 대상은 환경변수 `API_TARGET`으로 바꿀 수 있다(아래 옛 기록 옮기기, 리뷰에서 바뀜).
 - PWA: 서비스 워커가 `/api`를 캐시하거나 앱 화면으로 바꾸지 않게 한다(`navigateFallbackDenylist`에 `/api`).
 

@@ -58,7 +58,7 @@ export interface LedgerOptions {
   newId?: () => string
 }
 
-/** invalid: 입력이 규칙에 맞지 않음, not_found: 없는 분류·반복 항목, conflict: 이미 있음 */
+/** invalid: 입력이 규칙에 맞지 않음, not_found: 없는 분류·반복 항목·내역, conflict: 이미 있음 */
 export type LedgerErrorKind = 'invalid' | 'not_found' | 'conflict'
 
 /** 화면에 그대로 보여 줄 문구를 담은 오류. 서버는 kind로 상태 코드(400·404·409)를 고른다 */
@@ -760,10 +760,14 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return tx
     },
 
+    /** 내용을 고친다. 없는 내역은 not_found, 휴지통에 간 내역(과 계산한 예정 내역)은 고칠 수 없다 */
     async updateTransaction(id: string, input: TransactionInput): Promise<Transaction> {
       const state = await load()
-      const index = state.transactions.findIndex((t) => t.id === id && t.deletedAt === null)
-      if (index < 0) throw new LedgerError('이미 지워진 내역입니다.')
+      const index = state.transactions.findIndex((t) => t.id === id)
+      if (index < 0 && !isVirtualEntry({ id })) throw new LedgerError('없는 내역입니다.', 'not_found')
+      if (index < 0 || state.transactions[index].deletedAt !== null) {
+        throw new LedgerError('이미 지워진 내역입니다.')
+      }
       const tx: Transaction = {
         ...state.transactions[index],
         ...validate(state, input),
@@ -774,11 +778,19 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return tx
     },
 
-    /** 휴지통으로 보낸다(deletedAt 기록). 실제 삭제는 하지 않는다 */
+    /**
+     * 휴지통으로 보낸다(deletedAt 기록). 실제 삭제는 하지 않는다. 없는 내역은 not_found.
+     * 이미 휴지통이면 아무 일 없이 끝난다(두 기기가 같이 지워도 오류가 아니게).
+     * 계산한 예정 내역은 저장된 적이 없어 지울 것이 없으므로 그대로 끝난다
+     */
     async deleteTransaction(id: string): Promise<void> {
       const state = await load()
-      const tx = state.transactions.find((t) => t.id === id && t.deletedAt === null)
-      if (!tx) return
+      const tx = state.transactions.find((t) => t.id === id)
+      if (!tx) {
+        if (isVirtualEntry({ id })) return
+        throw new LedgerError('없는 내역입니다.', 'not_found')
+      }
+      if (tx.deletedAt !== null) return
       tx.deletedAt = now().toISOString()
       await save(state)
     },

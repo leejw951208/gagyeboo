@@ -150,16 +150,32 @@ describe('장부 API', () => {
       expect(tx).toMatchObject({ paymentMethod: null, memo: null })
     })
 
-    it('없는 내역은 고치면 400(지워진 내역과 같은 문구), 지우기는 아무 일 없이 204', async () => {
+    it('없는 내역은 고치거나 지우면 404, 휴지통 내역은 고치면 400·지우면 204', async () => {
       const dining = await categoryId('외식')
       for (const id of [MISSING_ID, 'nope']) {
-        await fails(
-          http().patch(`/api/transactions/${id}`).send(lunch(dining)),
-          400,
-          '이미 지워진 내역입니다.',
-        )
-        await http().delete(`/api/transactions/${id}`).expect(204)
+        await fails(http().patch(`/api/transactions/${id}`).send(lunch(dining)), 404, '없는 내역입니다.')
+        await fails(http().delete(`/api/transactions/${id}`), 404, '없는 내역입니다.')
       }
+
+      const trashed = await addTransaction(lunch(dining))
+      await http().delete(`/api/transactions/${trashed.id}`).expect(204)
+      await fails(
+        http().patch(`/api/transactions/${trashed.id}`).send(lunch(dining)),
+        400,
+        '이미 지워진 내역입니다.',
+      )
+      await http().delete(`/api/transactions/${trashed.id}`).expect(204)
+    })
+
+    it('계산한 예정 내역(rule:…)의 id는 예전처럼 고치면 400, 지우면 204', async () => {
+      const dining = await categoryId('외식')
+      const virtualId = `rule:${MISSING_ID}:2026-12-25`
+      await fails(
+        http().patch(`/api/transactions/${virtualId}`).send(lunch(dining)),
+        400,
+        '이미 지워진 내역입니다.',
+      )
+      await http().delete(`/api/transactions/${virtualId}`).expect(204)
     })
 
     it('분류별 사용 횟수와 최근에 쓴 결제수단', async () => {

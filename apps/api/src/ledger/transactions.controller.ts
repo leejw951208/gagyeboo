@@ -13,7 +13,7 @@ export class TransactionsController {
     return this.ledger.run((l) => l.createTransaction(input))
   }
 
-  /** 내용 전체를 바꾼다. 휴지통에 간(또는 없는) 내역은 400 '이미 지워진 내역입니다.'(장부 코어) */
+  /** 내용 전체를 바꾼다. 없는 내역은 404, 휴지통에 간 내역은 400 '이미 지워진 내역입니다.'(장부 코어) */
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -22,7 +22,7 @@ export class TransactionsController {
     return this.ledger.run((l) => l.updateTransaction(id, input))
   }
 
-  /** 휴지통으로 보낸다. 이미 휴지통이면 아무 일 없이 끝난다(두 기기가 같이 지워도 오류가 아니다) */
+  /** 휴지통으로 보낸다. 없는 내역은 404, 이미 휴지통이면 아무 일 없이 204(두 기기가 같이 지워도 오류가 아니다) */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id') id: string): Promise<void> {

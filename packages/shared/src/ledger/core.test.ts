@@ -139,6 +139,38 @@ describe('createLedger', () => {
     await expect(ledger.updateTransaction(tx.id, lunch)).rejects.toThrow('이미 지워진')
   })
 
+  it('없는 내역은 고치거나 지울 수 없다(not_found). 휴지통 내역은 고치면 invalid, 지우면 아무 일 없다', async () => {
+    const ledger = make()
+    const failure = (promise: Promise<unknown>) =>
+      promise.then(
+        () => 'resolved',
+        (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+      )
+    const missing = { message: '없는 내역입니다.', kind: 'not_found' }
+    expect(await failure(ledger.updateTransaction('nope', lunch))).toEqual(missing)
+    expect(await failure(ledger.deleteTransaction('nope'))).toEqual(missing)
+
+    const tx = await ledger.createTransaction(lunch)
+    await ledger.deleteTransaction(tx.id)
+    expect(await failure(ledger.updateTransaction(tx.id, lunch))).toEqual({
+      message: '이미 지워진 내역입니다.',
+      kind: 'invalid',
+    })
+    const before = store.state!.transactions.find((t) => t.id === tx.id)!.deletedAt
+    expect(await failure(ledger.deleteTransaction(tx.id))).toBe('resolved')
+    expect(store.state!.transactions.find((t) => t.id === tx.id)!.deletedAt).toBe(before)
+  })
+
+  it('계산한 예정 내역(rule:…)의 id는 예전처럼: 고치면 invalid, 지우면 아무 일 없다', async () => {
+    const ledger = make()
+    const virtualId = 'rule:id-9:2026-12-25'
+    await expect(ledger.updateTransaction(virtualId, lunch)).rejects.toMatchObject({
+      message: '이미 지워진 내역입니다.',
+      kind: 'invalid',
+    })
+    await expect(ledger.deleteTransaction(virtualId)).resolves.toBeUndefined()
+  })
+
   it('잘못된 입력은 저장하지 않는다', async () => {
     const ledger = make()
     await expect(ledger.createTransaction({ ...lunch, amount: 0 })).rejects.toThrow('금액')

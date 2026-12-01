@@ -41,12 +41,13 @@ export type TransactionInputBody = z.infer<typeof transactionInputSchema>
 /** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기 */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true })
 
-/** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null) */
+/** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false */
 export const newRecurringRuleSchema = createInsertSchema(recurringRules, {
   frequency: z.enum(recurringFrequency.enumValues, { error: '반복 주기를 고르세요.' }),
   endMonth: yearMonthSchema.nullable().default(null),
+  monthEnd: z.boolean({ error: '말일 반복 여부를 확인하세요.' }).default(false),
 })
-  .pick({ frequency: true, endMonth: true })
+  .pick({ frequency: true, endMonth: true, monthEnd: true })
   .extend({ transaction: transactionInputSchema })
   .strict()
 export type NewRecurringRuleBody = z.infer<typeof newRecurringRuleSchema>
@@ -117,6 +118,8 @@ const importRuleSchema = createSelectSchema(recurringRules, {
   id: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // 말일 반복이 생기기 전의 브라우저 저장소에는 칸이 없다(= 말일 반복 아님)
+  monthEnd: z.boolean().default(false),
 }).extend({
   values: z.array(
     createSelectSchema(recurringRuleValues, {

@@ -480,6 +480,33 @@ describe('장부 API', () => {
       expect(await listRules()).toEqual([rule])
     })
 
+    it('매월 말일: 30일에 시작해도 31일까지 있는 달엔 31일, DB에 저장했다 다시 읽어도 말일이다', async () => {
+      const body = {
+        frequency: 'monthly',
+        monthEnd: true,
+        endMonth: null,
+        transaction: { ...salary(), date: '2026-09-30', memo: '말일' },
+      }
+      const made: RecurringRule = (await http().post(rules()).send(body).expect(201)).body
+      expect(made).toMatchObject({ anchorDate: '2026-09-30', monthEnd: true })
+      expect((await listRules()).find((r) => r.id === made.id)).toMatchObject({ monthEnd: true })
+      expect((await listRules()).find((r) => r.id === rule.id)).toMatchObject({ monthEnd: false })
+      const ofMade = async (month: string) =>
+        (await entries(month)).filter((e) => e.recurringRuleId === made.id).map((e) => `${e.date}:${e.planned}`)
+      expect(await ofMade('2026-10')).toEqual(['2026-10-31:false'])
+      expect(await ofMade('2026-11')).toEqual(['2026-11-30:true']) // 오늘(11-29) 뒤라 예정
+      expect(await ofMade('2026-12')).toEqual(['2026-12-31:true'])
+
+      await fails(
+        http().post(rules()).send({ ...body, transaction: { ...salary(), date: '2026-09-29' } }),
+        400,
+        '말일 반복은 첫 날짜를 그달 말일로 고르세요.',
+      )
+      await fails(http().post(rules()).send({ ...body, frequency: 'yearly' }), 400, '말일 반복은 매월만 고를 수 있어요.')
+      await http().post(rules()).send({ ...body, monthEnd: 'yes' }).expect(400)
+      expect(await listRules()).toHaveLength(2)
+    })
+
     it('일반 내역을 반복으로: 201로 반복 항목을 주고 그 내역이 첫 회차가 되며, 오늘까지 채운다', async () => {
       const tx = await addTransaction({ ...salary(), date: '2026-10-10', memo: null })
       const body = { frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2026-10-10' } }

@@ -146,6 +146,7 @@ export const patternOf = (rule: RecurringRule): RecurrencePattern => ({
   frequency: rule.frequency,
   anchorDate: rule.anchorDate,
   endMonth: rule.endMonth,
+  monthEnd: rule.monthEnd,
 })
 
 /** 회차 date에 쓸 내용. from <= date인 마지막 이력 */
@@ -166,6 +167,13 @@ export const isVirtualEntry = (tx: Pick<Transaction, 'id'>) => tx.id.startsWith(
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
   return trimmed === '' ? null : trimmed.slice(0, max)
+}
+
+/** 매월 말일 반복은 매월만, 첫 날짜는 그달 말일 */
+function checkMonthEnd(frequency: Frequency, anchorDate: IsoDate) {
+  if (frequency !== 'monthly') throw new LedgerError('말일 반복은 매월만 고를 수 있어요.')
+  const [y, m, d] = anchorDate.split('-').map(Number)
+  if (d !== daysInMonth(y, m)) throw new LedgerError('말일 반복은 첫 날짜를 그달 말일로 고르세요.')
 }
 
 /** 반복 종료 달 검증. 만들 때와 옛 기록을 가져올 때 같이 쓴다 */
@@ -318,6 +326,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     const { date: anchorDate, ...content } = validate(state, input.transaction)
     const tooOld = firstDateError(anchorDate, today)
     if (tooOld) throw new LedgerError(tooOld)
+    const monthEnd = input.monthEnd === true
+    if (monthEnd) checkMonthEnd(input.frequency, anchorDate)
     const endMonth = input.endMonth
     if (endMonth !== null) checkEndMonth(input.frequency, anchorDate, endMonth)
     const stamp = now().toISOString()
@@ -326,6 +336,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       frequency: input.frequency,
       anchorDate,
       endMonth,
+      monthEnd,
       values: [{ from: anchorDate, ...content }],
       createdAt: stamp,
       updatedAt: stamp,
@@ -428,6 +439,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       throw new LedgerError('반복 주기를 고르세요.')
     }
     if (!isValidIsoDate(rule.anchorDate)) throw new LedgerError('날짜를 확인하세요.')
+    // 말일 여부가 생기기 전의 옛 장부에는 값이 없다(= 말일 반복 아님)
+    const monthEnd = rule.monthEnd === true
+    if (monthEnd) checkMonthEnd(rule.frequency, rule.anchorDate)
     if (rule.endMonth !== null) {
       if (!isValidYearMonth(rule.endMonth)) throw new LedgerError('날짜를 확인하세요.')
       checkEndMonth(rule.frequency, rule.anchorDate, rule.endMonth)
@@ -446,6 +460,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       frequency: rule.frequency,
       anchorDate: rule.anchorDate,
       endMonth: rule.endMonth,
+      monthEnd,
       values,
       createdAt: checkStamp(rule.createdAt),
       updatedAt: checkStamp(rule.updatedAt),

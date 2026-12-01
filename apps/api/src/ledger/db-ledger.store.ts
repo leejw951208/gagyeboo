@@ -44,6 +44,7 @@ const ruleRow = (r: RecurringRule): typeof recurringRules.$inferInsert => ({
   frequency: r.frequency,
   anchorDate: r.anchorDate,
   endMonth: r.endMonth,
+  monthEnd: r.monthEnd,
   createdAt: at(r.createdAt),
   updatedAt: at(r.updatedAt),
 })
@@ -276,6 +277,7 @@ export class DbLedgerStore implements LedgerStore {
         frequency: r.frequency,
         anchorDate: r.anchorDate,
         endMonth: r.endMonth,
+        monthEnd: r.monthEnd,
         values: valuesByRule.get(r.id) ?? [],
         createdAt: iso(r.createdAt),
         updatedAt: iso(r.updatedAt),

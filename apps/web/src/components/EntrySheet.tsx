@@ -45,7 +45,8 @@ import {
 } from '../data/queries'
 import { entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
-import { RecurringFields } from './RecurringFields'
+import { recurringDate } from '../lib/recurringDate'
+import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
 export type EntryTarget =
@@ -158,7 +159,8 @@ export function EntrySheet({
   const [type, setType] = useState<TransactionType>(draft.type)
   const [amount, setAmount] = useState<number | null>(draft.amount)
   const [categoryId, setCategoryId] = useState<string | null>(draft.categoryId)
-  const [date, setDate] = useState(draft.date)
+  // 사용자가 고른 날짜. 실제로 쓰는 날짜(date)는 매월 말일 반복일 때만 그달 말일로 바뀐다
+  const [pickedDate, setPickedDate] = useState(draft.date)
   const [paymentMethod, setPaymentMethod] = useState(draft.paymentMethod)
   const [memo, setMemo] = useState(draft.memo)
   const [error, setError] = useState<string | null>(null)
@@ -175,6 +177,9 @@ export function EntrySheet({
   // 반복 등록 (새 내역, 반복이 아닌 내역 고치기)
   const [recurring, setRecurring] = useState(target.kind === 'new' && target.recurring)
   const [frequency, setFrequency] = useState<Frequency>('monthly')
+  // 매월 말일: 반복이 켜져 있는 동안 날짜는 고른 날짜의 그달 말일이다
+  const [monthEnd, setMonthEnd] = useState(false)
+  const date = recurringDate(pickedDate, { recurring, monthEnd })
   const [endMonth, setEndMonth] = useState<YearMonth | null>(
     target.kind === 'rule' ? target.rule.endMonth : null,
   )
@@ -226,7 +231,7 @@ export function EntrySheet({
   // 날짜가 오늘보다 이전이면 저장하자마자 기록될 회차 수(첫 회차 포함)
   const pastCount =
     recurring && validDate && !dateError && date < today
-      ? occurrencesBetween({ frequency, anchorDate: date, endMonth }, date, today).length
+      ? occurrencesBetween({ frequency, anchorDate: date, endMonth, monthEnd }, date, today).length
       : 0
 
   const close = () => dialogRef.current?.close()
@@ -244,13 +249,18 @@ export function EntrySheet({
   }
 
   function changeDate(next: IsoDate) {
-    setDate(next)
-    setEndMonth((end) => fitEndMonth(end, next, frequency))
+    setPickedDate(next)
+    const anchor = recurringDate(next, { recurring, monthEnd })
+    setEndMonth((end) => fitEndMonth(end, anchor, frequency))
   }
 
-  function changeFrequency(next: Frequency) {
-    setFrequency(next)
-    setEndMonth((end) => fitEndMonth(end, date, next))
+  function changeSchedule(choice: ScheduleChoice) {
+    const nextFrequency: Frequency = choice === 'yearly' ? 'yearly' : 'monthly'
+    const nextMonthEnd = choice === 'monthEnd'
+    const anchor = recurringDate(pickedDate, { recurring, monthEnd: nextMonthEnd })
+    setFrequency(nextFrequency)
+    setMonthEnd(nextMonthEnd)
+    setEndMonth((end) => fitEndMonth(end, anchor, nextFrequency))
   }
 
   function toggleAdding(open: boolean) {
@@ -334,14 +344,14 @@ export function EntrySheet({
     }
     if (plainEntry && recurring && entry) {
       makeRecurring.mutate(
-        { id: entry.id, input: { frequency, endMonth, transaction: input } },
+        { id: entry.id, input: { frequency, monthEnd, endMonth, transaction: input } },
         { onSuccess: () => done(input.date), onError: fail },
       )
       return
     }
     if (isNew && recurring) {
       createRecurring.mutate(
-        { frequency, endMonth, transaction: input },
+        { frequency, monthEnd, endMonth, transaction: input },
         { onSuccess: () => done(input.date), onError: fail },
       )
       return
@@ -666,7 +676,8 @@ export function EntrySheet({
             enabled={recurring}
             onEnabledChange={setRecurring}
             frequency={frequency}
-            onFrequencyChange={changeFrequency}
+            monthEnd={monthEnd}
+            onScheduleChange={changeSchedule}
             anchorDate={validDate ? date : null}
             today={today}
             endMonth={endMonth}
@@ -683,7 +694,8 @@ export function EntrySheet({
             enabled
             onEnabledChange={() => {}}
             frequency={ruleTarget.frequency}
-            onFrequencyChange={() => {}}
+            monthEnd={ruleTarget.monthEnd}
+            onScheduleChange={() => {}}
             anchorDate={ruleTarget.anchorDate}
             today={today}
             endMonth={endMonth}

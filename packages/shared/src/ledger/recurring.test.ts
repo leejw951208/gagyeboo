@@ -25,6 +25,27 @@ const yearly = (anchorDate: string, endMonth: string | null = null) => ({
 })
 
 describe('반복 회차', () => {
+  it('매월 말일은 30일에 시작해도 31일까지 있는 달엔 31일, 2월은 28·29일', () => {
+    const p = { ...monthly('2026-11-30'), monthEnd: true }
+    expect([0, 1, 2, 3, 4].map((k) => occurrenceAt(p, k))).toEqual([
+      '2026-11-30',
+      '2026-12-31',
+      '2027-01-31',
+      '2027-02-28',
+      '2027-03-31',
+    ])
+    expect(occurrenceAt({ ...monthly('2027-11-30'), monthEnd: true }, 3)).toBe('2028-02-29')
+    expect(occurrencesBetween(p, '2026-12-01', '2027-01-31')).toEqual(['2026-12-31', '2027-01-31'])
+    expect(isOccurrence(p, '2026-12-31')).toBe(true)
+    expect(isOccurrence(p, '2026-12-30')).toBe(false)
+    expect(firstOccurrenceAfter(p, '2026-12-01')).toBe('2026-12-31')
+  })
+
+  it('매월 말일은 라벨도 말일', () => {
+    expect(scheduleLabel({ ...monthly('2026-11-30'), monthEnd: true })).toBe('매월 말일')
+    expect(scheduleLabel(monthly('2026-11-30'))).toBe('매월 30일')
+  })
+
   it('매월 31일은 없는 달에 말일, 다음 달엔 다시 31일', () => {
     const p = monthly('2027-01-31')
     expect([0, 1, 2, 3].map((k) => occurrenceAt(p, k))).toEqual([

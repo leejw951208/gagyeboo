@@ -44,7 +44,8 @@ function oldLedger(): LedgerState {
     ...fields,
     id,
   })
-  // 월세: 9·10월 두 회차로 끝난 반복. 10월부터 금액·분류가 바뀐 이력이 있다
+  // 월세: 9·10월 두 회차로 끝난 반복. 10월부터 금액·분류가 바뀐 이력이 있다.
+  // 옛 브라우저 저장소에는 말일 여부(monthEnd) 칸이 없어 일부러 빼 둔다
   state.recurringRules.push({
     id: 'rule-rent',
     frequency: 'monthly',
@@ -70,7 +71,7 @@ function oldLedger(): LedgerState {
     ],
     createdAt: stamp(1),
     updatedAt: stamp(3),
-  })
+  } as RecurringRule)
   state.transactions.push(
     tx('tx-lunch', {
       type: 'expense',
@@ -177,6 +178,8 @@ describe('옛 기록 가져오기 API', () => {
     expect(rule).toEqual({
       ...local.recurringRules[0],
       id: expect.stringMatching(UUID),
+      // 옛 브라우저 저장소에는 말일 여부 칸이 없다. 말일 반복이 아닌 것으로 옮긴다
+      monthEnd: false,
       values: [
         { ...local.recurringRules[0].values[0], categoryId: id('주거·관리비') },
         { ...local.recurringRules[0].values[1], categoryId: id('반려동물') },

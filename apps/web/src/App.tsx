@@ -55,8 +55,8 @@ export default function App() {
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
-  // 내역 보기 방식. 앱을 열 때마다 목록으로 시작한다
-  const [listView, setListView] = useState<'list' | 'calendar'>('list')
+  // 내역 보기 방식. 앱을 열 때마다 달력으로 시작한다
+  const [listView, setListView] = useState<'list' | 'calendar'>('calendar')
   // 달력에서 고르거나 방금 저장한 날. 없거나 다른 달이면 이번 달은 오늘, 지난·다음 달은 1일
   const [pickedDay, setPickedDay] = useState<IsoDate | null>(null)
   const [editing, setEditing] = useState<EntryTarget | null>(null)

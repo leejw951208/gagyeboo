@@ -10,6 +10,7 @@ import {
   formatWon,
   isValidIsoDate,
   isVirtualEntry,
+  monthEndOf,
   monthLabel,
   monthOf,
   occurrencesBetween,
@@ -45,7 +46,7 @@ import {
 } from '../data/queries'
 import { entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
-import { RecurringFields } from './RecurringFields'
+import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
 export type EntryTarget =
@@ -175,6 +176,8 @@ export function EntrySheet({
   // 반복 등록 (새 내역, 반복이 아닌 내역 고치기)
   const [recurring, setRecurring] = useState(target.kind === 'new' && target.recurring)
   const [frequency, setFrequency] = useState<Frequency>('monthly')
+  // 매월 말일: 켜져 있는 동안 날짜는 늘 그달 말일로 맞춘다
+  const [monthEnd, setMonthEnd] = useState(false)
   const [endMonth, setEndMonth] = useState<YearMonth | null>(
     target.kind === 'rule' ? target.rule.endMonth : null,
   )
@@ -226,7 +229,7 @@ export function EntrySheet({
   // 날짜가 오늘보다 이전이면 저장하자마자 기록될 회차 수(첫 회차 포함)
   const pastCount =
     recurring && validDate && !dateError && date < today
-      ? occurrencesBetween({ frequency, anchorDate: date, endMonth }, date, today).length
+      ? occurrencesBetween({ frequency, anchorDate: date, endMonth, monthEnd }, date, today).length
       : 0
 
   const close = () => dialogRef.current?.close()
@@ -243,14 +246,30 @@ export function EntrySheet({
     return fitted < monthOf(anchor) ? null : fitted
   }
 
+  /** 매월 말일 반복이면 고른 날짜를 그달 말일로 맞춘다 */
+  const fitDate = (next: IsoDate, end: boolean, on: boolean) =>
+    on && end && isValidIsoDate(next) ? monthEndOf(next) : next
+
   function changeDate(next: IsoDate) {
-    setDate(next)
-    setEndMonth((end) => fitEndMonth(end, next, frequency))
+    const fitted = fitDate(next, monthEnd, recurring)
+    setDate(fitted)
+    setEndMonth((end) => fitEndMonth(end, fitted, frequency))
   }
 
-  function changeFrequency(next: Frequency) {
-    setFrequency(next)
-    setEndMonth((end) => fitEndMonth(end, date, next))
+  function changeSchedule(choice: ScheduleChoice) {
+    const nextFrequency: Frequency = choice === 'yearly' ? 'yearly' : 'monthly'
+    const nextMonthEnd = choice === 'monthEnd'
+    const fitted = fitDate(date, nextMonthEnd, recurring)
+    setFrequency(nextFrequency)
+    setMonthEnd(nextMonthEnd)
+    setDate(fitted)
+    setEndMonth((end) => fitEndMonth(end, fitted, nextFrequency))
+  }
+
+  function changeRecurring(on: boolean) {
+    setRecurring(on)
+    // 매월 말일을 골라 둔 채 다시 켜면 날짜를 다시 말일로 맞춘다
+    if (on) setDate((current) => fitDate(current, monthEnd, true))
   }
 
   function toggleAdding(open: boolean) {
@@ -334,14 +353,14 @@ export function EntrySheet({
     }
     if (plainEntry && recurring && entry) {
       makeRecurring.mutate(
-        { id: entry.id, input: { frequency, endMonth, transaction: input } },
+        { id: entry.id, input: { frequency, monthEnd, endMonth, transaction: input } },
         { onSuccess: () => done(input.date), onError: fail },
       )
       return
     }
     if (isNew && recurring) {
       createRecurring.mutate(
-        { frequency, endMonth, transaction: input },
+        { frequency, monthEnd, endMonth, transaction: input },
         { onSuccess: () => done(input.date), onError: fail },
       )
       return
@@ -664,9 +683,10 @@ export function EntrySheet({
             mode="new"
             existing={plainEntry}
             enabled={recurring}
-            onEnabledChange={setRecurring}
+            onEnabledChange={changeRecurring}
             frequency={frequency}
-            onFrequencyChange={changeFrequency}
+            monthEnd={monthEnd}
+            onScheduleChange={changeSchedule}
             anchorDate={validDate ? date : null}
             today={today}
             endMonth={endMonth}
@@ -683,7 +703,8 @@ export function EntrySheet({
             enabled
             onEnabledChange={() => {}}
             frequency={ruleTarget.frequency}
-            onFrequencyChange={() => {}}
+            monthEnd={ruleTarget.monthEnd}
+            onScheduleChange={() => {}}
             anchorDate={ruleTarget.anchorDate}
             today={today}
             endMonth={endMonth}

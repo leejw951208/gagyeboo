@@ -7,6 +7,7 @@ const rule = (endMonth: string | null): RecurringRule => ({
   frequency: 'monthly',
   anchorDate: '2026-09-25',
   endMonth,
+  monthEnd: false,
   values: [
     {
       from: '2026-09-25',

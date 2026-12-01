@@ -7,6 +7,15 @@ import {
 import { useId } from 'react'
 import { recurringNote } from '../lib/recurringNote'
 
+/** 반복 칸에서 고르는 주기. 매월 말일은 저장할 때 매월 + monthEnd */
+export type ScheduleChoice = 'monthly' | 'monthEnd' | 'yearly'
+
+const CHOICES: { value: ScheduleChoice; label: string }[] = [
+  { value: 'monthly', label: '매월' },
+  { value: 'monthEnd', label: '매월 말일' },
+  { value: 'yearly', label: '매년' },
+]
+
 interface Props {
   /** new: 새 내역(스위치로 켜고 끔, 주기 선택) / rule: 반복 항목 고치기(항상 켜짐, 주기·날짜 읽기 전용) */
   mode: 'new' | 'rule'
@@ -15,7 +24,9 @@ interface Props {
   enabled: boolean
   onEnabledChange: (enabled: boolean) => void
   frequency: Frequency
-  onFrequencyChange: (frequency: Frequency) => void
+  /** 매월 말일 반복 */
+  monthEnd: boolean
+  onScheduleChange: (choice: ScheduleChoice) => void
   /** 첫 회차(기준) 날짜. 날짜 칸이 비어 있거나 잘못되면 null(반복 일정을 정할 수 없다는 안내만 보인다) */
   anchorDate: IsoDate | null
   today: IsoDate
@@ -39,7 +50,8 @@ export function RecurringFields({
   enabled,
   onEnabledChange,
   frequency,
-  onFrequencyChange,
+  monthEnd,
+  onScheduleChange,
   anchorDate,
   today,
   endMonth,
@@ -67,9 +79,10 @@ export function RecurringFields({
     onEndMonthChange(`${year}-${pad2(month)}`)
   }
 
-  const hint = `${scheduleLabel({ frequency, anchorDate: anchor, endMonth })}에 기록돼요${
-    frequency === 'monthly' && anchorDay >= 29 ? ' · 없는 달은 말일에 기록돼요' : ''
+  const hint = `${scheduleLabel({ frequency, anchorDate: anchor, endMonth, monthEnd })}에 기록돼요${
+    frequency === 'monthly' && !monthEnd && anchorDay >= 29 ? ' · 없는 달은 말일에 기록돼요' : ''
   }`
+  const choice: ScheduleChoice = frequency === 'yearly' ? 'yearly' : monthEnd ? 'monthEnd' : 'monthly'
 
   const note =
     anchorDate === null ? null : recurringNote({ existing, anchorDate, today, pastCount })
@@ -101,16 +114,16 @@ export function RecurringFields({
         <div className="recurring-body">
           {mode === 'new' && (
             <div className="type-toggle recurring-frequency" role="radiogroup" aria-label="반복 주기">
-              {(['monthly', 'yearly'] as const).map((value) => (
+              {CHOICES.map(({ value, label }) => (
                 <label key={value} className="type-option">
                   <input
                     type="radio"
                     name={`${ids}-frequency`}
                     value={value}
-                    checked={frequency === value}
-                    onChange={() => onFrequencyChange(value)}
+                    checked={choice === value}
+                    onChange={() => onScheduleChange(value)}
                   />
-                  <span>{value === 'monthly' ? '매월' : '매년'}</span>
+                  <span>{label}</span>
                 </label>
               ))}
             </div>

@@ -1720,6 +1720,8 @@ button:disabled {
 }
 
 .recurring-frequency {
+  grid-template-columns: repeat(3, 1fr);
+  width: min(100%, 320px);
   background: var(--bg);
 }
 

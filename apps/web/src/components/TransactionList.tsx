@@ -6,15 +6,18 @@ import {
   type MonthEntry,
 } from '@gagyeboo/shared/ledger'
 import { amountKind } from '../lib/amountKind'
+import { fromLiveRule } from '../lib/occurrence'
 
 interface Props {
   /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
+  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
+  ruleIds: ReadonlySet<string>
   onSelect: (entry: MonthEntry) => void
 }
 
-export function TransactionList({ transactions, categories, onSelect }: Props) {
+export function TransactionList({ transactions, categories, ruleIds, onSelect }: Props) {
   const days = groupByDay(transactions, categories, (e) => !e.planned)
 
   if (days.length === 0) {
@@ -57,7 +60,7 @@ export function TransactionList({ transactions, categories, onSelect }: Props) {
                       {tx.planned ? (
                         <span className="tag tag-planned">예정</span>
                       ) : (
-                        tx.recurringRuleId && <span className="tag">반복</span>
+                        fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
                       )}
                       {excluded && <span className="tag">합계 제외</span>}
                     </span>

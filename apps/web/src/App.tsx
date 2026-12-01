@@ -9,7 +9,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -72,6 +72,7 @@ export default function App() {
   const rulesQuery = useRecurringRules()
   const entriesQuery = useMonthEntries(month, today)
   const rules = rulesQuery.data ?? []
+  const ruleIds = useMemo(() => new Set(rules.map((r) => r.id)), [rules])
   const entries = entriesQuery.data ?? []
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
   const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
@@ -178,6 +179,7 @@ export default function App() {
             <TransactionList
               transactions={entries}
               categories={categories.byId}
+              ruleIds={ruleIds}
               onSelect={(entry) => setEditing({ kind: 'entry', entry })}
             />
           ) : (
@@ -186,6 +188,7 @@ export default function App() {
               today={today}
               transactions={entries}
               categories={categories.byId}
+              ruleIds={ruleIds}
               selected={
                 pickedDay && monthOf(pickedDay) === month
                   ? pickedDay

@@ -19,6 +19,8 @@ interface Props {
   /** 그 달 내역. 예정 반복 회차도 함께 온다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
+  /** 지금 있는 반복 항목 id(목록의 '반복' 표시) */
+  ruleIds: ReadonlySet<string>
   /** 고른 날. 저장한 날짜를 따라가도록 App이 들고 있다 */
   selected: IsoDate
   onSelectDay: (date: IsoDate) => void
@@ -60,6 +62,7 @@ export function TransactionCalendar({
   today,
   transactions,
   categories,
+  ruleIds,
   selected,
   onSelectDay,
   onSelect,
@@ -122,7 +125,12 @@ export function TransactionCalendar({
 
       <section className="calendar-detail" aria-label={`${dayLabel(selected)} 내역`}>
         {dayItems.length > 0 ? (
-          <TransactionList transactions={dayItems} categories={categories} onSelect={onSelect} />
+          <TransactionList
+            transactions={dayItems}
+            categories={categories}
+            ruleIds={ruleIds}
+            onSelect={onSelect}
+          />
         ) : (
           <p className="calendar-empty">
             <strong>{dayLabel(selected)}</strong> 내역이 없어요.

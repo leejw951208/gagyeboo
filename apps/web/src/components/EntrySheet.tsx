@@ -43,6 +43,7 @@ import {
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
+import { entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
 import { RecurringFields } from './RecurringFields'
 
@@ -125,6 +126,7 @@ export function EntrySheet({
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
+  const dateRef = useRef<HTMLInputElement>(null)
   const newNameRef = useRef<HTMLInputElement>(null)
   const ids = useId()
   const newCategoryFormId = `${ids}-new-category`
@@ -286,17 +288,15 @@ export function EntrySheet({
 
   /** 입력을 확인하고 저장할 내용을 돌려준다. 빠진 게 있으면 오류를 보여 주고 null */
   function readInput(): TransactionInput | null {
-    if (amount === null || amount <= 0) {
-      setError('금액을 입력하세요.')
-      amountRef.current?.focus()
-      return null
-    }
-    if (categoryId === null) {
-      setError('분류를 고르세요.')
+    const missing = entryInputError({ amount, categoryId, date })
+    if (missing) {
+      setError(missing.message)
+      if (missing.field === 'amount') amountRef.current?.focus()
+      if (missing.field === 'date') dateRef.current?.focus()
       return null
     }
     setError(null)
-    return { type, amount, date, categoryId, paymentMethod, memo }
+    return { type, amount: amount!, date, categoryId: categoryId!, paymentMethod, memo }
   }
 
   const done = (savedDate: IsoDate) => {
@@ -435,7 +435,12 @@ export function EntrySheet({
     saveOccurrence.isPending ||
     updateFrom.isPending ||
     updateRule.isPending ||
-    makeRecurring.isPending
+    makeRecurring.isPending ||
+    // 지우기·반복 끄기·끝내기도 처리하는 동안에는 다른 버튼을 함께 누르지 못하게 한다
+    remove.isPending ||
+    deleteFrom.isPending ||
+    endRule.isPending ||
+    endAfter.isPending
   const warning = deleteWarning()
   const stopNotice = stopWarning()
   const seriesPattern = occurrence
@@ -483,7 +488,7 @@ export function EntrySheet({
                 type="button"
                 className="recurring-stop"
                 onClick={stopRecurring}
-                disabled={endAfter.isPending}
+                disabled={busy}
               >
                 {confirmingStop ? '한 번 더 누르면 반복 끄기' : '반복 끄기'}
               </button>
@@ -619,7 +624,13 @@ export function EntrySheet({
           {!ruleTarget && (
             <label className="field">
               <span className="field-label">날짜</span>
-              <input type="date" value={date} required onChange={(e) => changeDate(e.target.value)} />
+              <input
+                ref={dateRef}
+                type="date"
+                value={date}
+                required
+                onChange={(e) => changeDate(e.target.value)}
+              />
             </label>
           )}
           <label className="field">
@@ -648,7 +659,7 @@ export function EntrySheet({
           </label>
         </div>
 
-        {(isNew || plainEntry) && validDate && (
+        {(isNew || plainEntry) && (
           <RecurringFields
             mode="new"
             existing={plainEntry}
@@ -656,10 +667,11 @@ export function EntrySheet({
             onEnabledChange={setRecurring}
             frequency={frequency}
             onFrequencyChange={changeFrequency}
-            anchorDate={date}
+            anchorDate={validDate ? date : null}
+            today={today}
             endMonth={endMonth}
             onEndMonthChange={setEndMonth}
-            minEndMonth={monthOf(date)}
+            minEndMonth={monthOf(validDate ? date : today)}
             pastCount={pastCount}
             dateError={dateError}
           />
@@ -673,6 +685,7 @@ export function EntrySheet({
             frequency={ruleTarget.frequency}
             onFrequencyChange={() => {}}
             anchorDate={ruleTarget.anchorDate}
+            today={today}
             endMonth={endMonth}
             onEndMonthChange={setEndMonth}
             minEndMonth={monthOf(draft.date)}
@@ -700,7 +713,7 @@ export function EntrySheet({
               type="button"
               className="danger-button"
               onClick={deleteTx}
-              disabled={endRule.isPending}
+              disabled={busy}
             >
               {confirmingDelete ? '한 번 더 누르면 끝내기' : '반복 끝내기'}
             </button>
@@ -714,7 +727,7 @@ export function EntrySheet({
               type="button"
               className="danger-button"
               onClick={deleteTx}
-              disabled={deleteFrom.isPending || remove.isPending}
+              disabled={busy}
             >
               {confirmingDelete ? '한 번 더 누르면 삭제' : '삭제'}
             </button>
@@ -734,7 +747,7 @@ export function EntrySheet({
                 type="button"
                 className="danger-button"
                 onClick={deleteTx}
-                disabled={remove.isPending}
+                disabled={busy}
               >
                 {confirmingDelete ? '한 번 더 누르면 삭제' : '삭제'}
               </button>

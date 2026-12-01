@@ -17,6 +17,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRemoveRule } from '../data/queries'
+import { fromLiveRule } from '../lib/occurrence'
 
 interface Props {
   rules: readonly RecurringRule[]
@@ -65,9 +66,11 @@ export function RecurringManager({
 
   const close = () => dialogRef.current?.close()
 
-  // 저장된 반복 내역(지운 것 제외)과 예정 회차를 함께 센다. 합계 제외 분류는 앱 전체 규칙대로 빠진다
+  // 저장된 반복 내역(지운 것 제외)과 예정 회차를 함께 센다. 합계 제외 분류는 앱 전체 규칙대로 빠진다.
+  // 반복 항목이 지워져 연결만 남은 내역은 반복이 아니라 일반 내역으로 본다
+  const ruleIds = new Set(rules.map((r) => r.id))
   const totals = summarize(
-    monthEntries.filter((e) => e.recurringRuleId !== null),
+    monthEntries.filter((e) => fromLiveRule(e, ruleIds)),
     categories,
   )
 

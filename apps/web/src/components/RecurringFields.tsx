@@ -5,6 +5,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useId } from 'react'
+import { recurringNote } from '../lib/recurringNote'
 
 interface Props {
   /** new: 새 내역(스위치로 켜고 끔, 주기 선택) / rule: 반복 항목 고치기(항상 켜짐, 주기·날짜 읽기 전용) */
@@ -15,8 +16,9 @@ interface Props {
   onEnabledChange: (enabled: boolean) => void
   frequency: Frequency
   onFrequencyChange: (frequency: Frequency) => void
-  /** 첫 회차(기준) 날짜 */
-  anchorDate: IsoDate
+  /** 첫 회차(기준) 날짜. 날짜 칸이 비어 있거나 잘못되면 null(반복 일정을 정할 수 없다는 안내만 보인다) */
+  anchorDate: IsoDate | null
+  today: IsoDate
   endMonth: YearMonth | null
   onEndMonthChange: (endMonth: YearMonth | null) => void
   /** 고를 수 있는 가장 이른 종료 달 */
@@ -39,6 +41,7 @@ export function RecurringFields({
   frequency,
   onFrequencyChange,
   anchorDate,
+  today,
   endMonth,
   onEndMonthChange,
   minEndMonth,
@@ -47,8 +50,9 @@ export function RecurringFields({
 }: Props) {
   const ids = useId()
   const open = mode === 'rule' || enabled
-  const anchorDay = Number(anchorDate.slice(8, 10))
-  const anchorMonth = anchorDate.slice(5, 7)
+  const anchor = anchorDate ?? today
+  const anchorDay = Number(anchor.slice(8, 10))
+  const anchorMonth = anchor.slice(5, 7)
   const minYear = Number(minEndMonth.slice(0, 4))
   const minMonth = Number(minEndMonth.slice(5, 7))
   const endYear = endMonth === null ? null : Number(endMonth.slice(0, 4))
@@ -63,9 +67,12 @@ export function RecurringFields({
     onEndMonthChange(`${year}-${pad2(month)}`)
   }
 
-  const hint = `${scheduleLabel({ frequency, anchorDate, endMonth })}에 기록돼요${
+  const hint = `${scheduleLabel({ frequency, anchorDate: anchor, endMonth })}에 기록돼요${
     frequency === 'monthly' && anchorDay >= 29 ? ' · 없는 달은 말일에 기록돼요' : ''
   }`
+
+  const note =
+    anchorDate === null ? null : recurringNote({ existing, anchorDate, today, pastCount })
 
   return (
     <section className="recurring" aria-label="반복">
@@ -84,7 +91,13 @@ export function RecurringFields({
         <p className="recurring-title">반복</p>
       )}
 
-      {open && (
+      {open && anchorDate === null && (
+        <div className="recurring-body">
+          <p className="recurring-note">날짜를 고르면 반복 일정을 정할 수 있어요</p>
+        </div>
+      )}
+
+      {open && anchorDate !== null && (
         <div className="recurring-body">
           {mode === 'new' && (
             <div className="type-toggle recurring-frequency" role="radiogroup" aria-label="반복 주기">
@@ -141,13 +154,7 @@ export function RecurringFields({
               {dateError}
             </p>
           )}
-          {existing
-            ? pastCount >= 2 && (
-                <p className="recurring-note">지난 회차 {pastCount - 1}건이 함께 기록돼요</p>
-              )
-            : pastCount >= 2 && (
-                <p className="recurring-note">지난 회차를 포함해 {pastCount}건이 바로 기록돼요</p>
-              )}
+          {note && <p className="recurring-note">{note}</p>}
         </div>
       )}
     </section>

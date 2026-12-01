@@ -623,6 +623,16 @@ describe('반복 회차 고치기·삭제', () => {
     expect(await ledger.listMonthEntries('2027-04', today)).toHaveLength(1)
   })
 
+  it('반복 항목을 지운 뒤 남은 미래 날짜 내역은 예정이 아니라 일반 내역처럼 센다', async () => {
+    // 11월 회차를 '이 내역만'으로 12월 20일로 옮겨 둔 뒤 반복을 끝내고 목록에서 지운 경우
+    await ledger.saveOccurrence(rule.id, '2026-11-25', { ...salary, date: '2026-12-20' })
+    await ledger.endRule(rule.id, today)
+    await ledger.removeRule(rule.id, today)
+    expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
+      expect.objectContaining({ date: '2026-12-20', recurringRuleId: rule.id, planned: false }),
+    ])
+  })
+
   it('시작 전인 반복을 끝내면 반복 항목이 통째로 없어진다', async () => {
     const future = await ledger.createRecurringRule(
       { frequency: 'monthly', endMonth: null, transaction: { ...salary, date: '2027-01-10' } },

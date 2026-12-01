@@ -8,3 +8,14 @@ import { isOccurrence, patternOf, type IsoDate, type RecurringRule } from '@gagy
 export function isOutsideSeries(rule: RecurringRule, occurrenceDate: IsoDate): boolean {
   return !isOccurrence(patternOf(rule), occurrenceDate)
 }
+
+/**
+ * 지금 있는 반복 항목에서 나온 내역인지. 반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다
+ * (목록의 '반복' 표시, 반복 항목 화면의 합계, 기록 화면이 모두 같은 기준을 쓴다)
+ */
+export function fromLiveRule(
+  entry: { recurringRuleId: string | null },
+  ruleIds: ReadonlySet<string>,
+): boolean {
+  return entry.recurringRuleId !== null && ruleIds.has(entry.recurringRuleId)
+}

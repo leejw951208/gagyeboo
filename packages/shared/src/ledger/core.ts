@@ -746,9 +746,14 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     /** 그 달의 내역 + 날짜가 오기 전인 반복 회차(예정, 저장하지 않고 계산) */
     async listMonthEntries(month: YearMonth, today: IsoDate): Promise<MonthEntry[]> {
       const state = await load()
+      // 반복 항목이 지워져 연결만 남은 내역은 일반 내역처럼 센다(예정으로 빼지 않는다)
+      const liveRules = new Set(state.recurringRules.map((r) => r.id))
       const stored: MonthEntry[] = alive(state)
         .filter((t) => isInMonth(t.date, month))
-        .map((t) => ({ ...t, planned: t.recurringRuleId !== null && t.date > today }))
+        .map((t) => ({
+          ...t,
+          planned: t.recurringRuleId !== null && liveRules.has(t.recurringRuleId) && t.date > today,
+        }))
       const existing = new Set(
         state.transactions
           .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)

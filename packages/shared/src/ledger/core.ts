@@ -169,7 +169,6 @@ function cleanText(value: string | null, max: number): string | null {
   return trimmed === '' ? null : trimmed.slice(0, max)
 }
 
-/** 반복 종료 달 검증. 만들 때와 옛 기록을 가져올 때 같이 쓴다 */
 /** 매월 말일 반복은 매월만, 첫 날짜는 그달 말일 */
 function checkMonthEnd(frequency: Frequency, anchorDate: IsoDate) {
   if (frequency !== 'monthly') throw new LedgerError('말일 반복은 매월만 고를 수 있어요.')
@@ -177,6 +176,7 @@ function checkMonthEnd(frequency: Frequency, anchorDate: IsoDate) {
   if (d !== daysInMonth(y, m)) throw new LedgerError('말일 반복은 첫 날짜를 그달 말일로 고르세요.')
 }
 
+/** 반복 종료 달 검증. 만들 때와 옛 기록을 가져올 때 같이 쓴다 */
 function checkEndMonth(frequency: Frequency, anchorDate: IsoDate, endMonth: YearMonth) {
   if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')
   if (frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {

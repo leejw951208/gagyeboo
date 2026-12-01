@@ -10,7 +10,6 @@ import {
   formatWon,
   isValidIsoDate,
   isVirtualEntry,
-  monthEndOf,
   monthLabel,
   monthOf,
   occurrencesBetween,
@@ -46,6 +45,7 @@ import {
 } from '../data/queries'
 import { entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
+import { recurringDate } from '../lib/recurringDate'
 import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
 /** 기록 화면을 무엇으로 여는지 */
@@ -159,7 +159,8 @@ export function EntrySheet({
   const [type, setType] = useState<TransactionType>(draft.type)
   const [amount, setAmount] = useState<number | null>(draft.amount)
   const [categoryId, setCategoryId] = useState<string | null>(draft.categoryId)
-  const [date, setDate] = useState(draft.date)
+  // 사용자가 고른 날짜. 실제로 쓰는 날짜(date)는 매월 말일 반복일 때만 그달 말일로 바뀐다
+  const [pickedDate, setPickedDate] = useState(draft.date)
   const [paymentMethod, setPaymentMethod] = useState(draft.paymentMethod)
   const [memo, setMemo] = useState(draft.memo)
   const [error, setError] = useState<string | null>(null)
@@ -176,8 +177,9 @@ export function EntrySheet({
   // 반복 등록 (새 내역, 반복이 아닌 내역 고치기)
   const [recurring, setRecurring] = useState(target.kind === 'new' && target.recurring)
   const [frequency, setFrequency] = useState<Frequency>('monthly')
-  // 매월 말일: 켜져 있는 동안 날짜는 늘 그달 말일로 맞춘다
+  // 매월 말일: 반복이 켜져 있는 동안 날짜는 고른 날짜의 그달 말일이다
   const [monthEnd, setMonthEnd] = useState(false)
+  const date = recurringDate(pickedDate, { recurring, monthEnd })
   const [endMonth, setEndMonth] = useState<YearMonth | null>(
     target.kind === 'rule' ? target.rule.endMonth : null,
   )
@@ -246,30 +248,19 @@ export function EntrySheet({
     return fitted < monthOf(anchor) ? null : fitted
   }
 
-  /** 매월 말일 반복이면 고른 날짜를 그달 말일로 맞춘다 */
-  const fitDate = (next: IsoDate, end: boolean, on: boolean) =>
-    on && end && isValidIsoDate(next) ? monthEndOf(next) : next
-
   function changeDate(next: IsoDate) {
-    const fitted = fitDate(next, monthEnd, recurring)
-    setDate(fitted)
-    setEndMonth((end) => fitEndMonth(end, fitted, frequency))
+    setPickedDate(next)
+    const anchor = recurringDate(next, { recurring, monthEnd })
+    setEndMonth((end) => fitEndMonth(end, anchor, frequency))
   }
 
   function changeSchedule(choice: ScheduleChoice) {
     const nextFrequency: Frequency = choice === 'yearly' ? 'yearly' : 'monthly'
     const nextMonthEnd = choice === 'monthEnd'
-    const fitted = fitDate(date, nextMonthEnd, recurring)
+    const anchor = recurringDate(pickedDate, { recurring, monthEnd: nextMonthEnd })
     setFrequency(nextFrequency)
     setMonthEnd(nextMonthEnd)
-    setDate(fitted)
-    setEndMonth((end) => fitEndMonth(end, fitted, nextFrequency))
-  }
-
-  function changeRecurring(on: boolean) {
-    setRecurring(on)
-    // 매월 말일을 골라 둔 채 다시 켜면 날짜를 다시 말일로 맞춘다
-    if (on) setDate((current) => fitDate(current, monthEnd, true))
+    setEndMonth((end) => fitEndMonth(end, anchor, nextFrequency))
   }
 
   function toggleAdding(open: boolean) {
@@ -683,7 +674,7 @@ export function EntrySheet({
             mode="new"
             existing={plainEntry}
             enabled={recurring}
-            onEnabledChange={changeRecurring}
+            onEnabledChange={setRecurring}
             frequency={frequency}
             monthEnd={monthEnd}
             onScheduleChange={changeSchedule}

@@ -793,6 +793,79 @@ describe('이미 적은 내역의 반복 켜고 끄기', () => {
   })
 })
 
+describe('매월 말일', () => {
+  const today = '2026-12-01'
+  const rent: TransactionInput = {
+    type: 'expense',
+    amount: 500_000,
+    date: '2026-11-30',
+    categoryId: 'expense-5',
+    paymentMethod: null,
+    memo: '월세',
+  }
+  let ids: number
+  let ledger: ReturnType<typeof createLedger>
+
+  beforeEach(() => {
+    ids = 0
+    ledger = createLedger(new MemoryStore(), {
+      now: () => new Date('2026-12-01T01:00:00Z'),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const datesOf = async (month: string, on = today) =>
+    (await ledger.listMonthEntries(month, on)).map((e) => `${e.date}:${e.planned}`).sort()
+
+  it('30일에 시작해도 다음 달부터 말일에 기록하고, 예정도 말일로 보인다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', monthEnd: true, endMonth: null, transaction: rent },
+      today,
+    )
+    expect(rule).toMatchObject({ anchorDate: '2026-11-30', monthEnd: true })
+    expect(await datesOf('2026-11')).toEqual(['2026-11-30:false'])
+    expect(await datesOf('2026-12')).toEqual(['2026-12-31:true'])
+    expect(await ledger.runRecurring('2027-03-01')).toBe(3) // 12/31, 1/31, 2/28
+    expect(await datesOf('2027-02', '2027-03-01')).toEqual(['2027-02-28:false'])
+  })
+
+  it('보내지 않으면 지금처럼 고른 날짜에 기록한다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: rent },
+      today,
+    )
+    expect(rule.monthEnd).toBe(false)
+    expect(await datesOf('2026-12')).toEqual(['2026-12-30:true'])
+  })
+
+  it('매월이 아니거나 첫 날짜가 말일이 아니면 거절한다', async () => {
+    await expect(
+      ledger.createRecurringRule(
+        { frequency: 'yearly', monthEnd: true, endMonth: null, transaction: rent },
+        today,
+      ),
+    ).rejects.toThrow('말일 반복은 매월만 고를 수 있어요.')
+    await expect(
+      ledger.createRecurringRule(
+        { frequency: 'monthly', monthEnd: true, endMonth: null, transaction: { ...rent, date: '2026-11-29' } },
+        today,
+      ),
+    ).rejects.toThrow('말일 반복은 첫 날짜를 그달 말일로 고르세요.')
+    expect(await ledger.listRecurringRules()).toEqual([])
+  })
+
+  it('이미 적은 내역도 매월 말일 반복으로 바꾼다', async () => {
+    const tx = await ledger.createTransaction(rent)
+    const rule = await ledger.makeRecurring(
+      tx.id,
+      { frequency: 'monthly', monthEnd: true, endMonth: null, transaction: rent },
+      today,
+    )
+    expect(rule.monthEnd).toBe(true)
+    expect(await datesOf('2026-12')).toEqual(['2026-12-31:true'])
+  })
+})
+
 describe('예정 내역', () => {
   const today = '2026-11-29'
   const salary: TransactionInput = {
@@ -1127,6 +1200,13 @@ describe('옛 기록 가져오기', () => {
   beforeEach(() => {
     server = new MemoryStore((type, index) => `server-${type}-${index}`)
     newIds = 0
+  })
+
+  it('말일 여부(monthEnd)가 없는 옛 반복은 말일 반복이 아닌 것으로 가져온다', async () => {
+    const local = await oldLedger()
+    for (const rule of local.recurringRules) delete (rule as Partial<RecurringRule>).monthEnd
+    await serverLedger().importState(local)
+    expect(server.state!.recurringRules.map((r) => r.monthEnd)).toEqual([false])
   })
 
   it('빈 장부에 옛 장부를 통째로 넣는다. 모든 id를 새로 만들고 참조는 그대로 잇는다', async () => {

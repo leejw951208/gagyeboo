@@ -71,12 +71,19 @@ describe('거래 입력', () => {
 })
 
 describe('반복 입력', () => {
-  it('주기와 종료 달을 본다. 종료는 빠지면 계속(null)', () => {
+  it('주기와 종료 달을 본다. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false', () => {
     expect(newRecurringRuleSchema.parse({ frequency: 'monthly', transaction: lunch })).toEqual({
       frequency: 'monthly',
       endMonth: null,
+      monthEnd: false,
       transaction: lunch,
     })
+    expect(
+      newRecurringRuleSchema.parse({ frequency: 'monthly', monthEnd: true, transaction: lunch }).monthEnd,
+    ).toBe(true)
+    expect(
+      firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'monthly', monthEnd: 'yes', transaction: lunch })),
+    ).toBe('말일 반복 여부를 확인하세요.')
     expect(
       firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'weekly', endMonth: null, transaction: lunch })),
     ).toBe('반복 주기를 고르세요.')
@@ -129,6 +136,7 @@ describe('옛 기록 가져오기', () => {
     frequency: 'monthly',
     anchorDate: '2026-09-25',
     endMonth: null,
+    monthEnd: false,
     values: [{ from: '2026-09-25', type: 'expense', amount: 500_000, categoryId: 'expense-1', paymentMethod: null, memo: null }],
     createdAt: stamp,
     updatedAt: stamp,
@@ -147,6 +155,11 @@ describe('옛 기록 가져오기', () => {
 
   it('지금 모양의 장부는 그대로 받는다', () => {
     expect(importLedgerSchema.parse(current)).toEqual(current)
+  })
+
+  it('말일 여부 칸이 없는 옛 반복은 말일 반복이 아닌 것(false)으로 맞춘다', () => {
+    const { monthEnd: _m, ...oldRule } = rule
+    expect(importLedgerSchema.parse({ ...current, recurringRules: [oldRule] })).toEqual(current)
   })
 
   it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복 칸 없음)은 지금 모양으로 맞춘다', () => {

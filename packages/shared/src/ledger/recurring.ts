@@ -19,6 +19,8 @@ export interface RecurrencePattern {
   anchorDate: IsoDate
   /** 이 달까지의 회차만 있다. null이면 계속 */
   endMonth: YearMonth | null
+  /** 매월 말일(매월에서만). 켜면 기준일의 '일' 대신 그달 말일에 기록한다 */
+  monthEnd?: boolean
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -37,13 +39,17 @@ function indexFor(p: RecurrencePattern, month: YearMonth): number {
 const withinEnd = (p: RecurrencePattern, date: IsoDate) =>
   p.endMonth === null || monthOf(date) <= p.endMonth
 
-/** k번째 회차(0이 첫 회차). 종료는 보지 않는다. 그달에 없는 날은 말일로 */
+/** k번째 회차(0이 첫 회차). 종료는 보지 않는다. 그달에 없는 날은 말일로, 매월 말일이면 늘 말일로 */
 export function occurrenceAt(p: RecurrencePattern, k: number): IsoDate {
   const [y, m, d] = parts(p.anchorDate)
   const month = p.frequency === 'monthly' ? addMonths(`${y}-${pad2(m)}`, k) : `${y + k}-${pad2(m)}`
   const [yy, mm] = month.split('-').map(Number)
-  return `${month}-${pad2(Math.min(d, daysInMonth(yy, mm)))}`
+  const last = daysInMonth(yy, mm)
+  return `${month}-${pad2(isMonthEnd(p) ? last : Math.min(d, last))}`
 }
+
+/** 매월 말일 반복인지(매년에는 쓰지 않는다) */
+export const isMonthEnd = (p: RecurrencePattern) => p.frequency === 'monthly' && p.monthEnd === true
 
 /** from~to(양 끝 포함) 사이의 회차. 첫 회차 이후, 종료 이내, 오름차순 */
 export function occurrencesBetween(p: RecurrencePattern, from: IsoDate, to: IsoDate): IsoDate[] {
@@ -87,6 +93,7 @@ export function periodLabel(frequency: Frequency, month: YearMonth): string {
 /** '매월 25일' / '매년 6월 30일' */
 export function scheduleLabel(p: RecurrencePattern): string {
   const [, m, d] = parts(p.anchorDate)
+  if (isMonthEnd(p)) return '매월 말일'
   return p.frequency === 'monthly' ? `매월 ${d}일` : `매년 ${m}월 ${d}일`
 }
 

@@ -177,6 +177,8 @@ describe('옛 기록 가져오기 API', () => {
     expect(rule).toEqual({
       ...local.recurringRules[0],
       id: expect.stringMatching(UUID),
+      // 옛 브라우저 저장소에는 말일 여부 칸이 없다. 말일 반복이 아닌 것으로 옮긴다
+      monthEnd: false,
       values: [
         { ...local.recurringRules[0].values[0], categoryId: id('주거·관리비') },
         { ...local.recurringRules[0].values[1], categoryId: id('반려동물') },

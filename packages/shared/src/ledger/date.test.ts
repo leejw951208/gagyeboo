@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  monthEndOf,
   addMonths,
   calendarWeeks,
   dayLabel,
@@ -86,5 +87,14 @@ describe('calendarWeeks', () => {
     expect(weeks[0][0]).toBeNull()
     expect(weeks[0][1]).toBe('2027-02-01')
     expect(weeks.at(-1)).toEqual(['2027-02-28', null, null, null, null, null, null])
+  })
+})
+
+describe('monthEndOf', () => {
+  it('그달의 말일로 맞춘다(2월은 윤년이면 29일)', () => {
+    expect(monthEndOf('2026-11-05')).toBe('2026-11-30')
+    expect(monthEndOf('2026-12-31')).toBe('2026-12-31')
+    expect(monthEndOf('2027-02-01')).toBe('2027-02-28')
+    expect(monthEndOf('2028-02-10')).toBe('2028-02-29')
   })
 })

@@ -74,6 +74,8 @@ export interface RecurringRule {
   anchorDate: IsoDate
   /** 이 달까지의 회차만 있다. 매년은 '종료 연도-기준 월'. null이면 계속 */
   endMonth: YearMonth | null
+  /** 매월 말일 반복(매월만). 켜져 있으면 anchorDate는 그달 말일이고 회차는 매달 말일이다. 만든 뒤에는 바꾸지 않는다 */
+  monthEnd: boolean
   /** from 오름차순. 첫 원소의 from은 anchorDate */
   values: RuleValues[]
   createdAt: string
@@ -83,6 +85,8 @@ export interface RecurringRule {
 /** 기록 화면에서 반복을 켜고 저장할 때. 첫 회차 날짜는 transaction.date */
 export interface NewRecurringInput {
   frequency: Frequency
+  /** 매월 말일 반복. 빠지면 false(고른 날짜의 '일'에 기록) */
+  monthEnd?: boolean
   endMonth: YearMonth | null
   transaction: TransactionInput
 }

@@ -1,4 +1,4 @@
-import { date, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, date, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { categories, transactionType } from './categories.js'
 
 /** 반복 주기. 매주는 두지 않는다 */
@@ -6,13 +6,15 @@ export const recurringFrequency = pgEnum('recurring_frequency', ['monthly', 'yea
 
 /**
  * 반복 항목. id는 장부 코어가 만든다.
- * 회차는 anchor_date에서 계산하고(그달에 없는 날은 말일), end_month(`YYYY-MM`)가 있으면 그 달까지만 있다
+ * 회차는 anchor_date에서 계산하고(그달에 없는 날은 말일), end_month(`YYYY-MM`)가 있으면 그 달까지만 있다.
+ * month_end면(매월만) 회차는 매달 말일이다
  */
 export const recurringRules = pgTable('recurring_rules', {
   id: uuid().primaryKey(),
   frequency: recurringFrequency().notNull(),
   anchorDate: date('anchor_date', { mode: 'string' }).notNull(),
   endMonth: text('end_month'),
+  monthEnd: boolean('month_end').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 })

@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_rules" ADD COLUMN "month_end" boolean DEFAULT false NOT NULL;

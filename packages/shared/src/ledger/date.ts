@@ -72,6 +72,12 @@ export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate()
 }
 
+/** 그달의 말일 */
+export function monthEndOf(date: IsoDate): IsoDate {
+  const [y, m] = date.split('-').map(Number)
+  return `${date.slice(0, 7)}-${pad2(daysInMonth(y, m))}`
+}
+
 /** 1년 전 같은 날. 2월 29일은 전년 2월 28일 */
 export function oneYearBefore(date: IsoDate): IsoDate {
   const [y, m, d] = date.split('-').map(Number)

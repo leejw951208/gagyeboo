@@ -20,13 +20,25 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createApiLedger } from './apiLedger'
-import { moveLocalRecords, type LocalRecords, type MoveStorage } from './moveLocal'
+import { browserStorage, moveLocalRecords, type LocalRecords, type MoveStorage } from './moveLocal'
+import { withOfflineCache } from './offlineCache'
+import {
+  OUTBOX_KEY,
+  createOutboxFlusher,
+  putInOutbox,
+  readOutbox,
+  removeFromOutbox,
+  watchOutbox,
+  type OutboxItem,
+} from './outbox'
 import { EVENTS_URL, watchServerEvents } from './serverEvents'
 
 // 데이터는 모두 TanStack Query로 서버 장부 API에서 읽는다(apiLedger.ts).
 // 다른 기기가 바꾸면 서버의 변경 알림(SSE)을 받아 다시 불러온다(useServerEvents).
+// 오프라인 입력: 분류·결제수단·자주 쓴 분류는 기기에도 두어 서버에 닿지 못할 때 꺼내 쓰고(offlineCache.ts),
+// 연결 오류로 저장하지 못한 새 내역은 보낼 줄에 두었다가 연결되면 보낸다(outbox.ts, useOutbox).
 
 const ledger = createApiLedger()
 
@@ -44,7 +56,11 @@ export const ledgerKeys = {
 }
 
 export function useCategories() {
-  const query = useQuery({ queryKey: ledgerKeys.categories, queryFn: ledger.listCategories })
+  const query = useQuery({
+    queryKey: ledgerKeys.categories,
+    // 서버에 닿지 못하면 마지막으로 받은 목록(기록 시트를 쓸 수 있게)
+    queryFn: () => withOfflineCache(browserStorage(), 'categories', ledger.listCategories)(),
+  })
   const byId = useMemo(
     () => new Map<string, Category>((query.data ?? []).map((c) => [c.id, c])),
     [query.data],
@@ -210,21 +226,121 @@ export function useRemoveRule() {
   return useLedgerMutation((ruleId: string) => ledger.removeRule(ruleId, todayKST()))
 }
 
+/** 자주 쓴 분류. 서버에 닿지 못하면 마지막으로 받은 것 */
 export function useCategoryUsage() {
-  return useQuery({ queryKey: ledgerKeys.usage, queryFn: ledger.categoryUsage })
+  return useQuery({
+    queryKey: ledgerKeys.usage,
+    queryFn: () => withOfflineCache(browserStorage(), 'usage', ledger.categoryUsage)(),
+  })
 }
 
+/** 지금까지 쓴 결제수단. 서버에 닿지 못하면 마지막으로 받은 것 */
 export function usePaymentMethods() {
-  return useQuery({ queryKey: ledgerKeys.paymentMethods, queryFn: ledger.paymentMethods })
+  return useQuery({
+    queryKey: ledgerKeys.paymentMethods,
+    queryFn: () => withOfflineCache(browserStorage(), 'paymentMethods', ledger.paymentMethods)(),
+  })
 }
+
+/**
+ * 내역 저장. 새 내역(create)은 화면이 정한 id로 만든다: 응답만 못 받아 다시 보내도(보낼 줄) 서버에 하나만 생긴다.
+ * 고치기(update)는 그 내역 id로
+ */
+export type SaveTransactionInput =
+  | { kind: 'create'; id: string; input: TransactionInput }
+  | { kind: 'update'; id: string; input: TransactionInput }
 
 export function useSaveTransaction() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: { id: string | null; input: TransactionInput }) =>
-      id === null ? ledger.createTransaction(input) : ledger.updateTransaction(id, input),
+    mutationFn: ({ kind, id, input }: SaveTransactionInput) =>
+      kind === 'create' ? ledger.createTransaction(input, id) : ledger.updateTransaction(id, input),
     onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
   })
+}
+
+export interface Outbox {
+  /** 보낼 줄(넣은 순서) */
+  items: OutboxItem[]
+  /** 보내는 중인지('지금 보내기' 버튼) */
+  flushing: boolean
+  /** 줄에 넣는다. 같은 id면 그 자리에서 바꾸고 거절 문구를 지운다. 기기 저장소를 못 쓰면 false */
+  put(id: string, input: TransactionInput): boolean
+  /** 줄에서 뺀다('지우기') */
+  remove(id: string): void
+  /** 지금 보낸다. 이미 보내는 중이면 그 흐름에 맡긴다 */
+  flush(): void
+}
+
+/**
+ * 오프라인 입력의 보낼 줄(outbox.ts). 앱이 켜질 때·online·다시 보일 때·줄이 비지 않은 동안 30초마다 보내고,
+ * 변경 알림(SSE)이 다시 붙을 때는 useServerEvents의 onConnected로 flush를 넘겨받아 보낸다.
+ * 보낸 것이 있으면 장부 쿼리를 다시 불러온 뒤 줄을 다시 읽는다(서버 내역이 보일 때 보내기 전 줄이 사라지게).
+ * 같은 브라우저의 다른 탭이 줄을 바꾸면(storage 이벤트) 따라 읽는다
+ */
+export function useOutbox(): Outbox {
+  const client = useQueryClient()
+  const [storage] = useState(browserStorage)
+  const [items, setItems] = useState(() => readOutbox(storage))
+  const [flushing, setFlushing] = useState(false)
+  const refresh = useCallback(() => setItems(readOutbox(storage)), [storage])
+
+  const flushOutbox = useMemo(
+    () =>
+      storage &&
+      createOutboxFlusher({
+        storage,
+        send: (item) => ledger.createTransaction(item.input, item.id),
+        onDone: (result) => {
+          if (result.sent === 0) refresh()
+          else void client.invalidateQueries({ queryKey: ledgerKeys.all }).finally(refresh)
+        },
+      }),
+    [storage, client, refresh],
+  )
+
+  const flush = useCallback(() => {
+    if (!flushOutbox || readOutbox(storage).length === 0) return
+    setFlushing(true)
+    void flushOutbox().finally(() => setFlushing(false))
+  }, [flushOutbox, storage])
+
+  useEffect(() => {
+    if (!storage) return
+    const stop = watchOutbox({
+      flush,
+      hasItems: () => readOutbox(storage).length > 0,
+      win: window,
+      page: document,
+    })
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === OUTBOX_KEY || event.key === null) refresh()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      stop()
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [storage, flush, refresh])
+
+  const put = useCallback(
+    (id: string, input: TransactionInput) => {
+      const ok = putInOutbox(storage, id, input)
+      refresh()
+      return ok
+    },
+    [storage, refresh],
+  )
+
+  const remove = useCallback(
+    (id: string) => {
+      removeFromOutbox(storage, id)
+      refresh()
+    },
+    [storage, refresh],
+  )
+
+  return { items, flushing, put, remove, flush }
 }
 
 export function useCreateCategory() {
@@ -320,14 +436,21 @@ export function useMoveLocalRecords(storage: MoveStorage) {
 /**
  * 서버의 변경 알림(SSE)을 듣고, 바뀌었다고 하면 장부 쿼리를 모두 다시 불러온다.
  * 앱이 다시 보일 때마다 연결을 새로 열고 장부 쿼리를 다시 불러온다(백그라운드에서 얼어 있던 연결 대신).
+ * onConnected는 연결이 열릴 때마다(다시 붙을 때 포함) 부른다. 보낼 줄을 보내는 데 쓴다
  */
-export function useServerEvents(client: QueryClient) {
+export function useServerEvents(client: QueryClient, onConnected?: () => void) {
+  // 연결을 새로 열지 않고 최신 함수를 부르게 한다
+  const connected = useRef(onConnected)
+  useEffect(() => {
+    connected.current = onConnected
+  }, [onConnected])
   useEffect(
     () =>
       watchServerEvents(
         () => new EventSource(EVENTS_URL),
         () => void client.invalidateQueries({ queryKey: ledgerKeys.all }),
         document,
+        () => connected.current?.(),
       ),
     [client],
   )

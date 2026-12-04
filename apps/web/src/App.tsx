@@ -7,6 +7,7 @@ import {
   summarize,
   type CategoryMap,
   type IsoDate,
+  type MonthEntry,
   type Transaction,
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
@@ -28,6 +29,8 @@ import { MonthSummary } from './components/MonthSummary'
 import { TransactionCalendar } from './components/TransactionCalendar'
 import { TransactionList } from './components/TransactionList'
 import { MoveLocalBanner } from './components/MoveLocalBanner'
+import { OutboxBanner, QueuedNotice } from './components/OutboxBanner'
+import { PendingSheet } from './components/PendingSheet'
 import { PickBar } from './components/PickBar'
 import { TrashNotice } from './components/TrashNotice'
 import { TrashSheet } from './components/TrashSheet'
@@ -39,6 +42,7 @@ import {
   useCategoryUsage,
   useDeleteTransactions,
   useMonthEntries,
+  useOutbox,
   usePaymentMethods,
   useRecurringRules,
   useServerEvents,
@@ -47,6 +51,7 @@ import {
 import { newAlertCount, readSeenAt, seenAtOnOpen, writeSeenAt } from './lib/alerts'
 import { transactionsToCsv } from './lib/csv'
 import { NO_FILTER, filterEntries, filterSummary, isFiltering, type EntryFilter } from './lib/entryFilter'
+import { isPendingEntry, pendingEntries } from './lib/pending'
 import { canPick, pickedIds, togglePick } from './lib/picking'
 
 type Panel = 'list' | 'allocation' | 'stats'
@@ -64,7 +69,9 @@ function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: 
 }
 
 export default function App() {
-  useServerEvents(useQueryClient())
+  // 오프라인 입력의 보낼 줄. 변경 알림(SSE)이 다시 붙으면 서버에 닿은 것이라 그때도 보낸다
+  const outbox = useOutbox()
+  useServerEvents(useQueryClient(), outbox.flush)
   const today = useToday()
 
   const currentMonth = monthOf(today)
@@ -95,6 +102,11 @@ export default function App() {
     null,
   )
   const closeTrashNotice = useCallback(() => setTrashed(null), [])
+  // 누른 보내기 전 내역(보낼 줄의 id). 작은 시트로 지우기·고쳐서 다시 보내기
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null)
+  // 새 내역을 보낼 줄에 넣었다는 안내('연결되면 보낼게요.'). key는 다시 넣을 때 안내를 처음부터 띄우려는 것
+  const [queuedKey, setQueuedKey] = useState<number | null>(null)
+  const closeQueuedNotice = useCallback(() => setQueuedKey(null), [])
   const deleteMany = useDeleteTransactions()
   // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
   const [returnToRecurring, setReturnToRecurring] = useState(false)
@@ -117,6 +129,8 @@ export default function App() {
   const currentAllocation = useAllocation(currentMonth).data?.allocation ?? null
   // 화면의 바탕(분류·이 달 내역·반복)을 못 불러오면 알린다. 서버가 꺼져 있으면 연결 안내가 나온다
   const loadError = [categories, entriesQuery, rulesQuery].find((q) => q.error)?.error ?? null
+  // 분류 목록을 한 번도 받지 못한 기기(기기에 둔 목록도 없음). 기록 시트가 적을 수 없다고 알린다
+  const needsServer = categories.data === undefined && categories.isError
 
   // 이번 달 알림. 다른 기기가 기록해 변경 알림(SSE)으로 다시 불러오면 목록·배지도 다시 계산된다
   const alerts = useMemo(
@@ -154,9 +168,14 @@ export default function App() {
   // 내역 칸(목록·달력)에 보이는 내역. 왼쪽 월 요약·분배·통계는 거르지 않은 entries를 쓴다
   const filtering = isFiltering(filter)
   const shown = filtering ? filterEntries(entries, filter, ruleIds) : entries
-  const shownSummary = filtering ? filterSummary(shown, categories.byId) : null
+  // 보내기 전 내역(보낼 줄)은 내역 칸에만 더한다. 월 요약·분배·통계·알림·CSV는 서버 내역(entries)만 받고,
+  // 목록·달력의 일별 합계와 거른 요약은 보내기 전 내역을 세지 않는다(lib/pending.ts countsInTotals)
+  const pendingRows = pendingEntries(outbox.items, month, entries)
+  const displayed = [...shown, ...(filtering ? filterEntries(pendingRows, filter, ruleIds) : pendingRows)]
+  const shownSummary = filtering ? filterSummary(displayed, categories.byId) : null
+  const pendingItem = outbox.items.find((item) => item.id === pendingOpen) ?? null
 
-  // 여러 건 지우기는 거른 목록에서 고른다(보이는 것만 지운다)
+  // 여러 건 지우기는 거른 목록에서 고른다(보이는 것만 지운다). 예정·보내기 전 내역은 고를 수 없다
   const toDelete = picked ? pickedIds(shown, picked) : []
 
   /** 고르기를 끝낸다. 달을 바꾸거나 다른 탭·달력으로 가도 푼다 */
@@ -174,6 +193,12 @@ export default function App() {
         setTrashed({ ids, message: `${ids.length}건을 휴지통으로 옮겼어요`, key: Date.now() })
       },
     })
+  }
+
+  /** 내역 줄을 눌렀을 때: 보내기 전 내역이면 작은 시트, 아니면 기록 시트로 고친다 */
+  function openEntry(entry: MonthEntry) {
+    if (isPendingEntry(entry)) setPendingOpen(entry.id)
+    else setEditing({ kind: 'entry', entry })
   }
 
   function switchPanel(next: Panel) {
@@ -345,6 +370,7 @@ export default function App() {
               paymentMethods={paymentMethods.data ?? []}
             />
           )}
+          <OutboxBanner items={outbox.items} flushing={outbox.flushing} onFlush={outbox.flush} />
           {shownSummary && (
             // 거른 내역 N건 · 지출 X원 · 수입 Y원 · 필터 지우기. 좁으면 · 자리에서 줄을 바꾼다
             <p className="filter-summary">
@@ -361,10 +387,10 @@ export default function App() {
           )}
           {listView === 'list' ? (
             <TransactionList
-              transactions={shown}
+              transactions={displayed}
               categories={categories.byId}
               ruleIds={ruleIds}
-              onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+              onSelect={openEntry}
               picked={picked}
               onTogglePick={(entry) => setPicked((current) => current && togglePick(current, entry))}
               filtered={filtering}
@@ -373,7 +399,7 @@ export default function App() {
             <TransactionCalendar
               month={month}
               today={today}
-              transactions={shown}
+              transactions={displayed}
               categories={categories.byId}
               ruleIds={ruleIds}
               filtered={filtering}
@@ -385,7 +411,7 @@ export default function App() {
                     : `${month}-01`
               }
               onSelectDay={setPickedDay}
-              onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+              onSelect={openEntry}
               onAdd={(date) => setEditing({ kind: 'new', recurring: false, date })}
             />
           )}
@@ -440,9 +466,10 @@ export default function App() {
         </button>
       )}
 
-      {(picked || trashed) && (
-        // 되돌리기 안내와 고르기 막대를 아래에 쌓는다. 기록 버튼이 보일 때는 그 위로 올린다
+      {(picked || trashed || queuedKey !== null) && (
+        // 보낼 줄 안내·되돌리기 안내와 고르기 막대를 아래에 쌓는다. 기록 버튼이 보일 때는 그 위로 올린다
         <div className="float-stack" data-raised={!picked}>
+          {queuedKey !== null && <QueuedNotice key={queuedKey} onDone={closeQueuedNotice} />}
           {trashed && (
             <TrashNotice
               key={trashed.key}
@@ -487,6 +514,19 @@ export default function App() {
             setTrashed({ ids: [id], message: '이 회차를 건너뛰었어요', key: Date.now() })
           }
           onPaste={() => setPasting(true)}
+          outbox={outbox}
+          onQueued={() => setQueuedKey(Date.now())}
+          needsServer={needsServer}
+        />
+      )}
+
+      {pendingItem && (
+        <PendingSheet
+          item={pendingItem}
+          categories={categories.byId}
+          onDelete={() => outbox.remove(pendingItem.id)}
+          onEdit={() => setEditing({ kind: 'pending', item: pendingItem })}
+          onClose={() => setPendingOpen(null)}
         />
       )}
 

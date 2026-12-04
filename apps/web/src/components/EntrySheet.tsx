@@ -19,6 +19,7 @@ import {
   patternOf,
   periodLabel,
   scheduleLabel,
+  uuidV4,
   valuesAt,
   withRo,
   type Category,
@@ -31,6 +32,8 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { isConnectionError } from '../data/apiLedger'
+import type { OutboxItem } from '../data/outbox'
 import {
   useCreateCategory,
   useCreateRecurring,
@@ -58,11 +61,30 @@ export interface EntryPrefill {
   paymentMethod: string | null
 }
 
-/** 기록 화면을 무엇으로 여는지 */
+/**
+ * 기록 화면을 무엇으로 여는지. pending은 보내기 전 내역(보낼 줄)의 '고쳐서 다시 보내기':
+ * 고치면 같은 id로 다시 줄에 넣고 바로 보내 본다
+ */
 export type EntryTarget =
   | { kind: 'new'; recurring: boolean; date?: IsoDate; prefill?: EntryPrefill }
   | { kind: 'entry'; entry: MonthEntry }
   | { kind: 'rule'; rule: RecurringRule }
+  | { kind: 'pending'; item: OutboxItem }
+
+/** 보낼 줄(오프라인 입력). 넣지 못하면(기기 저장소를 못 씀) put이 false */
+export interface EntryOutbox {
+  put(id: string, input: TransactionInput): boolean
+  flush(): void
+}
+
+/** 처음부터 서버에 한 번도 닿지 못한 기기: 기기에 둔 분류 목록도 없어 적을 수 없다 */
+const NEEDS_SERVER = '서버에 한 번 연결된 뒤에 쓸 수 있어요.'
+/** 연결 오류로 새 내역을 보낼 줄에 넣고 시트를 닫을 때 안내 */
+export const QUEUED_NOTICE = '연결되면 보낼게요.'
+/** 반복 등록은 보낼 줄에 넣지 않는다 */
+const RECURRING_OFFLINE = '반복 등록은 연결된 뒤에 할 수 있어요.'
+/** 고친 보내기 전 내역을 기기 저장소에 다시 넣지 못했을 때 */
+const REQUEUE_FAILED = '이 기기에 저장하지 못했어요. 다시 해 주세요.'
 
 interface Props {
   target: EntryTarget
@@ -78,6 +100,15 @@ interface Props {
   onSkipped?: (id: string) => void
   /** 새 기록 머리의 '문자 붙여넣기'. 주면 버튼을 보이고, 누르면 이 시트를 닫고 붙여넣기 시트로 간다 */
   onPaste?: () => void
+  /**
+   * 보낼 줄. 주면 새 내역(일반 지출·수입)을 연결 오류로 저장하지 못했을 때 줄에 넣고 시트를 닫는다.
+   * 보내기 전 내역 고치기(pending)는 같은 id로 다시 넣고 바로 보내 본다
+   */
+  outbox?: EntryOutbox
+  /** 새 내역을 보낼 줄에 넣고 닫았을 때('연결되면 보낼게요.' 안내) */
+  onQueued?: () => void
+  /** 분류 목록을 한 번도 받지 못했다(처음부터 연결 안 된 기기). 적을 수 없다고 알린다 */
+  needsServer?: boolean
 }
 
 const QUICK_AMOUNTS = [
@@ -99,6 +130,18 @@ interface Draft {
 }
 
 function initialDraft(target: EntryTarget, today: IsoDate): Draft {
+  if (target.kind === 'pending') {
+    const { input } = target.item
+    return {
+      type: input.type,
+      amount: input.amount,
+      categoryId: input.categoryId,
+      date: input.date,
+      paymentMethod: input.paymentMethod ?? '',
+      memo: input.memo ?? '',
+      merchant: input.merchant ?? '',
+    }
+  }
   if (target.kind === 'entry') {
     const { entry } = target
     return {
@@ -152,6 +195,9 @@ export function EntrySheet({
   onSaved,
   onSkipped,
   onPaste,
+  outbox,
+  onQueued,
+  needsServer = false,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -162,7 +208,11 @@ export function EntrySheet({
 
   const entry = target.kind === 'entry' ? target.entry : null
   const ruleTarget = target.kind === 'rule' ? target.rule : null
+  const pendingItem = target.kind === 'pending' ? target.item : null
   const isNew = target.kind === 'new'
+  // 새 내역의 id. 화면이 정해 보내므로, 응답을 못 받아 보낼 줄에서 다시 보내도 서버에 하나만 생긴다.
+  // 시트를 연 동안 같은 id를 쓴다(저장을 다시 눌러도 하나). 보내기 전 내역은 그 id 그대로
+  const [newId] = useState(() => pendingItem?.id ?? uuidV4())
   // 반복 항목에서 나온 내역(저장됐든 예정이든). 반복 항목이 목록에서 지워졌으면 일반 내역처럼 고친다
   const series =
     entry?.recurringRuleId && entry.occurrenceDate
@@ -189,7 +239,10 @@ export function EntrySheet({
   const [draft] = useState(() => initialDraft(target, today))
   const [type, setType] = useState<TransactionType>(draft.type)
   const [amount, setAmount] = useState<number | null>(draft.amount)
-  const [categoryId, setCategoryId] = useState<string | null>(draft.categoryId)
+  // 보내기 전 내역의 분류가 그 사이 지워졌으면(서버가 거절한 까닭) 다시 고르게 비운다
+  const [categoryId, setCategoryId] = useState<string | null>(() =>
+    pendingItem && !categories.some((c) => c.id === draft.categoryId) ? null : draft.categoryId,
+  )
   // 사용자가 고른 날짜. 실제로 쓰는 날짜(date)는 매월 말일 반복일 때만 그달 말일로 바뀐다
   const [pickedDate, setPickedDate] = useState(draft.date)
   const [paymentMethod, setPaymentMethod] = useState(draft.paymentMethod)
@@ -355,8 +408,22 @@ export function EntrySheet({
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    if (needsServer) {
+      setError(NEEDS_SERVER)
+      return
+    }
     const input = readInput()
     if (!input) return
+    if (pendingItem) {
+      // 보내기 전 내역 고치기: 같은 id로 줄에 다시 넣고(거절 문구는 지워진다) 바로 보내 본다
+      if (!outbox?.put(pendingItem.id, input)) {
+        setError(REQUEUE_FAILED)
+        return
+      }
+      outbox.flush()
+      done(input.date)
+      return
+    }
     if (ruleTarget) {
       // 내용을 하나라도 바꿨을 때만 다음 회차부터 '이후 모두'. 종료만 바꿨으면 미리 고친 회차는 그대로 둔다
       const { date: _date, merchant: _merchant, ...content } = input
@@ -388,15 +455,37 @@ export function EntrySheet({
       return
     }
     if (isNew && recurring) {
+      // 반복 등록은 보낼 줄에 넣지 않는다(오프라인 입력은 새 일반 내역만)
       createRecurring.mutate(
         { frequency, monthEnd, endMonth, transaction: input },
-        { onSuccess: () => done(input.date), onError: fail },
+        {
+          onSuccess: () => done(input.date),
+          onError: (err) => (isConnectionError(err) ? setError(RECURRING_OFFLINE) : fail(err)),
+        },
+      )
+      return
+    }
+    if (entry) {
+      save.mutate(
+        { kind: 'update', id: entry.id, input },
+        { onSuccess: (saved) => done(saved.date), onError: fail },
       )
       return
     }
     save.mutate(
-      { id: entry?.id ?? null, input },
-      { onSuccess: (saved) => done(saved.date), onError: fail },
+      { kind: 'create', id: newId, input },
+      {
+        onSuccess: (saved) => done(saved.date),
+        onError: (err) => {
+          // 서버에 닿지 못했으면 보낼 줄에 넣고 닫는다. 기기 저장소를 못 쓰면 지금처럼 오류 문구만
+          if (isConnectionError(err) && outbox?.put(newId, input)) {
+            onQueued?.()
+            done(input.date)
+            return
+          }
+          fail(err)
+        },
+      },
     )
   }
 
@@ -535,7 +624,9 @@ export function EntrySheet({
                 ? '반복 내역 고치기'
                 : entry
                   ? '내역 고치기'
-                  : '새 내역'}
+                  : pendingItem
+                    ? '보내기 전 내역 고치기'
+                    : '새 내역'}
           </h2>
           <div className="sheet-head-actions">
             {/* 반복 등록·'직접 입력'으로 연 새 기록에는 두지 않는다 */}
@@ -645,6 +736,11 @@ export function EntrySheet({
 
         <fieldset className="chips">
           <legend className="field-label">분류</legend>
+          {needsServer && (
+            <p className="inline-error chips-unavailable" role="alert">
+              {NEEDS_SERVER}
+            </p>
+          )}
           {choices.map((category) => {
             // 아이콘이 없는 분류(직접 만든 분류)는 첫 글자 대신 이름만 둔다
             const icon = categoryStyle(category).icon
@@ -871,7 +967,13 @@ export function EntrySheet({
               </button>
             )}
             <button type="submit" className="primary-button" disabled={busy}>
-              {recurring ? '반복 등록' : entry ? '고친 내용 저장' : '저장'}
+              {recurring
+                ? '반복 등록'
+                : entry
+                  ? '고친 내용 저장'
+                  : pendingItem
+                    ? '다시 보내기'
+                    : '저장'}
             </button>
           </footer>
         )}

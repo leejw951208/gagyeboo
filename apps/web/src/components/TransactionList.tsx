@@ -5,10 +5,11 @@ import {
   type CategoryMap,
   type MonthEntry,
 } from '@gagyeboo/shared/ledger'
+import { countsInTotals } from '../lib/pending'
 import { TransactionRow } from './TransactionRow'
 
 interface Props {
-  /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
+  /** 예정(planned) 반복 회차와 보내기 전 내역도 함께 온다. 표시와 함께 보이고 일별 합계에서 빠진다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
   /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
@@ -33,7 +34,7 @@ export function TransactionList({
   onTogglePick,
   filtered = false,
 }: Props) {
-  const days = groupByDay(transactions, categories, (e) => !e.planned)
+  const days = groupByDay(transactions, categories, countsInTotals)
 
   if (days.length === 0 && filtered) {
     return (

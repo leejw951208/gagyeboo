@@ -15,9 +15,22 @@ interface Props {
   /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
   ruleIds: ReadonlySet<string>
   onSelect: (entry: MonthEntry) => void
+  /**
+   * 여러 건 지우기로 고르는 중이면 고른 내역 id. 줄마다 체크 칸이 생기고, 줄을 누르면 고치기 대신 고르기가 바뀐다.
+   * 예정 내역은 고를 수 없다. 없으면(달력의 그날 내역 등) 고르지 않는다
+   */
+  picked?: ReadonlySet<string> | null
+  onTogglePick?: (entry: MonthEntry) => void
 }
 
-export function TransactionList({ transactions, categories, ruleIds, onSelect }: Props) {
+export function TransactionList({
+  transactions,
+  categories,
+  ruleIds,
+  onSelect,
+  picked = null,
+  onTogglePick,
+}: Props) {
   const days = groupByDay(transactions, categories, (e) => !e.planned)
 
   if (days.length === 0) {
@@ -48,36 +61,55 @@ export function TransactionList({ transactions, categories, ruleIds, onSelect }:
               const kind = amountKind(tx, categories)
               const excluded = kind === 'excluded'
               const isIncome = kind === 'income'
+              const rowClass = `row${tx.planned ? ' row-planned' : ''}`
+              const content = (
+                <>
+                  <span className="row-main">
+                    <span className="row-category">{category?.name ?? '분류 없음'}</span>
+                    {tx.planned ? (
+                      <span className="tag tag-planned">예정</span>
+                    ) : (
+                      fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
+                    )}
+                    {excluded && <span className="tag">합계 제외</span>}
+                  </span>
+                  {(tx.memo || tx.paymentMethod) && (
+                    <span className="row-sub">
+                      {tx.memo && <span>{tx.memo}</span>}
+                      {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
+                    </span>
+                  )}
+                  <span className="row-amount amount" data-kind={kind}>
+                    <span className="sr-only">
+                      {tx.planned ? '예정 ' : ''}
+                      {isIncome ? '수입' : '지출'}{' '}
+                    </span>
+                    {isIncome ? '+' : ''}
+                    {formatWon(tx.amount)}
+                  </span>
+                </>
+              )
+              if (picked) {
+                const checked = picked.has(tx.id)
+                return (
+                  <li key={tx.id}>
+                    <label className={`${rowClass} row-pick`} data-picked={checked}>
+                      <input
+                        type="checkbox"
+                        className="row-check"
+                        checked={checked}
+                        disabled={tx.planned}
+                        onChange={() => onTogglePick?.(tx)}
+                      />
+                      {content}
+                    </label>
+                  </li>
+                )
+              }
               return (
                 <li key={tx.id}>
-                  <button
-                    type="button"
-                    className={`row${tx.planned ? ' row-planned' : ''}`}
-                    onClick={() => onSelect(tx)}
-                  >
-                    <span className="row-main">
-                      <span className="row-category">{category?.name ?? '분류 없음'}</span>
-                      {tx.planned ? (
-                        <span className="tag tag-planned">예정</span>
-                      ) : (
-                        fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
-                      )}
-                      {excluded && <span className="tag">합계 제외</span>}
-                    </span>
-                    {(tx.memo || tx.paymentMethod) && (
-                      <span className="row-sub">
-                        {tx.memo && <span>{tx.memo}</span>}
-                        {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
-                      </span>
-                    )}
-                    <span className="row-amount amount" data-kind={kind}>
-                      <span className="sr-only">
-                        {tx.planned ? '예정 ' : ''}
-                        {isIncome ? '수입' : '지출'}{' '}
-                      </span>
-                      {isIncome ? '+' : ''}
-                      {formatWon(tx.amount)}
-                    </span>
+                  <button type="button" className={rowClass} onClick={() => onSelect(tx)}>
+                    {content}
                   </button>
                 </li>
               )

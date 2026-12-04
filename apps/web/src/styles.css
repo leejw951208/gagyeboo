@@ -24,6 +24,10 @@
   --switch-off: #d1d6db;
   --backdrop: rgb(25 31 40 / 0.45);
   --fab-shadow: 0 8px 18px -8px rgb(29 78 216 / 0.55);
+  /* 아래에 떠 있는 먹색 막대(고르기 막대·되돌리기 안내)와 그 위의 글자색 */
+  --float-shadow: 0 12px 28px -12px rgb(25 31 40 / 0.6);
+  --accent-on-ink: #9cb8ff;
+  --danger-on-ink: #ffa3a9;
 
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
     'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
@@ -474,6 +478,38 @@ button:disabled {
   color: var(--ink-soft);
 }
 
+/* 여러 건 지우기로 고르는 중: 줄 앞에 체크 칸, 고른 줄은 옅은 파랑 */
+.row-pick {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'check main amount'
+    'check sub amount';
+  column-gap: 12px;
+  cursor: pointer;
+}
+
+.row-check {
+  grid-area: check;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
+.row-pick[data-picked='true'] {
+  background: var(--accent-soft);
+}
+
+/* 예정 내역은 고를 수 없다 */
+.row-pick.row-planned {
+  cursor: default;
+}
+
+.row-pick.row-planned:hover {
+  background: none;
+}
+
 /* ── 분류별 지출 ────────────────────────────── */
 
 .shares {
@@ -538,6 +574,31 @@ button:disabled {
   justify-content: flex-end;
   gap: 12px;
   margin-top: 4px;
+}
+
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 여러 건 지우기 '선택'. 고르는 중이면 눌린 모양 */
+.pick-toggle {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pick-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .calendar {
@@ -1005,6 +1066,96 @@ button:disabled {
 .record-button:focus-visible {
   outline-color: var(--ink);
   outline-offset: 3px;
+}
+
+/* ── 고르기 막대·되돌리기 안내 ──────────────── */
+
+/* 아래 가운데에 쌓는다. 기록 버튼이 보일 때(data-raised)는 좁은 화면에서 그 위로 올린다 */
+.float-stack {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 16px;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.float-stack[data-raised='true'] {
+  bottom: calc(86px + env(safe-area-inset-bottom));
+}
+
+.pick-bar,
+.toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--on-accent);
+  box-shadow: var(--float-shadow);
+  animation: sheet-in 180ms ease-out;
+}
+
+.pick-bar {
+  padding: 8px 8px 8px 18px;
+}
+
+.pick-count {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pick-delete {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pick-cancel {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.pick-error {
+  flex-basis: 100%;
+  padding-bottom: 6px;
+  color: var(--danger-on-ink);
+  font-size: 13px;
+}
+
+.toast {
+  padding: 6px 6px 6px 18px;
+  font-size: 14px;
+}
+
+.toast-text {
+  flex: 1;
+}
+
+.toast-action {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--accent-on-ink);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 /* ── 마우스 반짝이 ──────────────────────────── */
@@ -1661,6 +1812,12 @@ button:disabled {
     height: 56px;
     border-radius: 28px;
   }
+
+  /* 넓은 화면에서는 기록 버튼(오른쪽 아래)과 겹치지 않아 올리지 않는다 */
+  .float-stack,
+  .float-stack[data-raised='true'] {
+    bottom: 40px;
+  }
 }
 
 @media (min-width: 1200px) {
@@ -1704,7 +1861,9 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet[open] {
+  .sheet[open],
+  .pick-bar,
+  .toast {
     animation: none;
   }
 
@@ -1936,4 +2095,70 @@ button:disabled {
   background: var(--accent-soft);
   color: var(--ink-soft);
   font-size: 13px;
+}
+
+/* ── 휴지통 ─────────────────────────────────── */
+
+.trash-empty {
+  padding: 24px 4px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.trash-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+/* 내역 목록의 줄과 같은 모양(.row-main·.row-sub)에 오른쪽 '되살리기' */
+.trash-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'main amount action'
+    'sub amount action';
+  align-items: center;
+  column-gap: 12px;
+  min-height: 56px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.trash-memo {
+  padding-left: 10px;
+  border-left: 1px solid var(--rule);
+}
+
+.trash-amount {
+  grid-area: amount;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.trash-amount[data-kind='income'] {
+  color: var(--income);
+}
+
+.trash-amount[data-kind='expense'] {
+  color: var(--danger);
+}
+
+.trash-amount[data-kind='excluded'] {
+  color: var(--ink-soft);
+}
+
+.trash-restore {
+  grid-area: action;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }

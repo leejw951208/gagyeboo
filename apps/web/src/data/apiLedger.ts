@@ -109,6 +109,9 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
     createTransaction: (input) => call('POST', '/transactions', input),
     updateTransaction: (id, input) => call('PATCH', `/transactions/${seg(id)}`, input),
     deleteTransaction: (id) => call('DELETE', `/transactions/${seg(id)}`),
+    listTrash: () => get('/transactions/trash'),
+    deleteTransactions: (ids) => call('POST', '/transactions/delete', { ids }),
+    restoreTransactions: (ids) => call('POST', '/transactions/restore', { ids }),
 
     importState: (local) => call('POST', '/import', local),
   }

@@ -95,6 +95,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 분류 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
 | 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 반복 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
 | 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id`, `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
+| 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
@@ -109,6 +110,8 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 지출·수입 기록: 금액 → 분류 → 저장. 빠른 금액 버튼(+1천 / +5천 / +1만), 자주 쓴 분류가 앞에 옴
 - 날짜(기본 오늘, 한국 시간), 결제수단 라벨(선택), 메모(선택)
 - 내역 고치기, 삭제(휴지통 방식으로 `deletedAt`만 기록)
+- 여러 건 지우기: 목록 보기의 '선택'으로 여러 건을 골라 한 번에 휴지통으로, 지운 뒤 6초 동안 '되돌리기'
+- 휴지통: 왼쪽 '휴지통'에서 지운 내역을 보고 줄마다 되살리기(휴지통 비우기는 없음)
 - 월별 내역: 날짜별로 묶고 일별 합계 표시, 지난달·다음 달 이동
 - 이번 달 합계: 수입 / 지출 / 남은 돈, 지난달 대비 지출 증감
 - 분류별 지출 비중

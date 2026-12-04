@@ -312,6 +312,23 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
 
+  /**
+   * id 목록이 가리키는 저장된 내역(휴지통 포함). 같은 id는 한 번으로 본다.
+   * 없는 id가 하나라도 있으면 not_found. skipVirtual이면 계산한 예정 회차 id는 저장된 적이 없으니 건너뛴다
+   */
+  function storedByIds(state: LedgerState, ids: readonly string[], skipVirtual: boolean): Transaction[] {
+    const byId = new Map(state.transactions.map((t) => [t.id, t]))
+    const found: Transaction[] = []
+    for (const id of new Set(ids)) {
+      const tx = byId.get(id)
+      if (tx) found.push(tx)
+      else if (!(skipVirtual && isVirtualEntry({ id }))) {
+        throw new LedgerError('없는 내역입니다.', 'not_found')
+      }
+    }
+    return found
+  }
+
   /** 같은 유형 맨 뒤 순서 */
   function nextSortOrder(state: LedgerState, type: TransactionType): number {
     const orders = state.categories.filter((c) => c.type === type).map((c) => c.sortOrder)
@@ -1046,6 +1063,47 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       if (tx.deletedAt !== null) return
       tx.deletedAt = now().toISOString()
+      await save(state)
+    },
+
+    /**
+     * 휴지통: 지운 내역(반복 회차 포함). 지운 시각이 늦은 순서이고,
+     * 같은 시각(한 번에 지운 것)이면 거래일이 늦은 것부터
+     */
+    async listTrash(): Promise<Transaction[]> {
+      const trashed = (await load()).transactions.filter((t) => t.deletedAt !== null)
+      return trashed.sort(
+        (a, b) =>
+          Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!) ||
+          (a.date < b.date ? 1 : a.date > b.date ? -1 : 0),
+      )
+    },
+
+    /**
+     * 여러 건을 한 번에 휴지통으로 보낸다(같은 시각). 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 not_found.
+     * 이미 휴지통인 내역은 그대로 두고, 계산한 예정 회차 id는 건너뛴다(deleteTransaction과 같다).
+     * 저장된 반복 회차는 그 회차만 휴지통으로 가고 반복은 계속된다. 휴지통 회차는 다시 채우지 않으므로 건너뛴 회차가 된다
+     */
+    async deleteTransactions(ids: readonly string[]): Promise<void> {
+      const state = await load()
+      const targets = storedByIds(state, ids, true).filter((t) => t.deletedAt === null)
+      if (targets.length === 0) return
+      const stamp = now().toISOString()
+      for (const t of targets) t.deletedAt = stamp
+      await save(state)
+    },
+
+    /**
+     * 휴지통에서 되살린다(deletedAt을 비운다. 내용과 수정 시각은 지우기 전 그대로).
+     * 없는 id(계산한 예정 회차 id 포함)가 하나라도 있으면 아무것도 바꾸지 않고 not_found.
+     * 이미 살아 있는 내역은 그대로 둔다(두 기기가 같이 되살려도 오류가 아니게).
+     * 같은 회차는 휴지통에 있어도 다시 만들지 않으므로, 반복 회차를 되살려도 회차가 겹치지 않는다
+     */
+    async restoreTransactions(ids: readonly string[]): Promise<void> {
+      const state = await load()
+      const targets = storedByIds(state, ids, false).filter((t) => t.deletedAt !== null)
+      if (targets.length === 0) return
+      for (const t of targets) t.deletedAt = null
       await save(state)
     },
 

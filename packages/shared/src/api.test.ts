@@ -5,6 +5,7 @@ import {
   newRecurringRuleSchema,
   ruleContentSchema,
   saveAllocationSchema,
+  transactionIdsSchema,
   transactionInputSchema,
   updateRecurringRuleSchema,
   yearMonthSchema,
@@ -67,6 +68,25 @@ describe('거래 입력', () => {
     const { date: _d, ...content } = lunch
     expect(ruleContentSchema.parse(content)).toEqual(content)
     expect(ruleContentSchema.safeParse(lunch).success).toBe(false)
+  })
+})
+
+describe('여러 건 지우기·되살리기의 id 목록', () => {
+  it('1~500개의 문자열을 받고, 같은 id는 한 번으로 본다', () => {
+    expect(transactionIdsSchema.parse({ ids: ['a', 'b', 'a'] })).toEqual({ ids: ['a', 'b'] })
+    const many = Array.from({ length: 500 }, (_, i) => `id-${i}`)
+    expect(transactionIdsSchema.parse({ ids: many }).ids).toHaveLength(500)
+  })
+
+  it('비었거나 모양이 틀리면 내역을 고르라고, 500개를 넘으면 한도를 알린다', () => {
+    for (const bad of [{ ids: [] }, {}, { ids: 'a' }, { ids: [1] }, { ids: [null] }, ['a'], null]) {
+      expect(firstMessage(transactionIdsSchema.safeParse(bad))).toBe('내역을 고르세요.')
+    }
+    const tooMany = Array.from({ length: 501 }, (_, i) => `id-${i}`)
+    expect(firstMessage(transactionIdsSchema.safeParse({ ids: tooMany }))).toBe(
+      '한 번에 500건까지 할 수 있어요.',
+    )
+    expect(transactionIdsSchema.safeParse({ ids: ['a'], all: true }).success).toBe(false)
   })
 })
 

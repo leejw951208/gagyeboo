@@ -1,6 +1,13 @@
 import type { LedgerState, RuleContent, TransactionInput } from '@gagyeboo/shared/ledger'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, CONNECTION_ERROR, createApiLedger, isConnectionError, type ApiLedger } from './apiLedger'
+import {
+  ApiError,
+  CONNECTION_ERROR,
+  REQUEST_TIMEOUT_MS,
+  createApiLedger,
+  isConnectionError,
+  type ApiLedger,
+} from './apiLedger'
 
 // 서버 API 클라이언트: 장부 코어와 같은 함수를 부르면 맞는 경로·메서드·본문으로 요청하는지,
 // 오류 응답의 message를 그대로 던지는지 fetch를 흉내 내어 본다
@@ -266,6 +273,30 @@ describe('서버 API 클라이언트', () => {
       '서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.',
     )
     expect(CONNECTION_ERROR).toBe('서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.')
+  })
+
+  it('응답이 정해 둔 시간 안에 오지 않으면 요청을 끊고 연결 오류로 본다(집 밖에서 내부 주소로 보낼 때)', async () => {
+    vi.useFakeTimers()
+    try {
+      // 끊기 전까지 답하지 않는 fetch. 끊기면(abort) 브라우저처럼 거절한다
+      const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      )
+      const pending = createApiLedger(fetch)
+        .listCategories()
+        .catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1)
+      expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      const error = await pending
+      expect(error).toMatchObject({ message: CONNECTION_ERROR, status: null })
+      expect(isConnectionError(error)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('중간(개발 프록시 등)에서 문구 없이 5xx로 끊기면 연결 실패로 알린다', async () => {

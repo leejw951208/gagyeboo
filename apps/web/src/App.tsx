@@ -301,7 +301,7 @@ export default function App() {
             <h2 id="h-categories" className="panel-title">
               분류별 지출
             </h2>
-            <CategoryBreakdown transactions={txs} categories={categories.byId} />
+            <CategoryBreakdown month={month} transactions={txs} categories={categories.byId} />
           </section>
         </div>
       </main>

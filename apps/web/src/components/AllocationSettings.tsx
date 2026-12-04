@@ -4,6 +4,7 @@ import {
   formatNumber,
   formatWon,
   parseAmountInput,
+  showsDaily,
   type Allocation,
   type Category,
   type IsoDate,
@@ -29,6 +30,8 @@ interface DraftGroup {
   name: string
   amount: number
   categoryIds: string[]
+  /** 하루 금액 보기. 값이 없던 예전 항목은 보이는 그대로(생활비만 켜짐)로 시작한다 */
+  daily: boolean
 }
 
 /** 칩을 눌러 옮길 곳을 고르는 중인 분류. from은 지금 묶인 항목 key(묶지 않았으면 null) */
@@ -43,13 +46,22 @@ const toDraft = (allocation: Allocation, expenseIds: ReadonlySet<string>): Draft
     key: g.id,
     ...g,
     categoryIds: g.categoryIds.filter((id) => expenseIds.has(id)),
+    daily: showsDaily(g),
   }))
 
-const snapshot = (groups: readonly DraftGroup[]) =>
-  JSON.stringify(groups.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds })))
+/** 저장할 모양. 하루 금액 보기는 늘 값을 담아 보낸다 */
+const toInput = ({ id, name, amount, categoryIds, daily }: DraftGroup) => ({
+  id,
+  name,
+  amount,
+  categoryIds,
+  daily,
+})
+
+const snapshot = (groups: readonly DraftGroup[]) => JSON.stringify(groups.map(toInput))
 
 /**
- * 분배 설정: 항목 이름·계획 금액·묶은 분류를 고친다. 모든 변경은 임시로 두었다가
+ * 분배 설정: 항목 이름·계획 금액·하루 금액 보기·묶은 분류를 고친다. 모든 변경은 임시로 두었다가
  * `저장` 한 번에 이번 달부터 적용한다. 지난달 분배는 그대로 남는다.
  */
 export function AllocationSettings({ allocation, categories, readOnly, today, onClose }: Props) {
@@ -120,7 +132,8 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     if (!key) return
     const group = groups.find((g) => g.key === key)
     const name = apply ? draftName.trim() : (group?.name ?? '')
-    const untouched = group && group.amount === 0 && group.categoryIds.length === 0
+    const untouched =
+      group && group.amount === 0 && group.categoryIds.length === 0 && !group.daily
     if (group && group.id === null && name === '' && untouched) {
       setGroups((prev) => prev.filter((g) => g.key !== key))
     } else if (apply) {
@@ -146,7 +159,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     closeEdit(true)
     newKeys.current += 1
     const key = `new-${newKeys.current}`
-    setGroups((prev) => [...prev, { key, id: null, name: '', amount: 0, categoryIds: [] }])
+    setGroups((prev) => [...prev, { key, id: null, name: '', amount: 0, categoryIds: [], daily: false }])
     setEditingKey(key)
     setDraftName('')
     setPicking(null)
@@ -176,10 +189,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   function submit() {
     if (save.isPending) return
     save.mutate(
-      {
-        groups: current.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds })),
-        today,
-      },
+      { groups: current.map(toInput), today },
       { onSuccess: close, onError: (err) => setError(err.message) },
     )
   }
@@ -311,30 +321,42 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
                   )}
                 </div>
 
-                <label className="alloc-amount">
-                  <span>계획</span>
-                  <input
-                    inputMode="numeric"
-                    autoComplete="off"
-                    aria-label={`${label} 계획 금액`}
-                    placeholder="0"
-                    readOnly={readOnly}
-                    value={group.amount === 0 ? '' : formatNumber(group.amount)}
-                    onChange={(event) => {
-                      const next = parseAmountInput(event.target.value)
-                      if (next === undefined) {
-                        setAmountError({
-                          key: group.key,
-                          message: `금액은 ${formatWon(MAX_AMOUNT)}까지 입력할 수 있어요.`,
-                        })
-                        return
-                      }
-                      setAmountError(null)
-                      update(group.key, { amount: next ?? 0 })
-                    }}
-                  />
-                  <span>원</span>
-                </label>
+                <div className="alloc-amount-line">
+                  <label className="alloc-amount">
+                    <span>계획</span>
+                    <input
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-label={`${label} 계획 금액`}
+                      placeholder="0"
+                      readOnly={readOnly}
+                      value={group.amount === 0 ? '' : formatNumber(group.amount)}
+                      onChange={(event) => {
+                        const next = parseAmountInput(event.target.value)
+                        if (next === undefined) {
+                          setAmountError({
+                            key: group.key,
+                            message: `금액은 ${formatWon(MAX_AMOUNT)}까지 입력할 수 있어요.`,
+                          })
+                          return
+                        }
+                        setAmountError(null)
+                        update(group.key, { amount: next ?? 0 })
+                      }}
+                    />
+                    <span>원</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="toggle-chip"
+                    aria-pressed={group.daily}
+                    aria-label={`${label} 하루 금액 보기`}
+                    disabled={readOnly}
+                    onClick={() => update(group.key, { daily: !group.daily })}
+                  >
+                    하루 금액 보기
+                  </button>
+                </div>
                 {amountError?.key === group.key && (
                   <p className="inline-error" role="alert">
                     {amountError.message}

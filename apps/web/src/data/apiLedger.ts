@@ -43,6 +43,15 @@ async function errorOf(res: Response): Promise<ApiError> {
   return new ApiError(`${UNREADABLE} (${res.status})`, res.status)
 }
 
+/**
+ * 서버에 닿지 못한 오류인지: 응답이 없었거나(fetch 실패), 중간(개발 프록시 등)이 문구 없이 5xx로 끊었을 때.
+ * 서버가 답한 거절(4xx)·오류는 아니다. 새 내역을 보낼 줄에 넣을지, 기기에 둔 목록을 쓸지 정할 때 본다
+ */
+export function isConnectionError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  return error.status === null || (error.status >= 500 && error.message === CONNECTION_ERROR)
+}
+
 /** fetch는 브라우저 것을 쓴다. 테스트는 흉내 낸 것을 넘긴다 */
 export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)): ApiLedger {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -112,7 +121,9 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
 
     categoryUsage: () => get('/category-usage'),
     paymentMethods: () => get('/payment-methods'),
-    createTransaction: (input) => call('POST', '/transactions', input),
+    // 화면이 id를 정했으면 본문에 함께 보낸다. 같은 id로 다시 보내도 서버에 하나만 생긴다
+    createTransaction: (input, id) =>
+      call('POST', '/transactions', id === undefined ? input : { ...input, id }),
     updateTransaction: (id, input) => call('PATCH', `/transactions/${seg(id)}`, input),
     deleteTransaction: (id) => call('DELETE', `/transactions/${seg(id)}`),
     searchEntries: (query) => get(`/transactions/search?${new URLSearchParams({ q: query })}`),

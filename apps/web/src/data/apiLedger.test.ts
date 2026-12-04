@@ -66,6 +66,9 @@ const reads: Case[] = [
 const writes: Case[] = [
   ['분류 추가', (l) => l.createCategory({ type: 'expense', name: '간식' }), 'POST', '/api/categories', { type: 'expense', name: '간식' }],
   ['분류 고치기', (l) => l.updateCategory('c-1', { name: '식료품' }), 'PATCH', '/api/categories/c-1', { name: '식료품' }],
+  ['분류 아이콘·색 고르기', (l) => l.updateCategory('c-1', { icon: '🍜', color: 'red' }), 'PATCH', '/api/categories/c-1', { icon: '🍜', color: 'red' }],
+  // null은 빠뜨리지 않고 그대로 보내야 서버가 기본 모양으로 되돌린다
+  ['분류 기본 모양으로', (l) => l.updateCategory('c-1', { icon: null, color: null }), 'PATCH', '/api/categories/c-1', { icon: null, color: null }],
   ['내역 추가', (l) => l.createTransaction(lunch), 'POST', '/api/transactions', lunch],
   ['내역 고치기', (l) => l.updateTransaction('t-1', lunch), 'PATCH', '/api/transactions/t-1', lunch],
   [

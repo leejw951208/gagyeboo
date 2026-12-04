@@ -146,10 +146,6 @@ export function AllocationPanel({ month, currentMonth, today, entries, onOpenSet
           </button>
         </div>
       )}
-
-      <button type="button" className="text-button allocation-settings-open" onClick={onOpenSettings}>
-        분배 설정
-      </button>
     </div>
   )
 }

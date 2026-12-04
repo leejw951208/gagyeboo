@@ -139,8 +139,24 @@ describe('분배 저장', () => {
 
 describe('옛 기록 가져오기', () => {
   const stamp = '2026-10-01T00:00:00.000Z'
-  const category = { id: 'expense-1', type: 'expense', name: '식비', sortOrder: 0, excludeFromTotal: false }
-  const salary = { id: 'income-1', type: 'income', name: '급여', sortOrder: 0, excludeFromTotal: false }
+  const category = {
+    id: 'expense-1',
+    type: 'expense',
+    name: '식비',
+    sortOrder: 0,
+    excludeFromTotal: false,
+    icon: '🍜',
+    color: 'red',
+  }
+  const salary = {
+    id: 'income-1',
+    type: 'income',
+    name: '급여',
+    sortOrder: 0,
+    excludeFromTotal: false,
+    icon: null,
+    color: null,
+  }
   const tx = {
     ...lunch,
     categoryId: 'expense-1',
@@ -175,6 +191,14 @@ describe('옛 기록 가져오기', () => {
 
   it('지금 모양의 장부는 그대로 받는다', () => {
     expect(importLedgerSchema.parse(current)).toEqual(current)
+  })
+
+  it('아이콘·색 칸이 없는 옛 분류는 기본 모양(null)으로 맞춘다', () => {
+    const { icon: _i, color: _c, ...oldCategory } = category
+    expect(importLedgerSchema.parse({ ...current, categories: [oldCategory, salary] })).toEqual({
+      ...current,
+      categories: [{ ...category, icon: null, color: null }, salary],
+    })
   })
 
   it('말일 여부 칸이 없는 옛 반복은 말일 반복이 아닌 것(false)으로 맞춘다', () => {
@@ -212,6 +236,8 @@ describe('옛 기록 가져오기', () => {
       { ...current, transactions: [{ ...tx, amount: 1.5 }] },
       { ...current, transactions: [{ ...tx, createdAt: undefined }] },
       { ...current, categories: [{ ...category, type: 'transfer' }] },
+      { ...current, categories: [{ ...category, icon: 1 }] },
+      { ...current, categories: [{ ...category, color: 'crimson' }] },
       { ...current, recurringRules: [{ ...rule, values: undefined }] },
       { ...current, allocations: [{ ...allocation, groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
     ]
@@ -220,5 +246,8 @@ describe('옛 기록 가져오기', () => {
     }
     const rules = { ...current, transactions: [{ ...tx, amount: -1, date: '2026-02-30', categoryId: 'nope' }] }
     expect(importLedgerSchema.safeParse(rules).success).toBe(true)
+    // 목록 밖의 아이콘도 모양(글자)은 맞다. 장부 코어가 '아이콘을 목록에서 고르세요.'로 막는다
+    const icon = { ...current, categories: [{ ...category, icon: '밥' }, salary] }
+    expect(importLedgerSchema.safeParse(icon).success).toBe(true)
   })
 })

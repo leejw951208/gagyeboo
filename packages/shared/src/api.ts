@@ -1,6 +1,6 @@
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
 import { z } from 'zod'
-import { transactionTypeSchema } from './categories.js'
+import { categoryColorSchema, transactionTypeSchema } from './categories.js'
 import { allocations } from './db/schema/allocations.js'
 import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
@@ -117,6 +117,12 @@ const IMPORT_SHAPE_ERROR = '옮길 기록을 읽을 수 없어요.'
 const importCategorySchema = createSelectSchema(categories, {
   id: z.string(),
   type: transactionTypeSchema,
+  // 아이콘·색이 생기기 전 데이터에는 두 칸이 없다(= 기본 모양). 아이콘이 목록에 있는지는 장부 코어가 본다
+  icon: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  color: categoryColorSchema.nullish().transform((v) => v ?? null),
 }).omit({ createdAt: true })
 
 const importTransactionSchema = createSelectSchema(transactions, {

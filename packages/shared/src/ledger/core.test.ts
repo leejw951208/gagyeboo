@@ -10,6 +10,8 @@ import {
 import type {
   AllocationGroup,
   AllocationGroupInput,
+  Category,
+  CategoryPatch,
   LedgerState,
   RecurringRule,
   RuleContent,
@@ -57,7 +59,11 @@ describe('freshLedgerState', () => {
       name: '외식',
       sortOrder: 1,
       excludeFromTotal: false,
+      icon: null,
+      color: null,
     })
+    // 기본 분류도 아이콘·색은 비워 둔다(null = 이름표로 정한 기본 모양)
+    expect(state.categories.every((c) => c.icon === null && c.color === null)).toBe(true)
     expect(state.categories.filter((c) => c.excludeFromTotal).map((c) => c.id)).toEqual(['expense-12'])
     const other = freshLedgerState((type, index) => `${type}:${index}`)
     expect(other.categories.find((c) => c.name === '급여')?.id).toBe('income:0')
@@ -199,6 +205,8 @@ describe('createLedger', () => {
       type: 'expense',
       name: '커피',
       excludeFromTotal: false,
+      icon: null,
+      color: null,
     })
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     expect(expenses.at(-1)?.id).toBe('id-1')
@@ -269,6 +277,53 @@ describe('createLedger', () => {
 
   it('없는 분류는 고칠 수 없다', async () => {
     await expect(make().updateCategory('nope', { name: '새 이름' })).rejects.toThrow('없는 분류')
+  })
+
+  it('아이콘·색을 따로 고르고, null로 기본 모양으로 되돌린다. 다른 칸은 그대로', async () => {
+    const ledger = make()
+    const iconOnly = await ledger.updateCategory('expense-1', { icon: '🍜' })
+    expect(iconOnly).toMatchObject({ name: '식비', excludeFromTotal: false, icon: '🍜', color: null })
+    const both = await ledger.updateCategory('expense-1', { color: 'red' })
+    expect(both).toMatchObject({ icon: '🍜', color: 'red' })
+    expect((await ledger.listCategories()).find((c) => c.id === 'expense-1')).toMatchObject({
+      icon: '🍜',
+      color: 'red',
+    })
+    // 이름을 바꿔도 고른 모양은 그대로
+    expect(await ledger.updateCategory('expense-1', { name: '식료품' })).toMatchObject({
+      icon: '🍜',
+      color: 'red',
+    })
+    expect(await ledger.updateCategory('expense-1', { icon: null })).toMatchObject({
+      icon: null,
+      color: 'red',
+    })
+    expect(await ledger.updateCategory('expense-1', { icon: null, color: null })).toMatchObject({
+      name: '식료품',
+      icon: null,
+      color: null,
+    })
+  })
+
+  it('목록 밖의 아이콘·색은 저장하지 않는다(invalid)', async () => {
+    const ledger = make()
+    const before = copy(store.state ?? (await store.load()))
+    for (const [patch, message] of [
+      [{ icon: '밥' }, '아이콘을 목록에서 고르세요.'],
+      [{ icon: '' }, '아이콘을 목록에서 고르세요.'],
+      [{ icon: '🍽' }, '아이콘을 목록에서 고르세요.'],
+      [{ color: 'crimson' }, '색을 목록에서 고르세요.'],
+      [{ color: '#ff0000' }, '색을 목록에서 고르세요.'],
+      // 하나라도 틀리면 아무것도 바꾸지 않는다
+      [{ name: '식료품', icon: '🍜', color: 'Red' }, '색을 목록에서 고르세요.'],
+    ] as const) {
+      const error = await ledger
+        .updateCategory('expense-1', patch as CategoryPatch)
+        .catch((e: unknown) => e)
+      expect(error, message).toBeInstanceOf(LedgerError)
+      expect(error, message).toMatchObject({ kind: 'invalid', message })
+    }
+    expect(store.state).toEqual(before)
   })
 })
 
@@ -1304,9 +1359,9 @@ describe('분배', () => {
     expect(started.groups.every((g) => g.amount === 0)).toBe(true)
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     const byName = (name: string) => expenses.find((c) => c.name === name)
-    expect(byName('투자')).toMatchObject({ excludeFromTotal: true })
+    expect(byName('투자')).toMatchObject({ excludeFromTotal: true, icon: null, color: null })
     expect(byName('비상금')).toBeUndefined()
-    expect(byName('용돈')).toMatchObject({ excludeFromTotal: false })
+    expect(byName('용돈')).toMatchObject({ excludeFromTotal: false, icon: null, color: null })
     const group = (name: string) => started.groups.find((g) => g.name === name)!
     expect(group('생활비').categoryIds).toContain('expense-1')
     expect(group('고정비').categoryIds).toEqual(['expense-5', 'expense-6'])
@@ -1530,6 +1585,19 @@ describe('옛 기록 가져오기', () => {
     newIds = 0
   })
 
+  it('아이콘·색 칸이 없는 옛 분류는 기본 모양(null)으로, 고른 값은 그대로 가져온다', async () => {
+    const local = await oldLedger()
+    for (const c of local.categories) {
+      delete (c as Partial<Category>).icon
+      delete (c as Partial<Category>).color
+    }
+    local.categories[0] = { ...local.categories[0], icon: '🍜', color: 'red' }
+    await serverLedger().importState(local)
+    const saved = server.state!.categories
+    expect(saved[0]).toMatchObject({ name: '식비', icon: '🍜', color: 'red' })
+    expect(saved.slice(1).every((c) => c.icon === null && c.color === null)).toBe(true)
+  })
+
   it('말일 여부(monthEnd)가 없는 옛 반복은 말일 반복이 아닌 것으로 가져온다', async () => {
     const local = await oldLedger()
     for (const rule of local.recurringRules) delete (rule as Partial<RecurringRule>).monthEnd
@@ -1643,6 +1711,8 @@ describe('옛 기록 가져오기', () => {
       ['이미 있는 분류예요.', (s) => (s.categories[1].name = ' 식비 ')],
       ['같은 id가 여러 번 있어요.', (s) => (s.categories[1].id = s.categories[0].id)],
       ['분류 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
+      ['아이콘을 목록에서 고르세요.', (s) => (s.categories[0].icon = '밥')],
+      ['색을 목록에서 고르세요.', (s) => (s.categories[0].color = 'crimson' as 'red')],
       [
         '분류가 하나는 있어야 해요.',
         (s) => {

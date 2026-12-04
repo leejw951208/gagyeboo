@@ -37,6 +37,8 @@ const categoryRow = (c: Category): typeof categories.$inferInsert => ({
   name: c.name,
   sortOrder: c.sortOrder,
   excludeFromTotal: c.excludeFromTotal,
+  icon: c.icon,
+  color: c.color,
 })
 
 const ruleRow = (r: RecurringRule): typeof recurringRules.$inferInsert => ({
@@ -213,6 +215,8 @@ export class DbLedgerStore implements LedgerStore {
         name: categories.name,
         sortOrder: categories.sortOrder,
         excludeFromTotal: categories.excludeFromTotal,
+        icon: categories.icon,
+        color: categories.color,
       })
       .from(categories)
       .orderBy(

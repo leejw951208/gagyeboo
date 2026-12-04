@@ -88,6 +88,7 @@ describe('장부 API', () => {
         categoryId: dining,
         paymentMethod: '신한카드',
         memo: null,
+        merchant: null,
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: tx.createdAt,
@@ -150,6 +151,40 @@ describe('장부 API', () => {
       const { paymentMethod: _p, memo: _m, ...rest } = lunch(dining)
       const tx = await addTransaction(rest as TransactionInput)
       expect(tx).toMatchObject({ paymentMethod: null, memo: null })
+    })
+
+    it('가맹점은 다듬어 DB에 저장한다. 고치기 본문에 없으면 그대로, null이면 지운다', async () => {
+      const dining = await categoryId('외식')
+      const tx = await addTransaction({ ...lunch(dining), merchant: '  스타벅스 강남점 ' })
+      expect(tx.merchant).toBe('스타벅스 강남점')
+      const stored = async () =>
+        (await db.select({ merchant: transactions.merchant }).from(transactions).where(eq(transactions.id, tx.id)))[0]
+          .merchant
+      expect(await stored()).toBe('스타벅스 강남점')
+      // 가맹점 칸이 없는 화면(예전 화면)의 고치기는 가맹점을 건드리지 않는다
+      const kept: Transaction = (
+        await http().patch(`/api/transactions/${tx.id}`).send({ ...lunch(dining), amount: 15_000 }).expect(200)
+      ).body
+      expect(kept).toMatchObject({ amount: 15_000, merchant: '스타벅스 강남점' })
+      expect(await stored()).toBe('스타벅스 강남점')
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), merchant: '스타벅스' })
+        .expect(200)
+      expect(await stored()).toBe('스타벅스')
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), merchant: null })
+        .expect(200)
+      expect(await stored()).toBeNull()
+      expect((await entries('2026-11'))[0].merchant).toBeNull()
+      // 직접 적은 내역(가맹점을 보내지 않음)은 가맹점이 없다
+      expect((await addTransaction(lunch(dining))).merchant).toBeNull()
+      await fails(
+        http().post('/api/transactions').send({ ...lunch(dining), merchant: 1 }),
+        400,
+        '가맹점을 확인하세요.',
+      )
     })
 
     it('없는 내역은 고치거나 지우면 404, 휴지통 내역은 고치면 400·지우면 204', async () => {
@@ -337,6 +372,15 @@ describe('장부 API', () => {
       expect(await found('12,000')).toEqual([lunch.id, market.id])
       expect(await found(' 장보기 ')).toEqual([market.id])
       expect((await search('없는 말').expect(200)).body).toEqual({ items: [], total: 0 })
+    })
+
+    it('가맹점으로도 찾는다(대소문자 무시)', async () => {
+      const dining = await categoryId('외식')
+      const base = { type: 'expense' as const, categoryId: dining, paymentMethod: null, memo: null }
+      const coffee = await addTransaction({ ...base, amount: 4_500, date: '2026-11-03', merchant: 'Starbucks 강남점' })
+      await addTransaction({ ...base, amount: 4_500, date: '2026-11-04', memo: '커피' })
+      expect(await found('starbucks')).toEqual([coffee.id])
+      expect(await found('강남점')).toEqual([coffee.id])
     })
 
     it('결과는 DB에서 읽어 최대 200건(거래일이 늦은 것부터)이고 total은 맞는 내역 전체 수', async () => {
@@ -695,6 +739,7 @@ describe('장부 API', () => {
           categoryId: pay,
           paymentMethod: null,
           memo: '월급',
+          merchant: null,
           recurringRuleId: rule.id,
           occurrenceDate: '2026-12-25',
           createdAt: expect.any(String),

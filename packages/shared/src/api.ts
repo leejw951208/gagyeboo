@@ -14,6 +14,7 @@ import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
 const DATE_ERROR = '날짜를 확인하세요.'
 const AMOUNT_ERROR = '금액을 1원 이상 정수로 입력하세요.'
+const MERCHANT_ERROR = '가맹점을 확인하세요.'
 
 /** 경로의 날짜(YYYY-MM-DD). 달력에 있는 날만 */
 export const isoDateSchema = z
@@ -31,7 +32,10 @@ export const yearMonthSchema = z
  */
 export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
-/** 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null */
+/**
+ * 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null.
+ * 가맹점은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 null로, 고치기는 그대로 두는 것으로 읽는다(null이면 지움)
+ */
 export const transactionInputSchema = createInsertSchema(transactions, {
   type: transactionTypeSchema,
   amount: z.number({ error: AMOUNT_ERROR }).int({ error: AMOUNT_ERROR }),
@@ -40,8 +44,17 @@ export const transactionInputSchema = createInsertSchema(transactions, {
   categoryId: z.string({ error: '분류를 고르세요.' }),
   paymentMethod: z.string().nullable().default(null),
   memo: z.string().nullable().default(null),
+  merchant: z.string({ error: MERCHANT_ERROR }).nullable().optional(),
 })
-  .pick({ type: true, amount: true, date: true, categoryId: true, paymentMethod: true, memo: true })
+  .pick({
+    type: true,
+    amount: true,
+    date: true,
+    categoryId: true,
+    paymentMethod: true,
+    memo: true,
+    merchant: true,
+  })
   .strict()
 export type TransactionInputBody = z.infer<typeof transactionInputSchema>
 
@@ -68,8 +81,8 @@ export const transactionIdsSchema = z
   .strict()
 export type TransactionIdsBody = z.infer<typeof transactionIdsSchema>
 
-/** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기 */
-export const ruleContentSchema = transactionInputSchema.omit({ date: true })
+/** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기. 가맹점은 반복 항목 내용에 두지 않는다 */
+export const ruleContentSchema = transactionInputSchema.omit({ date: true, merchant: true })
 
 /** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false */
 export const newRecurringRuleSchema = createInsertSchema(recurringRules, {
@@ -152,6 +165,11 @@ const importTransactionSchema = createSelectSchema(transactions, {
     .nullish()
     .transform((v) => v ?? null),
   occurrenceDate: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  // 가맹점이 생기기 전 데이터에는 칸이 없다(= 가맹점 없음)
+  merchant: z
     .string()
     .nullish()
     .transform((v) => v ?? null),

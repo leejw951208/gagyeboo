@@ -9,6 +9,7 @@ const base: Omit<Transaction, 'id' | 'amount' | 'date' | 'memo'> = {
   type: 'expense',
   categoryId: 'expense-1',
   paymentMethod: null,
+  merchant: null,
   createdAt: '',
   updatedAt: '',
   recurringRuleId: null,

@@ -16,6 +16,7 @@ import type {
   LedgerState,
   RecurringRule,
   RuleContent,
+  Transaction,
   TransactionInput,
 } from './types.js'
 
@@ -1316,6 +1317,7 @@ describe('이 회차만 건너뛰기', () => {
       categoryId: 'income-1',
       paymentMethod: null,
       memo: '월급',
+      merchant: null,
       recurringRuleId: rule.id,
       occurrenceDate: '2027-02-25',
       createdAt: skipped.deletedAt,
@@ -1723,6 +1725,16 @@ describe('옛 기록 가져오기', () => {
     expect(november.groups.map((g) => g.daily)).toEqual([undefined, true, undefined, undefined, undefined])
   })
 
+  it('가맹점 칸이 없는 옛 내역은 가맹점 없음(null)으로, 둔 가맹점은 다듬어 가져온다', async () => {
+    const local = await oldLedger()
+    for (const t of local.transactions) delete (t as Partial<Transaction>).merchant
+    local.transactions[0] = { ...local.transactions[0], merchant: '  스타벅스  ' }
+    await serverLedger().importState(local)
+    const saved = server.state!.transactions
+    expect(saved[0].merchant).toBe('스타벅스')
+    expect(saved.slice(1).every((t) => t.merchant === null)).toBe(true)
+  })
+
   it('말일 여부(monthEnd)가 없는 옛 반복은 말일 반복이 아닌 것으로 가져온다', async () => {
     const local = await oldLedger()
     for (const rule of local.recurringRules) delete (rule as Partial<RecurringRule>).monthEnd
@@ -1906,6 +1918,129 @@ describe('옛 기록 가져오기', () => {
   })
 })
 
+describe('가맹점', () => {
+  const today = '2026-11-29'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    let clock = 0
+    store = new MemoryStore()
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+
+  it('새 내역의 가맹점은 앞뒤 공백을 다듬고 50자까지 남긴다. 빠지거나 빈칸이면 null', async () => {
+    expect((await ledger.createTransaction({ ...lunch, merchant: '  스타벅스 강남점 ' })).merchant).toBe(
+      '스타벅스 강남점',
+    )
+    expect((await ledger.createTransaction(lunch)).merchant).toBeNull()
+    expect((await ledger.createTransaction({ ...lunch, merchant: '   ' })).merchant).toBeNull()
+    expect((await ledger.createTransaction({ ...lunch, merchant: null })).merchant).toBeNull()
+    expect((await ledger.createTransaction({ ...lunch, merchant: '가'.repeat(60) })).merchant).toBe(
+      '가'.repeat(50),
+    )
+  })
+
+  it('고칠 때 가맹점이 빠지면 그대로 두고, null이면 지우고, 글자면 바꾼다', async () => {
+    const tx = await ledger.createTransaction({ ...lunch, merchant: '스타벅스' })
+    // 가맹점 칸이 없는 화면(예전 화면)이 보낸 고치기
+    const kept = await ledger.updateTransaction(tx.id, { ...lunch, amount: 15_000 })
+    expect(kept).toMatchObject({ amount: 15_000, merchant: '스타벅스' })
+    const renamed = await ledger.updateTransaction(tx.id, { ...lunch, merchant: ' 스타벅스 역삼점 ' })
+    expect(renamed.merchant).toBe('스타벅스 역삼점')
+    const cleared = await ledger.updateTransaction(tx.id, { ...lunch, merchant: null })
+    expect(cleared.merchant).toBeNull()
+    expect((await ledger.listTransactions('2026-11'))[0].merchant).toBeNull()
+  })
+
+  it('반복 항목 내용에는 가맹점을 두지 않고, 채운 회차와 예정 회차는 가맹점이 없다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, merchant: '회사' } },
+      today,
+    )
+    expect(rule.values[0]).not.toHaveProperty('merchant')
+    expect(store.state!.recurringRules[0].values[0]).not.toHaveProperty('merchant')
+    const november = await ledger.listMonthEntries('2026-11', today)
+    expect(november.map((e) => e.merchant)).toEqual([null])
+    const december = await ledger.listMonthEntries('2026-12', today)
+    expect(december).toMatchObject([{ planned: true, merchant: null }])
+    // 건너뛴 예정 회차도 가맹점 없이 휴지통에 들어간다
+    expect((await ledger.skipOccurrence(rule.id, '2027-01-25')).merchant).toBeNull()
+  })
+
+  it("'이 내역만'은 고치기와 같은 규칙이고, '이후 모두'는 저장된 회차의 가맹점을 바꾸지 않는다", async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    const october = await ledger.saveOccurrence(rule.id, '2026-10-25', {
+      ...salary,
+      date: '2026-10-25',
+      merchant: ' 회사 ',
+    })
+    expect(october.merchant).toBe('회사')
+    // 가맹점이 빠진 '이 내역만'은 그대로 둔다
+    const memoOnly = await ledger.saveOccurrence(rule.id, '2026-10-25', {
+      ...salary,
+      date: '2026-10-25',
+      memo: '월급(10월)',
+    })
+    expect(memoOnly).toMatchObject({ memo: '월급(10월)', merchant: '회사' })
+    // 아직 저장되지 않은 예정 회차를 미리 고쳐 두면 보낸 가맹점을 쓴다
+    const december = await ledger.saveOccurrence(rule.id, '2026-12-25', {
+      ...salary,
+      date: '2026-12-25',
+      merchant: '보너스',
+    })
+    expect(december.merchant).toBe('보너스')
+    await ledger.updateFromOccurrence(rule.id, '2026-10-25', {
+      type: 'income',
+      amount: 3_600_000,
+      categoryId: 'income-1',
+      paymentMethod: null,
+      memo: '월급',
+    })
+    const stored = store.state!.transactions.filter((t) => t.recurringRuleId === rule.id)
+    expect(stored.map((t) => [t.occurrenceDate, t.amount, t.merchant])).toEqual([
+      ['2026-09-25', 3_500_000, null],
+      ['2026-10-25', 3_600_000, '회사'],
+      ['2026-11-25', 3_600_000, null],
+      ['2026-12-25', 3_600_000, '보너스'],
+    ])
+    expect(store.state!.recurringRules[0].values.every((v) => !('merchant' in v))).toBe(true)
+  })
+
+  it('가맹점이 있는 내역을 반복으로 바꾸면 그 내역의 가맹점은 고치기와 같은 규칙, 반복 내용에는 없다', async () => {
+    const tx = await ledger.createTransaction({ ...salary, date: '2026-11-25', merchant: '회사' })
+    const input = { frequency: 'monthly' as const, endMonth: null, transaction: { ...salary, date: '2026-11-25' } }
+    const rule = await ledger.makeRecurring(tx.id, input, today)
+    expect(rule.values[0]).not.toHaveProperty('merchant')
+    expect(store.state!.transactions.find((t) => t.id === tx.id)?.merchant).toBe('회사')
+
+    const other = await ledger.createTransaction({ ...salary, date: '2026-11-20', merchant: '회사' })
+    await ledger.makeRecurring(
+      other.id,
+      { ...input, transaction: { ...salary, date: '2026-11-20', merchant: null } },
+      today,
+    )
+    expect(store.state!.transactions.find((t) => t.id === other.id)?.merchant).toBeNull()
+  })
+})
+
 describe('검색', () => {
   const today = '2026-11-29'
   let ledger: ReturnType<typeof createLedger>
@@ -1945,6 +2080,15 @@ describe('검색', () => {
       ],
       total: 3,
     })
+  })
+
+  it('가맹점에 검색어가 들어 있는 내역도 찾는다', async () => {
+    const coffee = await add({ date: '2026-11-03', merchant: '스타벅스 강남점' })
+    await add({ date: '2026-11-04', memo: '점심' })
+    const both = await add({ date: '2026-11-05', merchant: 'STARBUCKS', memo: '스타벅스 쿠폰' })
+    expect(await found('스타벅스')).toEqual([both.id, coffee.id])
+    expect(await found('starbucks')).toEqual([both.id])
+    expect(await found('강남점')).toEqual([coffee.id])
   })
 
   it('대소문자와 검색어 앞뒤 공백은 무시한다', async () => {

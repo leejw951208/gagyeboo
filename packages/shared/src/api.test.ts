@@ -74,10 +74,22 @@ describe('거래 입력', () => {
     expect(transactionInputSchema.parse(rest)).toEqual({ ...rest, paymentMethod: null, memo: null })
   })
 
-  it('회차 내용은 날짜가 없다', () => {
+  it('가맹점은 빠지면 빠진 채로 둔다(새 내역은 null, 고치기는 그대로: 장부 코어 몫). null·글자는 그대로', () => {
+    expect(transactionInputSchema.parse(lunch)).not.toHaveProperty('merchant')
+    expect(transactionInputSchema.parse({ ...lunch, merchant: null }).merchant).toBeNull()
+    expect(transactionInputSchema.parse({ ...lunch, merchant: ' 스타벅스 ' }).merchant).toBe(' 스타벅스 ')
+    for (const bad of [1, true, ['스타벅스']]) {
+      expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, merchant: bad }))).toBe(
+        '가맹점을 확인하세요.',
+      )
+    }
+  })
+
+  it('회차 내용은 날짜와 가맹점이 없다', () => {
     const { date: _d, ...content } = lunch
     expect(ruleContentSchema.parse(content)).toEqual(content)
     expect(ruleContentSchema.safeParse(lunch).success).toBe(false)
+    expect(ruleContentSchema.safeParse({ ...content, merchant: null }).success).toBe(false)
   })
 })
 
@@ -186,6 +198,7 @@ describe('옛 기록 가져오기', () => {
     ...lunch,
     categoryId: 'expense-1',
     id: 'old-1',
+    merchant: '스타벅스',
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: stamp,
@@ -209,7 +222,10 @@ describe('옛 기록 가져오기', () => {
   const current = {
     version: 1,
     categories: [category, salary],
-    transactions: [tx, { ...tx, id: 'old-4', recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' }],
+    transactions: [
+      tx,
+      { ...tx, id: 'old-4', merchant: null, recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' },
+    ],
     recurringRules: [rule],
     allocations: [allocation],
   }
@@ -246,8 +262,15 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse({ ...current, recurringRules: [oldRule] })).toEqual(current)
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복 칸 없음)은 지금 모양으로 맞춘다', () => {
-    const { recurringRuleId: _r, occurrenceDate: _o, ...oldTx } = tx
+  it('가맹점 칸이 없는 옛 내역은 가맹점 없음(null)으로 맞춘다', () => {
+    const { merchant: _m, ...oldTx } = tx
+    expect(importLedgerSchema.parse({ ...current, transactions: [oldTx] }).transactions).toEqual([
+      { ...tx, merchant: null },
+    ])
+  })
+
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점 칸 없음)은 지금 모양으로 맞춘다', () => {
+    const { recurringRuleId: _r, occurrenceDate: _o, merchant: _m, ...oldTx } = tx
     const legacy = {
       version: 1,
       categories: [{ ...category, hidden: true }, salary],
@@ -256,7 +279,7 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse(legacy)).toEqual({
       version: 1,
       categories: [category, salary],
-      transactions: [tx],
+      transactions: [{ ...tx, merchant: null }],
       recurringRules: [],
       allocations: [],
     })
@@ -275,6 +298,7 @@ describe('옛 기록 가져오기', () => {
       { ...current, transactions: [{ ...tx, amount: '12000' }] },
       { ...current, transactions: [{ ...tx, amount: 1.5 }] },
       { ...current, transactions: [{ ...tx, createdAt: undefined }] },
+      { ...current, transactions: [{ ...tx, merchant: 1 }] },
       { ...current, categories: [{ ...category, type: 'transfer' }] },
       { ...current, categories: [{ ...category, icon: 1 }] },
       { ...current, categories: [{ ...category, color: 'crimson' }] },

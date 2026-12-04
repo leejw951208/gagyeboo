@@ -25,6 +25,7 @@ function tx(input: Partial<TransactionInput> & Pick<TransactionInput, 'amount' |
     categoryId: input.categoryId ?? idOf(type, type === 'income' ? '급여' : '식비'),
     paymentMethod: null,
     memo: null,
+    merchant: null,
     createdAt: `2026-11-29T00:00:${String(seq).padStart(2, '0')}Z`,
     updatedAt: '',
     recurringRuleId: null,

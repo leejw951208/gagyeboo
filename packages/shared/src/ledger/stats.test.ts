@@ -37,6 +37,7 @@ function entry(date: string, amount: number, over: Partial<MonthEntry> = {}): Mo
     categoryId: 'food',
     paymentMethod: null,
     memo: null,
+    merchant: null,
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: '2026-11-01T00:00:00.000Z',

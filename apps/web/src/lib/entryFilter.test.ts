@@ -35,6 +35,7 @@ const entry = (id: string, patch: Partial<MonthEntry> = {}): MonthEntry => ({
   date: '2026-11-28',
   categoryId: dining.id,
   paymentMethod: null,
+  merchant: null,
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,

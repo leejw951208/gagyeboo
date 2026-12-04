@@ -20,6 +20,7 @@ import {
 } from './date.js'
 import { summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
+import { MERCHANT_MAX } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
 import {
   endMonthBefore,
@@ -181,6 +182,9 @@ const VIRTUAL_ID_PREFIX = 'rule:'
 /** 저장하지 않고 계산한 예정 회차인지. 이런 내역은 id로 고치거나 지울 수 없다 */
 export const isVirtualEntry = (tx: Pick<Transaction, 'id'>) => tx.id.startsWith(VIRTUAL_ID_PREFIX)
 
+/** 검증한 거래 입력. 가맹점까지 정해져 있다(null이면 없음) */
+type ValidInput = TransactionInput & { merchant: string | null }
+
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
   return trimmed === '' ? null : trimmed.slice(0, max)
@@ -291,10 +295,19 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     }
   }
 
-  function validate(state: LedgerState, input: TransactionInput): TransactionInput {
+  /**
+   * 거래 입력 검증. 가맹점은 입력에 없으면(undefined) current를 그대로 쓰고, 있으면 다듬는다(빈칸이면 null).
+   * 새로 만들 때는 current가 null이라 빠지면 null이 된다
+   */
+  function validate(
+    state: LedgerState,
+    input: TransactionInput,
+    current: string | null = null,
+  ): ValidInput {
     const content = validateContent(state, input)
     if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
-    return { ...content, date: input.date }
+    const merchant = input.merchant === undefined ? current : cleanText(input.merchant, MERCHANT_MAX)
+    return { ...content, date: input.date, merchant }
   }
 
   /** 날짜가 오늘 이하인 회차 중 아직 없는 것을 저장한다. 지운 회차도 '있는 것'으로 본다 */
@@ -313,6 +326,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         state.transactions.push({
           ...content,
           date: occ,
+          merchant: null,
           id: newId(),
           recurringRuleId: rule.id,
           occurrenceDate: occ,
@@ -389,7 +403,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
       throw new LedgerError('반복 주기를 고르세요.')
     }
-    const { date: anchorDate, ...content } = validate(state, input.transaction)
+    // 가맹점은 반복 항목 내용에 두지 않는다
+    const { date: anchorDate, merchant: _merchant, ...content } = validate(state, input.transaction)
     const tooOld = firstDateError(anchorDate, today)
     if (tooOld) throw new LedgerError(tooOld)
     const monthEnd = input.monthEnd === true
@@ -827,8 +842,11 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       const rule = newRule(state, input, today)
       const { from: _from, ...content } = rule.values[0]
+      // 그 내역의 가맹점은 고치기와 같은 규칙(빠지면 그대로, null이면 지움). 반복 내용에는 들어가지 않는다
+      const { merchant } = validate(state, input.transaction, tx.merchant)
       Object.assign(tx, content, {
         date: rule.anchorDate,
+        merchant,
         recurringRuleId: rule.id,
         occurrenceDate: rule.anchorDate,
         updatedAt: rule.createdAt,
@@ -877,6 +895,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
           planned.push({
             ...content,
             date: occ,
+            merchant: null,
             id: `${VIRTUAL_ID_PREFIX}${rule.id}:${occ}`,
             recurringRuleId: rule.id,
             occurrenceDate: occ,
@@ -912,7 +931,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     },
 
     /**
-     * 모든 달의 살아 있는 저장 내역 중 메모·결제수단·분류 이름에 검색어가 들어 있는 것(대소문자·앞뒤 공백 무시).
+     * 모든 달의 살아 있는 저장 내역 중 가맹점·메모·결제수단·분류 이름에 검색어가 들어 있는 것(대소문자·앞뒤 공백 무시).
      * 검색어가 숫자(쉼표 허용)면 금액이 같은 내역도 찾는다. 거래일이 늦은 순서, 같은 날은 나중에 적은 것이 위.
      * 예정 표시는 월 목록과 같은 규칙이고, 계산한 예정 회차(저장 안 된 것)는 찾지 않는다.
      * 최대 200건과 맞는 내역 전체 수를 준다. 검색어는 앞뒤 공백을 뺀 1~50자다
@@ -957,7 +976,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         )
         if (trashed) throw new LedgerError('이미 지워진 내역입니다.')
       }
-      const values = validate(state, input)
+      const values = validate(state, input, stored?.merchant ?? null)
       const stamp = now().toISOString()
       if (stored) {
         Object.assign(stored, values, { updatedAt: stamp })
@@ -1036,6 +1055,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const tx: Transaction = {
         ...content,
         date: occurrenceDate,
+        merchant: null,
         id: newId(),
         recurringRuleId: ruleId,
         occurrenceDate,
@@ -1189,7 +1209,10 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return tx
     },
 
-    /** 내용을 고친다. 없는 내역은 not_found, 휴지통에 간 내역(과 계산한 예정 내역)은 고칠 수 없다 */
+    /**
+     * 내용을 고친다. 없는 내역은 not_found, 휴지통에 간 내역(과 계산한 예정 내역)은 고칠 수 없다.
+     * 가맹점이 빠진 입력(가맹점 칸이 없는 화면)은 가맹점을 그대로 두고, null이면 지운다
+     */
     async updateTransaction(id: string, input: TransactionInput): Promise<Transaction> {
       const state = await load()
       const index = state.transactions.findIndex((t) => t.id === id)
@@ -1197,9 +1220,10 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (index < 0 || state.transactions[index].deletedAt !== null) {
         throw new LedgerError('이미 지워진 내역입니다.')
       }
+      const current = state.transactions[index]
       const tx: Transaction = {
-        ...state.transactions[index],
-        ...validate(state, input),
+        ...current,
+        ...validate(state, input, current.merchant),
         updatedAt: now().toISOString(),
       }
       state.transactions[index] = tx

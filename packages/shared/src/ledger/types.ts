@@ -53,9 +53,16 @@ export interface TransactionInput {
   /** 결제수단 라벨. 잔액은 관리하지 않는다 */
   paymentMethod: string | null
   memo: string | null
+  /**
+   * 가맹점(문자 붙여넣기 인식에서 찾은 것). 새로 만들 때 빠지면 null,
+   * 고칠 때 빠지면 그대로 두고(가맹점 칸이 없는 화면) null이면 지운다. 반복 항목 내용에는 들어가지 않는다
+   */
+  merchant?: string | null
 }
 
 export interface Transaction extends TransactionInput {
+  /** 가맹점. 없으면 null(직접 적은 내역, 반복 회차, 옛 기록) */
+  merchant: string | null
   id: string
   /** 반복 항목에서 만들어졌으면 그 반복 항목 id */
   recurringRuleId: string | null
@@ -67,8 +74,8 @@ export interface Transaction extends TransactionInput {
   deletedAt: string | null
 }
 
-/** 반복 회차의 내용(날짜 제외) */
-export type RuleContent = Omit<TransactionInput, 'date'>
+/** 반복 회차의 내용(날짜 제외). 가맹점은 반복 항목 내용에 두지 않는다 */
+export type RuleContent = Omit<TransactionInput, 'date' | 'merchant'>
 
 /** from 날짜의 회차부터 쓰는 내용. '이후 내역도 모두 바꾸기'를 하면 하나씩 늘어난다 */
 export interface RuleValues extends RuleContent {

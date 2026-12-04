@@ -1007,6 +1007,33 @@ button:disabled {
   outline-offset: 3px;
 }
 
+/* ── 마우스 반짝이 ──────────────────────────── */
+
+/* 화면 전체를 덮는 투명한 층. popover 기본 모양(테두리·바탕·가운데 정렬)을 지운다 */
+.sparkles {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.sparkle {
+  position: absolute;
+  line-height: 1;
+  text-shadow:
+    0 0 8px currentColor,
+    0 0 2px currentColor;
+  user-select: none;
+  will-change: transform, opacity;
+}
+
 /* ── 기록 시트 ──────────────────────────────── */
 
 .sheet {

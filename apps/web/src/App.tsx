@@ -16,6 +16,7 @@ import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
 import { RecurringManager } from './components/RecurringManager'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
+import { MagicSparkles } from './components/MagicSparkles'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionCalendar } from './components/TransactionCalendar'
@@ -307,6 +308,8 @@ export default function App() {
       {managing && (
         <CategoryManager categories={categories.data ?? []} onClose={() => setManaging(false)} />
       )}
+
+      <MagicSparkles />
     </div>
   )
 }

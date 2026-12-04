@@ -74,6 +74,7 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
                     </span>
                     <span className="row-sub">
                       <span>{dateLabel(tx.date, today)}</span>
+                      {tx.merchant && <span className="trash-memo">{tx.merchant}</span>}
                       {tx.memo && <span className="trash-memo">{tx.memo}</span>}
                     </span>
                     <span className="trash-amount amount" data-kind={kind}>

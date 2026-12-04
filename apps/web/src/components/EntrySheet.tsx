@@ -1,6 +1,7 @@
 import {
   CATEGORY_NAME_MAX,
   MAX_AMOUNT,
+  MERCHANT_MAX,
   addAmount,
   categoryStyle,
   endLabel,
@@ -50,9 +51,16 @@ import { isOutsideSeries } from '../lib/occurrence'
 import { recurringDate } from '../lib/recurringDate'
 import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
+/** 인식하지 못한 문자에서 '직접 입력'으로 열 때 미리 채울 값(문자에서 찾은 것만. 원문은 넘기지 않는다) */
+export interface EntryPrefill {
+  type: TransactionType
+  merchant: string | null
+  paymentMethod: string | null
+}
+
 /** 기록 화면을 무엇으로 여는지 */
 export type EntryTarget =
-  | { kind: 'new'; recurring: boolean; date?: IsoDate }
+  | { kind: 'new'; recurring: boolean; date?: IsoDate; prefill?: EntryPrefill }
   | { kind: 'entry'; entry: MonthEntry }
   | { kind: 'rule'; rule: RecurringRule }
 
@@ -68,6 +76,8 @@ interface Props {
   onSaved?: (date: IsoDate) => void
   /** '이 회차만 건너뛰기'로 휴지통에 간 내역의 id. 되돌리기 안내를 띄울 때 쓴다 */
   onSkipped?: (id: string) => void
+  /** 새 기록 머리의 '문자 붙여넣기'. 주면 버튼을 보이고, 누르면 이 시트를 닫고 붙여넣기 시트로 간다 */
+  onPaste?: () => void
 }
 
 const QUICK_AMOUNTS = [
@@ -85,6 +95,7 @@ interface Draft {
   date: IsoDate
   paymentMethod: string
   memo: string
+  merchant: string
 }
 
 function initialDraft(target: EntryTarget, today: IsoDate): Draft {
@@ -97,6 +108,7 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       date: entry.date,
       paymentMethod: entry.paymentMethod ?? '',
       memo: entry.memo ?? '',
+      merchant: entry.merchant ?? '',
     }
   }
   if (target.kind === 'rule') {
@@ -111,11 +123,21 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       date: next,
       paymentMethod: values.paymentMethod ?? '',
       memo: values.memo ?? '',
+      merchant: '',
     }
   }
-  // 달력에서 '이 날 기록'으로 열면 그 날짜로 시작한다
+  // 달력에서 '이 날 기록'으로 열면 그 날짜로, 인식하지 못한 문자의 '직접 입력'이면 문자에서 찾은 값으로 시작한다
   const date = target.date ?? today
-  return { type: 'expense', amount: null, categoryId: null, date, paymentMethod: '', memo: '' }
+  const { prefill } = target
+  return {
+    type: prefill?.type ?? 'expense',
+    amount: null,
+    categoryId: null,
+    date,
+    paymentMethod: prefill?.paymentMethod ?? '',
+    memo: '',
+    merchant: prefill?.merchant ?? '',
+  }
 }
 
 /** 기록 화면: 금액 → 분류 → 저장 순서로 적는다 */
@@ -129,6 +151,7 @@ export function EntrySheet({
   onClose,
   onSaved,
   onSkipped,
+  onPaste,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -171,6 +194,9 @@ export function EntrySheet({
   const [pickedDate, setPickedDate] = useState(draft.date)
   const [paymentMethod, setPaymentMethod] = useState(draft.paymentMethod)
   const [memo, setMemo] = useState(draft.memo)
+  // 가맹점(문자 붙여넣기에서 저장한 것) 칸은 가맹점이 있는 내역을 고칠 때와, 찾은 가맹점으로 '직접 입력'을 열 때만 보인다
+  const showsMerchant = draft.merchant !== ''
+  const [merchant, setMerchant] = useState(draft.merchant)
   const [error, setError] = useState<string | null>(null)
   // 최대 금액을 넘게 붙여 넣으면 입력을 받지 않으므로, 왜 안 들어가는지 알려 준다
   const [amountError, setAmountError] = useState<string | null>(null)
@@ -315,7 +341,10 @@ export function EntrySheet({
       return null
     }
     setError(null)
-    return { type, amount: amount!, date, categoryId: categoryId!, paymentMethod, memo }
+    const input: TransactionInput = { type, amount: amount!, date, categoryId: categoryId!, paymentMethod, memo }
+    // 가맹점 칸이 없으면 보내지 않는다(서버가 그대로 둔다). 칸을 비우면 지운다(null)
+    if (showsMerchant) input.merchant = merchant.trim() === '' ? null : merchant
+    return input
   }
 
   const done = (savedDate: IsoDate) => {
@@ -330,7 +359,7 @@ export function EntrySheet({
     if (!input) return
     if (ruleTarget) {
       // 내용을 하나라도 바꿨을 때만 다음 회차부터 '이후 모두'. 종료만 바꿨으면 미리 고친 회차는 그대로 둔다
-      const { date: _date, ...content } = input
+      const { date: _date, merchant: _merchant, ...content } = input
       const changed =
         type !== draft.type ||
         amount !== draft.amount ||
@@ -380,7 +409,8 @@ export function EntrySheet({
       setError('반복 날짜는 바꿀 수 없어요. 이 내역만 저장하거나, 이 회차부터 지우고 새로 등록하세요.')
       return
     }
-    const { date: _date, ...content } = input
+    // 가맹점은 반복 항목 내용에 두지 않는다(이 회차의 가맹점은 '이 내역만 저장'으로 고친다)
+    const { date: _date, merchant: _merchant, ...content } = input
     updateFrom.mutate(
       { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date, content },
       { onSuccess: () => done(input.date), onError: fail },
@@ -507,9 +537,24 @@ export function EntrySheet({
                   ? '내역 고치기'
                   : '새 내역'}
           </h2>
-          <button type="button" className="text-button" onClick={close}>
-            닫기
-          </button>
+          <div className="sheet-head-actions">
+            {/* 반복 등록·'직접 입력'으로 연 새 기록에는 두지 않는다 */}
+            {onPaste && target.kind === 'new' && !target.recurring && !target.prefill && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  onPaste()
+                  close()
+                }}
+              >
+                문자 붙여넣기
+              </button>
+            )}
+            <button type="button" className="text-button" onClick={close}>
+              닫기
+            </button>
+          </div>
         </header>
 
         {seriesPattern && (
@@ -694,6 +739,17 @@ export function EntrySheet({
               ))}
             </datalist>
           </label>
+          {showsMerchant && (
+            <label className="field field-wide">
+              <span className="field-label">가맹점</span>
+              <input
+                maxLength={MERCHANT_MAX}
+                autoComplete="off"
+                value={merchant}
+                onChange={(e) => setMerchant(e.target.value)}
+              />
+            </label>
+          )}
           <label className="field field-wide">
             <span className="field-label">메모 (선택)</span>
             <input

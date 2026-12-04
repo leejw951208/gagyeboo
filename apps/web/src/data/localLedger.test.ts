@@ -46,6 +46,13 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
     expect(state?.categories.every((c) => c.icon === null && c.color === null)).toBe(true)
   })
 
+  it('한도 칸이 없던 분류는 한도 없음(null)으로 읽는다', () => {
+    const categories = defaultCategories().map(({ monthlyLimit: _l, ...c }) => c)
+    const state = readLocalLedger(JSON.stringify({ version: 1, categories, transactions: [] }))
+    expect(state?.categories).toHaveLength(categories.length)
+    expect(state?.categories.every((c) => c.monthlyLimit === null)).toBe(true)
+  })
+
   it('예전에 숨긴 분류는 숨김 칸을 걷어 낸다', () => {
     const categories = defaultCategories().map((c) =>
       c.id === 'expense-10' ? { ...c, hidden: true } : c,

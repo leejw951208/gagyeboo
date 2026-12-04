@@ -31,6 +31,8 @@ export const categories = pgTable(
     icon: text(),
     /** 고른 색 키(CATEGORY_COLORS 중 하나). 색값은 화면(CSS)이 정한다. null이면 기본 모양 */
     color: text().$type<CategoryColor>(),
+    /** 매달 같은 월 한도(원 단위 정수, 1 이상). 지출 분류만 둔다. null이면 한도 없음 */
+    monthlyLimit: integer('monthly_limit'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('categories_type_name_key').on(t.type, sql`lower(btrim(${t.name}))`)],

@@ -20,9 +20,11 @@ export interface Category {
   icon: string | null
   /** 고른 색 키. null이면 기본 모양(categoryStyle) */
   color: CategoryColor | null
+  /** 매달 같은 월 한도(원, 1 이상 정수). 지출 분류만 둘 수 있고 null이면 한도 없음(categoryLimit) */
+  monthlyLimit: number | null
 }
 
-/** 새 분류. 수입 분류의 excludeFromTotal은 항상 false로 저장된다. 아이콘·색은 기본 모양(null)으로 시작한다 */
+/** 새 분류. 수입 분류의 excludeFromTotal은 항상 false로 저장된다. 아이콘·색은 기본 모양(null), 한도는 없음(null)으로 시작한다 */
 export interface NewCategoryInput {
   type: TransactionType
   name: string
@@ -37,8 +39,10 @@ export interface CategoryReferences {
   rules: number
 }
 
-/** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다. 아이콘·색은 null로 기본 모양으로 되돌린다 */
-export type CategoryPatch = Partial<Pick<Category, 'name' | 'excludeFromTotal' | 'icon' | 'color'>>
+/** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다. 아이콘·색은 null로 기본 모양으로 되돌리고, 한도는 null로 지운다 */
+export type CategoryPatch = Partial<
+  Pick<Category, 'name' | 'excludeFromTotal' | 'icon' | 'color' | 'monthlyLimit'>
+>
 
 export interface TransactionInput {
   type: TransactionType
@@ -109,6 +113,11 @@ export interface AllocationGroup {
   amount: number
   /** 묶인 지출 분류. 한 달 분배에서 분류 하나는 항목 하나에만 묶인다 */
   categoryIds: string[]
+  /**
+   * 분배 칸에 하루에 써도 되는 금액을 보일지. 값이 없는 예전 분배는 이름이 생활비인 항목만
+   * 켜진 것으로 본다(showsDaily)
+   */
+  daily?: boolean
 }
 
 /** 그 달부터 적용되는 분배 한 벌. 바꾸기 전까지 다음 달에도 이어진다 */
@@ -117,12 +126,13 @@ export interface Allocation {
   groups: AllocationGroup[]
 }
 
-/** 분배 저장 입력. 새 항목은 id가 null */
+/** 분배 저장 입력. 새 항목은 id가 null. 하루 금액 보기는 빠지면 값 없이 둔다 */
 export interface AllocationGroupInput {
   id: string | null
   name: string
   amount: number
   categoryIds: string[]
+  daily?: boolean
 }
 
 /** 어떤 달의 분배. started는 분배를 한 번이라도 시작했는지 */

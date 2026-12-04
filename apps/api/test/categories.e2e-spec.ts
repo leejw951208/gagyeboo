@@ -42,12 +42,15 @@ describe('분류 API', () => {
         'excludeFromTotal',
         'icon',
         'id',
+        'monthlyLimit',
         'name',
         'sortOrder',
         'type',
       ])
       // 기본 분류의 아이콘·색은 비어 있다(화면이 이름표로 기본 모양을 그린다)
       expect(body.every((c) => c.icon === null && c.color === null)).toBe(true)
+      // 한도도 없다
+      expect(body.every((c) => c.monthlyLimit === null)).toBe(true)
     })
 
     it('두 기기가 동시에 처음 열어도 기본 분류는 한 벌만', async () => {
@@ -69,6 +72,7 @@ describe('분류 API', () => {
         excludeFromTotal: false,
         icon: null,
         color: null,
+        monthlyLimit: null,
       })
       expect((await list()).find((c) => c.name === '커피')?.id).toBe(res.body.id)
     })
@@ -209,6 +213,61 @@ describe('분류 API', () => {
         icon: null,
         color: null,
       })
+    })
+
+    it('지출 분류에 월 한도를 두면 DB에 저장되고, null로 지운다', async () => {
+      const dining = (await list()).find((c) => c.name === '외식')!
+      const stored = async () =>
+        (
+          await db
+            .select({ monthlyLimit: categories.monthlyLimit, name: categories.name })
+            .from(categories)
+            .where(eq(categories.id, dining.id))
+        )[0]
+
+      const set = await http()
+        .patch(`/api/categories/${dining.id}`)
+        .send({ monthlyLimit: 300_000 })
+        .expect(200)
+      expect(set.body).toMatchObject({ id: dining.id, name: '외식', monthlyLimit: 300_000 })
+      expect(await stored()).toEqual({ monthlyLimit: 300_000, name: '외식' })
+      expect((await list()).find((c) => c.id === dining.id)?.monthlyLimit).toBe(300_000)
+
+      // 화면은 이름·합계 제외·한도를 함께 보낸다. 한도를 빼고 보내면 한도는 그대로
+      await http()
+        .patch(`/api/categories/${dining.id}`)
+        .send({ name: '배달', excludeFromTotal: false, monthlyLimit: 120_000 })
+        .expect(200)
+      expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
+      await http().patch(`/api/categories/${dining.id}`).send({ icon: '🍜' }).expect(200)
+      expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
+
+      const cleared = await http()
+        .patch(`/api/categories/${dining.id}`)
+        .send({ monthlyLimit: null })
+        .expect(200)
+      expect(cleared.body).toMatchObject({ name: '배달', monthlyLimit: null })
+      expect(await stored()).toEqual({ monthlyLimit: null, name: '배달' })
+    })
+
+    it('잘못된 한도와 수입 분류의 한도는 400과 화면과 같은 문구, 아무것도 바꾸지 않는다', async () => {
+      const all = await list()
+      const dining = all.find((c) => c.name === '외식')!
+      const salary = all.find((c) => c.name === '급여')!
+      const cases: [string, object, string][] = [
+        [dining.id, { monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
+        [dining.id, { monthlyLimit: -1 }, '한도는 1원 이상 정수로 입력하세요.'],
+        [dining.id, { monthlyLimit: 1.5 }, '한도는 1원 이상 정수로 입력하세요.'],
+        [dining.id, { monthlyLimit: 2_147_483_648 }, '한도는 1원 이상 정수로 입력하세요.'],
+        [dining.id, { monthlyLimit: '300000' }, '한도는 1원 이상 정수로 입력하세요.'],
+        [dining.id, { name: '배달', monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
+        [salary.id, { monthlyLimit: 300_000 }, '수입 분류에는 한도를 둘 수 없어요.'],
+      ]
+      for (const [id, body, message] of cases) {
+        const res = await http().patch(`/api/categories/${id}`).send(body).expect(400)
+        expect(res.body).toEqual({ message })
+      }
+      expect(await list()).toEqual(all)
     })
 
     it('빈 본문은 400, 없는 분류·잘못된 id는 404', async () => {

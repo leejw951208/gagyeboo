@@ -61,9 +61,12 @@ describe('freshLedgerState', () => {
       excludeFromTotal: false,
       icon: null,
       color: null,
+      monthlyLimit: null,
     })
     // 기본 분류도 아이콘·색은 비워 둔다(null = 이름표로 정한 기본 모양)
     expect(state.categories.every((c) => c.icon === null && c.color === null)).toBe(true)
+    // 한도도 없다
+    expect(state.categories.every((c) => c.monthlyLimit === null)).toBe(true)
     expect(state.categories.filter((c) => c.excludeFromTotal).map((c) => c.id)).toEqual(['expense-12'])
     const other = freshLedgerState((type, index) => `${type}:${index}`)
     expect(other.categories.find((c) => c.name === '급여')?.id).toBe('income:0')
@@ -207,6 +210,7 @@ describe('createLedger', () => {
       excludeFromTotal: false,
       icon: null,
       color: null,
+      monthlyLimit: null,
     })
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     expect(expenses.at(-1)?.id).toBe('id-1')
@@ -319,6 +323,59 @@ describe('createLedger', () => {
     ] as const) {
       const error = await ledger
         .updateCategory('expense-1', patch as CategoryPatch)
+        .catch((e: unknown) => e)
+      expect(error, message).toBeInstanceOf(LedgerError)
+      expect(error, message).toMatchObject({ kind: 'invalid', message })
+    }
+    expect(store.state).toEqual(before)
+  })
+
+  it('지출 분류에 월 한도를 두고, null로 지운다. 다른 칸은 그대로', async () => {
+    const ledger = make()
+    expect(await ledger.updateCategory('expense-2', { monthlyLimit: 300_000 })).toMatchObject({
+      name: '외식',
+      excludeFromTotal: false,
+      icon: null,
+      monthlyLimit: 300_000,
+    })
+    expect((await ledger.listCategories()).find((c) => c.id === 'expense-2')?.monthlyLimit).toBe(300_000)
+    // 이름·합계 제외를 함께 고쳐도, 한도를 보내지 않으면 한도는 그대로
+    expect(
+      await ledger.updateCategory('expense-2', { name: '배달', excludeFromTotal: true }),
+    ).toMatchObject({ name: '배달', excludeFromTotal: true, monthlyLimit: 300_000 })
+    // 합계 제외 분류(저축 등)도 지출 분류라 한도를 둘 수 있다
+    expect(await ledger.updateCategory('expense-12', { monthlyLimit: 1 })).toMatchObject({
+      monthlyLimit: 1,
+    })
+    expect(
+      await ledger.updateCategory('expense-12', { monthlyLimit: 2_147_483_647 }),
+    ).toMatchObject({ monthlyLimit: 2_147_483_647 })
+    expect(await ledger.updateCategory('expense-2', { monthlyLimit: null })).toMatchObject({
+      name: '배달',
+      monthlyLimit: null,
+    })
+    // 수입 분류도 한도를 지우는 것(null)은 된다
+    expect(await ledger.updateCategory('income-1', { monthlyLimit: null })).toMatchObject({
+      monthlyLimit: null,
+    })
+  })
+
+  it('잘못된 한도와 수입 분류의 한도는 저장하지 않는다(invalid)', async () => {
+    const ledger = make()
+    const before = copy(store.state ?? (await store.load()))
+    for (const [id, patch, message] of [
+      ['expense-2', { monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['expense-2', { monthlyLimit: -1 }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['expense-2', { monthlyLimit: 1.5 }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['expense-2', { monthlyLimit: 2_147_483_648 }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['expense-2', { monthlyLimit: Number.NaN }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['expense-2', { monthlyLimit: '300000' }, '한도는 1원 이상 정수로 입력하세요.'],
+      ['income-1', { monthlyLimit: 300_000 }, '수입 분류에는 한도를 둘 수 없어요.'],
+      // 하나라도 틀리면 아무것도 바꾸지 않는다
+      ['expense-2', { name: '배달', monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
+    ] as const) {
+      const error = await ledger
+        .updateCategory(id, patch as unknown as CategoryPatch)
         .catch((e: unknown) => e)
       expect(error, message).toBeInstanceOf(LedgerError)
       expect(error, message).toMatchObject({ kind: 'invalid', message })
@@ -1361,7 +1418,20 @@ describe('분배', () => {
     const byName = (name: string) => expenses.find((c) => c.name === name)
     expect(byName('투자')).toMatchObject({ excludeFromTotal: true, icon: null, color: null })
     expect(byName('비상금')).toBeUndefined()
-    expect(byName('용돈')).toMatchObject({ excludeFromTotal: false, icon: null, color: null })
+    expect(byName('용돈')).toMatchObject({
+      excludeFromTotal: false,
+      icon: null,
+      color: null,
+      monthlyLimit: null,
+    })
+    // 하루 금액 보기는 생활비만 켠다
+    expect(started.groups.map((g) => [g.name, g.daily])).toEqual([
+      ['생활비', true],
+      ['고정비', false],
+      ['저축', false],
+      ['투자', false],
+      ['용돈', false],
+    ])
     const group = (name: string) => started.groups.find((g) => g.name === name)!
     expect(group('생활비').categoryIds).toContain('expense-1')
     expect(group('고정비').categoryIds).toEqual(['expense-5', 'expense-6'])
@@ -1456,6 +1526,40 @@ describe('분배', () => {
     await expect(
       save([{ ...first, categoryIds: [...first.categoryIds, 'expense-12'] }, ...groups.slice(1)]),
     ).rejects.toThrow('분류 하나는 항목 하나에만')
+  })
+
+  it('하루 금액 보기를 항목마다 저장한다. 보내지 않은 항목은 값 없이 둔다(예전 분배처럼 읽는다)', async () => {
+    const ledger = make()
+    const started = await ledger.startAllocation(today)
+    const groups = plain(started).map((g) =>
+      g.name === '생활비' ? { ...g, daily: false } : g.name === '용돈' ? { ...g, daily: true } : g,
+    )
+    const saved = await ledger.saveAllocation(
+      [...groups, { id: null, name: '여행', amount: 0, categoryIds: [], daily: true }],
+      today,
+    )
+    expect(saved.groups.map((g) => [g.name, g.daily])).toEqual([
+      ['생활비', false],
+      ['고정비', undefined],
+      ['저축', undefined],
+      ['투자', undefined],
+      ['용돈', true],
+      ['여행', true],
+    ])
+    expect(saved.groups[1]).not.toHaveProperty('daily')
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
+  })
+
+  it('하루 금액 보기가 참·거짓이 아니면 저장하지 않는다', async () => {
+    const ledger = make()
+    const [first, ...rest] = plain(await ledger.startAllocation(today))
+    const before = copy(store.state)
+    for (const daily of ['true', 1, null]) {
+      await expect(
+        ledger.saveAllocation([{ ...first, daily } as unknown as AllocationGroupInput, ...rest], today),
+      ).rejects.toThrow('하루 금액 보기 여부를 확인하세요.')
+    }
+    expect(store.state).toEqual(before)
   })
 
   it('분류를 지우면 모든 달 분배에서 빠진다', async () => {
@@ -1598,6 +1702,26 @@ describe('옛 기록 가져오기', () => {
     expect(saved.slice(1).every((c) => c.icon === null && c.color === null)).toBe(true)
   })
 
+  it('한도 칸이 없는 옛 분류는 한도 없음(null)으로, 둔 한도는 그대로 가져온다', async () => {
+    const local = await oldLedger()
+    for (const c of local.categories) delete (c as Partial<Category>).monthlyLimit
+    local.categories[1] = { ...local.categories[1], monthlyLimit: 300_000 }
+    await serverLedger().importState(local)
+    const saved = server.state!.categories
+    expect(saved[1]).toMatchObject({ name: '외식', monthlyLimit: 300_000 })
+    expect(saved.filter((_, i) => i !== 1).every((c) => c.monthlyLimit === null)).toBe(true)
+  })
+
+  it('하루 금액 보기 칸이 없는 옛 분배는 그대로(값 없이), 둔 값은 그대로 가져온다', async () => {
+    const local = await oldLedger()
+    for (const a of local.allocations) for (const g of a.groups) delete g.daily
+    local.allocations[1].groups[1].daily = true
+    await serverLedger().importState(local)
+    const [october, november] = server.state!.allocations
+    expect(october.groups.every((g) => !('daily' in g))).toBe(true)
+    expect(november.groups.map((g) => g.daily)).toEqual([undefined, true, undefined, undefined, undefined])
+  })
+
   it('말일 여부(monthEnd)가 없는 옛 반복은 말일 반복이 아닌 것으로 가져온다', async () => {
     const local = await oldLedger()
     for (const rule of local.recurringRules) delete (rule as Partial<RecurringRule>).monthEnd
@@ -1713,6 +1837,11 @@ describe('옛 기록 가져오기', () => {
       ['분류 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
       ['아이콘을 목록에서 고르세요.', (s) => (s.categories[0].icon = '밥')],
       ['색을 목록에서 고르세요.', (s) => (s.categories[0].color = 'crimson' as 'red')],
+      ['한도는 1원 이상 정수로 입력하세요.', (s) => (s.categories[0].monthlyLimit = 0)],
+      [
+        '수입 분류에는 한도를 둘 수 없어요.',
+        (s) => (s.categories.find((c) => c.type === 'income')!.monthlyLimit = 1_000),
+      ],
       [
         '분류가 하나는 있어야 해요.',
         (s) => {
@@ -1745,6 +1874,10 @@ describe('옛 기록 가져오기', () => {
         (s) => s.allocations[0].groups[0].categoryIds.push('income-1'),
       ],
       ['계획 금액을 확인하세요.', (s) => (s.allocations[0].groups[0].amount = -1)],
+      [
+        '하루 금액 보기 여부를 확인하세요.',
+        (s) => (s.allocations[0].groups[0].daily = 'yes' as unknown as boolean),
+      ],
       ['같은 이름의 항목이 있어요.', (s) => (s.allocations[0].groups[1].name = s.allocations[0].groups[0].name)],
     ]
     for (const [message, breakIt] of cases) {

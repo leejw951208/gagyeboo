@@ -27,9 +27,10 @@ function oldLedger(): LedgerState {
     name: '반려동물',
     sortOrder: 13,
     excludeFromTotal: false,
-    // 고른 아이콘·색도 그대로 옮긴다
+    // 고른 아이콘·색·한도도 그대로 옮긴다
     icon: '🐶',
     color: 'teal',
+    monthlyLimit: 50_000,
   })
   // 작성 시각이 모두 달라야 목록 순서(작성 순)가 정해진다
   let day = 0
@@ -127,7 +128,8 @@ function oldLedger(): LedgerState {
           amount: 1_200_000,
           categoryIds: ['expense-1', 'expense-2', 'cat-pet'],
         },
-        { id: 'g-fixed', name: '고정비', amount: 500_000, categoryIds: ['expense-5'] },
+        // 하루 금액 보기는 둔 값만 옮긴다(나머지 항목은 칸이 없는 예전 분배 그대로)
+        { id: 'g-fixed', name: '고정비', amount: 500_000, categoryIds: ['expense-5'], daily: true },
       ],
     },
   )
@@ -235,8 +237,18 @@ describe('옛 기록 가져오기 API', () => {
         amount: 1_200_000,
         categoryIds: [id('식비'), id('외식'), id('반려동물')],
       },
-      { id: october.groups[1].id, name: '고정비', amount: 500_000, categoryIds: [id('주거·관리비')] },
+      {
+        id: october.groups[1].id,
+        name: '고정비',
+        amount: 500_000,
+        categoryIds: [id('주거·관리비')],
+        daily: true,
+      },
     ])
+    // 하루 금액 보기 칸이 없던 항목은 값 없이 옮긴다(화면은 이름이 생활비인 항목만 켜진 것으로 본다)
+    expect(nov.groups[0]).not.toHaveProperty('daily')
+    expect(october.groups.every((g) => !('daily' in g))).toBe(true)
+    expect(list.find((c) => c.name === '반려동물')).toMatchObject({ monthlyLimit: 50_000 })
   })
 
   it('다시 옮기면 409. 서버에 내역이 하나라도 있어도 409', async () => {
@@ -275,6 +287,15 @@ describe('옛 기록 가져오기 API', () => {
     expect(await categories()).toEqual(before)
   })
 
+  it('수입 분류에 한도가 있는 옛 장부는 400이고 서버 장부는 그대로다', async () => {
+    const before = await categories()
+    const local = oldLedger()
+    local.categories.find((c) => c.type === 'income')!.monthlyLimit = 100_000
+    const res = await http().post('/api/import').send(local).expect(400)
+    expect(res.body).toEqual({ message: '옮길 수 없는 기록이 있어요. 수입 분류에는 한도를 둘 수 없어요.' })
+    expect(await categories()).toEqual(before)
+  })
+
   it('모양이 다른 본문은 400', async () => {
     for (const body of [{}, { ...oldLedger(), version: 2 }, { ...oldLedger(), transactions: 'x' }]) {
       const res = await http().post('/api/import').send(body).expect(400)
@@ -282,11 +303,14 @@ describe('옛 기록 가져오기 API', () => {
     }
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색 칸 없음)도 옮긴다', async () => {
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색·한도 칸 없음)도 옮긴다', async () => {
     const { recurringRules: _r, allocations: _a, ...local } = oldLedger()
     const legacy = {
       ...local,
-      categories: local.categories.map(({ icon: _i, color: _c, ...c }) => ({ ...c, hidden: false })),
+      categories: local.categories.map(({ icon: _i, color: _c, monthlyLimit: _l, ...c }) => ({
+        ...c,
+        hidden: false,
+      })),
       transactions: local.transactions
         .filter((t) => t.recurringRuleId === null)
         .map(({ recurringRuleId: _rid, occurrenceDate: _o, ...t }) => t),
@@ -294,8 +318,9 @@ describe('옛 기록 가져오기 API', () => {
     const res = await http().post('/api/import').send(legacy).expect(201)
     expect(res.body).toEqual({ categories: 18, transactions: 3, recurringRules: 0, allocations: 0 })
     expect((await entries('2026-11')).map((t) => t.amount)).toEqual([12_000, 3_000_000])
-    // 아이콘·색 칸이 없던 분류는 기본 모양(null)
+    // 아이콘·색 칸이 없던 분류는 기본 모양(null), 한도 칸이 없던 분류는 한도 없음(null)
     expect((await categories()).every((c) => c.icon === null && c.color === null)).toBe(true)
+    expect((await categories()).every((c) => c.monthlyLimit === null)).toBe(true)
   })
 
   it('오래 쓴 큰 장부(100kb 넘음)도 받는다. 다른 요청의 본문 한도는 그대로다', async () => {

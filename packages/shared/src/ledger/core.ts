@@ -1,4 +1,6 @@
 import { DEFAULT_CATEGORIES } from '../defaultCategories.js'
+import { DAILY_DEFAULT_GROUP } from './allocation.js'
+import { CATEGORY_LIMIT_ERROR, INCOME_LIMIT_ERROR } from './categoryLimit.js'
 import {
   CATEGORY_COLOR_ERROR,
   CATEGORY_ICON_ERROR,
@@ -144,6 +146,7 @@ export function freshLedgerState(
       excludeFromTotal: c.excludeFromTotal,
       icon: null,
       color: null,
+      monthlyLimit: null,
     })),
     transactions: [],
     recurringRules: [],
@@ -203,6 +206,14 @@ function checkIcon(icon: string | null): string | null {
 function checkColor(color: CategoryColor | null): CategoryColor | null {
   if (color !== null && !isCategoryColor(color)) throw new LedgerError(CATEGORY_COLOR_ERROR)
   return color
+}
+
+/** 분류 월 한도: 지출 분류만, 1원 이상 정수(금액 상한 이하). null이면 한도 없음 */
+function checkLimit(type: TransactionType, limit: number | null): number | null {
+  if (limit === null) return null
+  if (type !== 'expense') throw new LedgerError(INCOME_LIMIT_ERROR)
+  if (!isValidAmount(limit)) throw new LedgerError(CATEGORY_LIMIT_ERROR)
+  return limit
 }
 
 /** 작성·수정·삭제 시각(ISO 문자열). 읽을 수 없는 시각은 DB에 넣을 수 없다 */
@@ -467,7 +478,18 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         if (bound.has(id)) throw new LedgerError('분류 하나는 항목 하나에만 묶을 수 있어요.')
         bound.add(id)
       }
-      return { id: g.id ?? newId(), name, amount: g.amount, categoryIds: [...g.categoryIds] }
+      if (g.daily !== undefined && typeof g.daily !== 'boolean') {
+        throw new LedgerError('하루 금액 보기 여부를 확인하세요.')
+      }
+      const group: AllocationGroup = {
+        id: g.id ?? newId(),
+        name,
+        amount: g.amount,
+        categoryIds: [...g.categoryIds],
+      }
+      // 하루 금액 보기는 보낸 항목만 적는다. 값이 없으면 예전 분배처럼 읽는다(showsDaily)
+      if (g.daily !== undefined) group.daily = g.daily
+      return group
     })
   }
 
@@ -536,6 +558,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         // 아이콘·색이 생기기 전의 장부에는 칸이 없다(= 기본 모양)
         icon: checkIcon(c.icon ?? null),
         color: checkColor(c.color ?? null),
+        // 한도가 생기기 전의 장부에는 칸이 없다(= 한도 없음)
+        monthlyLimit: checkLimit(c.type, c.monthlyLimit ?? null),
       })
       categoryIds.add(c.id)
     }
@@ -599,7 +623,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return [...(await load()).categories].sort((a, b) => a.sortOrder - b.sortOrder)
     },
 
-    /** 같은 유형 맨 뒤에 새 분류를 붙인다. 아이콘·색은 기본 모양(null)으로 시작한다 */
+    /** 같은 유형 맨 뒤에 새 분류를 붙인다. 아이콘·색은 기본 모양(null), 한도는 없음(null)으로 시작한다 */
     async createCategory(input: NewCategoryInput): Promise<Category> {
       if (input.type !== 'income' && input.type !== 'expense') {
         throw new LedgerError('수입인지 지출인지 고르세요.')
@@ -614,13 +638,14 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
         icon: null,
         color: null,
+        monthlyLimit: null,
       }
       state.categories.push(category)
       await save(state)
       return category
     },
 
-    /** 이름·합계 제외·아이콘·색을 고친다. 아이콘·색은 null이면 기본 모양으로 되돌린다 */
+    /** 이름·합계 제외·아이콘·색·월 한도를 고친다. 아이콘·색은 null이면 기본 모양으로 되돌리고, 한도는 null이면 지운다 */
     async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
       const state = await load()
       const index = state.categories.findIndex((c) => c.id === id)
@@ -635,6 +660,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       if (patch.icon !== undefined) next.icon = checkIcon(patch.icon)
       if (patch.color !== undefined) next.color = checkColor(patch.color)
+      if (patch.monthlyLimit !== undefined) {
+        next.monthlyLimit = checkLimit(current.type, patch.monthlyLimit)
+      }
       state.categories[index] = next
       await save(state)
       return next
@@ -693,7 +721,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
     /**
      * 기본 항목으로 분배를 시작한다. 투자·용돈 지출 분류가 없으면 만들고,
-     * 기본 분류를 이름으로 찾아 묶는다(이름이 바뀌었거나 지운 분류는 건너뜀).
+     * 기본 분류를 이름으로 찾아 묶는다(이름이 바뀌었거나 지운 분류는 건너뜀). 하루 금액 보기는 생활비만 켠다.
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {
       const state = await load()
@@ -711,6 +739,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
           excludeFromTotal: extra.excludeFromTotal,
           icon: null,
           color: null,
+          monthlyLimit: null,
         })
       }
       const byName = expenseByName()
@@ -724,6 +753,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
             const category = byName.get(nameKey(n))
             return category ? [category.id] : []
           }),
+          daily: g.name === DAILY_DEFAULT_GROUP,
         })),
       }
       state.allocations.push(allocation)

@@ -2,6 +2,7 @@
   가계부 화면 스타일
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
   - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액에
+  - 주황(--warning)은 분류 한도를 80% 넘게 쓴 안내에만. 한도를 넘으면 빨강
   - 합계 제외 지출(저축·투자 등) 금액은 회색
   - 분류마다 고른 색(키 11가지)은 뱃지 바탕(옅게)·뱃지 글자(진하게)·분류별 지출 막대(진하게)에만 쓴다
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
@@ -22,6 +23,8 @@
   --income: var(--accent);
   --danger: #d1242f;
   --danger-soft: #fdecee;
+  /* 흰 바탕의 작은 글자에서 4.5:1 이상 */
+  --warning: #b45309;
   --switch-off: #d1d6db;
   --backdrop: rgb(25 31 40 / 0.45);
   --fab-shadow: 0 8px 18px -8px rgb(29 78 216 / 0.55);
@@ -716,6 +719,32 @@ button:disabled {
   background: var(--cat, var(--accent));
 }
 
+/* 한도가 있는 분류: 막대 아래에 한도 문구. 넘으면 금액과 문구가 빨강, 80% 이상이면 문구만 주황 */
+.share[data-limit] {
+  grid-template-areas:
+    'badge head'
+    'badge track'
+    'badge limit';
+}
+
+.share-limit {
+  grid-area: limit;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-limit[data-level='near'] {
+  color: var(--warning);
+}
+
+.share-limit[data-level='over'],
+.share[data-limit='over'] .share-amount,
+.excluded li[data-limit='over'] .amount {
+  color: var(--danger);
+}
+
 .excluded {
   margin-top: 28px;
 }
@@ -999,6 +1028,12 @@ button:disabled {
   font-size: 13px;
 }
 
+/* 하루에 써도 되는 금액은 이번 달에 바로 보는 숫자라 조금 진하게 */
+.allocation-daily {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .allocation-unmapped {
   display: flex;
   flex-wrap: wrap;
@@ -1060,6 +1095,18 @@ button:disabled {
   gap: 8px;
   color: var(--ink-soft);
   font-size: 14px;
+}
+
+/* 계획 금액 칸 옆에 하루 금액 보기 칩 */
+.alloc-amount-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alloc-amount-line .alloc-amount {
+  flex: 1;
+  min-width: 0;
 }
 
 .alloc-amount input {
@@ -1179,9 +1226,10 @@ button:disabled {
 
 .excluded li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0 12px;
   padding: 11px 0;
   border-bottom: 1px dashed var(--rule);
   color: var(--ink-soft);
@@ -1192,6 +1240,11 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.excluded .share-limit {
+  flex-basis: 100%;
+  margin-top: 4px;
 }
 
 /* ── + 기록 버튼 ────────────────────────────── */
@@ -1853,11 +1906,42 @@ button:disabled {
   color: var(--accent);
 }
 
-/* 분류 삭제 확인·아이콘 고르기: 그 줄 아래로 한 줄 전체 */
+/* 분류 삭제 확인·아이콘 고르기·월 한도: 그 줄 아래로 한 줄 전체 */
 .category-delete,
 .category-style,
+.category-limit,
 .category-row-error {
   flex-basis: 100%;
+}
+
+/* 지출 분류를 고칠 때 이름 아래 월 한도 칸. 뱃지 버튼 너비(40px + 4px)만큼 들여 이름 칸과 맞춘다 */
+.category-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 50px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.category-limit input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.category-limit input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
 }
 
 .category-style {

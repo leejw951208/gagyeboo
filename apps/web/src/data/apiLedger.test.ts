@@ -69,6 +69,9 @@ const writes: Case[] = [
   ['분류 아이콘·색 고르기', (l) => l.updateCategory('c-1', { icon: '🍜', color: 'red' }), 'PATCH', '/api/categories/c-1', { icon: '🍜', color: 'red' }],
   // null은 빠뜨리지 않고 그대로 보내야 서버가 기본 모양으로 되돌린다
   ['분류 기본 모양으로', (l) => l.updateCategory('c-1', { icon: null, color: null }), 'PATCH', '/api/categories/c-1', { icon: null, color: null }],
+  ['분류 월 한도', (l) => l.updateCategory('c-1', { name: '외식', excludeFromTotal: false, monthlyLimit: 300_000 }), 'PATCH', '/api/categories/c-1', { name: '외식', excludeFromTotal: false, monthlyLimit: 300_000 }],
+  // 한도 지우기(null)도 빠뜨리지 않고 보낸다
+  ['분류 한도 지우기', (l) => l.updateCategory('c-1', { monthlyLimit: null }), 'PATCH', '/api/categories/c-1', { monthlyLimit: null }],
   ['내역 추가', (l) => l.createTransaction(lunch), 'POST', '/api/transactions', lunch],
   ['내역 고치기', (l) => l.updateTransaction('t-1', lunch), 'PATCH', '/api/transactions/t-1', lunch],
   [
@@ -120,6 +123,14 @@ const writes: Case[] = [
     'PUT',
     '/api/allocations',
     { groups: [{ id: null, name: '생활비', amount: 1_000_000, categoryIds: ['c-1'] }] },
+  ],
+  [
+    '분배 저장(하루 금액 보기)',
+    (l) =>
+      l.saveAllocation([{ id: 'g-1', name: '생활비', amount: 1_000_000, categoryIds: ['c-1'], daily: false }], today),
+    'PUT',
+    '/api/allocations',
+    { groups: [{ id: 'g-1', name: '생활비', amount: 1_000_000, categoryIds: ['c-1'], daily: false }] },
   ],
 ]
 

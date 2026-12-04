@@ -87,7 +87,10 @@ export const updateRecurringRuleSchema = createUpdateSchema(recurringRules, {
   .strict()
 export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
 
-/** 분배 항목 하나. 항목은 DB에서 jsonb 한 칸이라 열 정의가 없어 여기서 모양을 정한다. 새 항목은 id가 null */
+/**
+ * 분배 항목 하나. 항목은 DB에서 jsonb 한 칸이라 열 정의가 없어 여기서 모양을 정한다. 새 항목은 id가 null.
+ * 하루 금액 보기(daily)는 빠지면 값 없이 둔다(예전 분배처럼 이름이 생활비인 항목만 켜진 것으로 읽는다)
+ */
 const allocationGroupInputSchema = z
   .object({
     id: z.string().nullable().default(null),
@@ -96,6 +99,7 @@ const allocationGroupInputSchema = z
       .number({ error: '계획 금액을 확인하세요.' })
       .int({ error: '계획 금액을 확인하세요.' }),
     categoryIds: z.array(z.string()),
+    daily: z.boolean({ error: '하루 금액 보기 여부를 확인하세요.' }).optional(),
   })
   .strict()
 
@@ -123,6 +127,12 @@ const importCategorySchema = createSelectSchema(categories, {
     .nullish()
     .transform((v) => v ?? null),
   color: categoryColorSchema.nullish().transform((v) => v ?? null),
+  // 한도가 생기기 전 데이터에는 칸이 없다(= 한도 없음). 1원 이상인지·지출 분류인지는 장부 코어가 본다
+  monthlyLimit: z
+    .number()
+    .int()
+    .nullish()
+    .transform((v) => v ?? null),
 }).omit({ createdAt: true })
 
 const importTransactionSchema = createSelectSchema(transactions, {

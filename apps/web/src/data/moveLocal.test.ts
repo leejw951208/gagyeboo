@@ -83,18 +83,21 @@ describe('옮길 옛 기록 찾기', () => {
     expect(recordsToMove(storage)).toMatchObject({ count: 0 })
   })
 
-  it('예전 모양(반복·분배 칸 없음, 숨김 칸, 분류 아이콘·색 칸 없음)도 지금 모양으로 맞춰 읽는다', () => {
+  it('예전 모양(반복·분배 칸 없음, 숨김 칸, 분류 아이콘·색·한도 칸 없음)도 지금 모양으로 맞춰 읽는다', () => {
     const { recurringRules: _r, allocations: _a, ...old } = ledgerWith({})
     const { recurringRuleId: _id, occurrenceDate: _d, ...oldTx } = tx('a')
-    const oldCategories = old.categories.map(({ icon: _i, color: _c, ...c }) => ({ ...c, hidden: false }))
+    const oldCategories = old.categories.map(({ icon: _i, color: _c, monthlyLimit: _l, ...c }) => ({
+      ...c,
+      hidden: false,
+    }))
     store({ ...old, categories: oldCategories, transactions: [oldTx] })
     const found = recordsToMove(storage)
     expect(found?.state.recurringRules).toEqual([])
     expect(found?.state.allocations).toEqual([])
     expect(found?.state.transactions[0]).toMatchObject({ recurringRuleId: null, occurrenceDate: null })
     expect(found?.state.categories[0]).not.toHaveProperty('hidden')
-    // 아이콘·색 칸이 생기기 전의 분류는 기본 모양(null)으로 보낸다
-    expect(found?.state.categories[0]).toMatchObject({ icon: null, color: null })
+    // 아이콘·색·한도 칸이 생기기 전의 분류는 기본 모양·한도 없음(null)으로 보낸다
+    expect(found?.state.categories[0]).toMatchObject({ icon: null, color: null, monthlyLimit: null })
   })
 
   it('읽을 수 없는 값이면 묻지 않는다', () => {

@@ -842,6 +842,8 @@ describe('장부 API', () => {
       expect(started.from).toBe('2026-11')
       expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
       expect(started.groups.every((g) => g.amount === 0 && UUID.test(g.id))).toBe(true)
+      // 하루 금액 보기는 생활비만 켜서 시작한다
+      expect(started.groups.map((g) => g.daily)).toEqual([true, false, false, false, false])
       const invest = (await http().get('/api/categories').expect(200)).body.find(
         (c: Category) => c.name === '투자',
       )
@@ -877,6 +879,25 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-12')).toEqual({ allocation: dec, started: true })
     })
 
+    it('하루 금액 보기를 항목마다 저장하고 다시 읽는다. 빠진 항목은 값 없이 둔다', async () => {
+      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
+      const groups = [
+        ...plain(started).map((g, i) => (i === 0 ? { ...g, daily: false } : i === 1 ? { ...g, daily: true } : g)),
+        { id: null, name: '여행', amount: 300_000, categoryIds: [], daily: true },
+      ]
+      const saved: Allocation = (await http().put('/api/allocations').send({ groups }).expect(200)).body
+      expect(saved.groups.map((g) => [g.name, g.daily ?? null])).toEqual([
+        ['생활비', false],
+        ['고정비', true],
+        ['저축', null],
+        ['투자', null],
+        ['용돈', null],
+        ['여행', true],
+      ])
+      expect(saved.groups[2]).not.toHaveProperty('daily')
+      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
+    })
+
     it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {
       const groups = plain((await http().post('/api/allocations/start').send({}).expect(201)).body)
       const pay = await categoryId('급여', 'income')
@@ -886,6 +907,8 @@ describe('장부 API', () => {
         [{ ...first, amount: -1 }, '계획 금액을 확인하세요.'],
         [{ ...first, name: '  ' }, '항목 이름을 입력하세요.'],
         [{ ...first, categoryIds: [...first.categoryIds, pay] }, '지출 분류만 묶을 수 있어요.'],
+        [{ ...first, daily: 'yes' }, '하루 금액 보기 여부를 확인하세요.'],
+        [{ ...first, daily: null }, '하루 금액 보기 여부를 확인하세요.'],
       ]
       for (const [group, message] of cases) {
         await fails(http().put('/api/allocations').send({ groups: [group, ...rest] }), 400, message)

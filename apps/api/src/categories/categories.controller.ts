@@ -40,7 +40,10 @@ export class CategoriesController {
     return this.ledger.run((l) => l.createCategory(input))
   }
 
-  /** 이름·합계 제외·아이콘·색을 고친다. 아이콘·색은 null을 보내면 기본 모양으로 되돌린다 */
+  /**
+   * 이름·합계 제외·아이콘·색·월 한도를 고친다. 아이콘·색은 null을 보내면 기본 모양으로 되돌리고,
+   * 한도는 null을 보내면 지운다(지출 분류만 둘 수 있다)
+   */
   @Patch(':id')
   update(
     @Param('id') id: string,

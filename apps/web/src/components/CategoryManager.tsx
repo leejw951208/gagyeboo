@@ -2,8 +2,13 @@ import {
   CATEGORY_COLORS,
   CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
+  MAX_AMOUNT,
   categoryStyle,
+  formatNumber,
+  formatWon,
   moveTotalWarning,
+  parseAmountInput,
+  shortWon,
   type Category,
   type CategoryColor,
   type CategoryPatch,
@@ -223,7 +228,7 @@ function CategoryDeletePanel({
 }
 
 /**
- * 분류 관리: 추가, 이름 바꾸기, 지출 합계에서 빼기, 아이콘·색 고르기, 삭제.
+ * 분류 관리: 추가, 이름 바꾸기, 지출 합계에서 빼기, 월 한도(지출 분류), 아이콘·색 고르기, 삭제.
  * 삭제할 때 그 분류를 쓰는 내역·반복 항목은 같은 유형의 다른 분류로 옮긴다.
  */
 export function CategoryManager({ categories, onClose }: Props) {
@@ -247,6 +252,9 @@ export function CategoryManager({ categories, onClose }: Props) {
   const editingRef = useRef(editingId)
   const [draftName, setDraftName] = useState('')
   const [draftExclude, setDraftExclude] = useState(false)
+  // 고치는 줄의 월 한도(지출 분류만). null이면 한도 없음
+  const [draftLimit, setDraftLimit] = useState<number | null>(null)
+  const [limitError, setLimitError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   // 삭제 확인 패널을 연 분류. 한 번에 한 행만
@@ -294,6 +302,7 @@ export function CategoryManager({ categories, onClose }: Props) {
     focusRowButton(`${id}:pencil`)
     setEditingId(null)
     setError(null)
+    setLimitError(null)
   }
 
   /** 연필: 열려 있으면 닫고, 아니면 그 줄을 연다. 한 번에 한 줄만 */
@@ -305,6 +314,8 @@ export function CategoryManager({ categories, onClose }: Props) {
     setEditingId(category.id)
     setDraftName(category.name)
     setDraftExclude(category.excludeFromTotal)
+    setDraftLimit(category.monthlyLimit)
+    setLimitError(null)
     setDeletingId(null)
     setStylingId(null)
     setAdding(false)
@@ -348,13 +359,13 @@ export function CategoryManager({ categories, onClose }: Props) {
   const pendingStyle = (id: string) =>
     updateStyle.isPending && updateStyle.variables?.id === id ? updateStyle.variables.patch : null
 
-  /** 이름과 합계 제외를 함께 저장한다. 수입 분류에는 합계 제외가 없다 */
+  /** 이름·합계 제외·월 한도를 함께 저장한다. 수입 분류에는 합계 제외·한도가 없다 */
   function save(event: FormEvent, category: Category) {
     event.preventDefault()
     if (update.isPending) return
     const patch: CategoryPatch =
       category.type === 'expense'
-        ? { name: draftName, excludeFromTotal: draftExclude }
+        ? { name: draftName, excludeFromTotal: draftExclude, monthlyLimit: draftLimit }
         : { name: draftName }
     // 저장하는 사이 다른 줄을 열었으면 그 줄은 건드리지 않는다
     const stillOpen = () => editingRef.current === category.id
@@ -513,6 +524,9 @@ export function CategoryManager({ categories, onClose }: Props) {
                   <>
                     <span className="category-name">{category.name}</span>
                     {category.excludeFromTotal && <span className="tag">합계 제외</span>}
+                    {category.monthlyLimit !== null && (
+                      <span className="tag">한도 {shortWon(category.monthlyLimit)}</span>
+                    )}
                   </>
                 )}
                 {editing && (
@@ -548,6 +562,32 @@ export function CategoryManager({ categories, onClose }: Props) {
                     <TrashIcon />
                   </button>
                 )}
+                {editing && category.type === 'expense' && (
+                  <label className="category-limit">
+                    <span>월 한도</span>
+                    {/* 입력칸은 줄 아래에 두되 이름 고치기와 같은 폼으로 저장한다(엔터로도 저장) */}
+                    <input
+                      form={formId}
+                      inputMode="numeric"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      aria-label={`${category.name} 월 한도`}
+                      placeholder="비우면 한도 없음"
+                      value={draftLimit === null ? '' : formatNumber(draftLimit)}
+                      onChange={(event) => {
+                        const next = parseAmountInput(event.target.value)
+                        if (next === undefined) {
+                          setLimitError(`금액은 ${formatWon(MAX_AMOUNT)}까지 입력할 수 있어요.`)
+                          return
+                        }
+                        setLimitError(null)
+                        // 0원은 한도가 아니라 비운 것으로 본다
+                        setDraftLimit(next === 0 ? null : next)
+                      }}
+                    />
+                    <span>원</span>
+                  </label>
+                )}
                 {changesTotal && (
                   <p className="category-note">저장하면 지난 달 합계도 바뀌어요.</p>
                 )}
@@ -560,7 +600,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                 )}
                 {deletePanel(category)}
                 <p className="inline-error category-row-error" role="alert">
-                  {errorAt(category.id)}
+                  {(editing && limitError) || errorAt(category.id)}
                 </p>
               </li>
             )

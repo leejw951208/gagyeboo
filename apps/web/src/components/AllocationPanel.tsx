@@ -1,5 +1,7 @@
 import {
+  dailyAllowance,
   formatWon,
+  showsDaily,
   summarizeAllocation,
   type AllocationRow,
   type IsoDate,
@@ -18,12 +20,14 @@ interface Props {
   onOpenSettings: () => void
 }
 
-function GroupRow({ row }: { row: AllocationRow }) {
+function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth; today: IsoDate }) {
   const { group, actual, planned } = row
   const hasPlan = group.amount > 0
   const left = group.amount - actual
   const over = hasPlan && left < 0
   const ratio = hasPlan ? Math.min(actual / group.amount, 1) : 0
+  // 하루에 써도 되는 금액: 켠 항목만, 이번 달만. 남는 돈이 없으면 null(이미 넘음·다 씀이 보인다)
+  const daily = showsDaily(group) ? dailyAllowance(row, month, today) : null
   return (
     <li className="allocation-row" data-over={over}>
       <div className="allocation-row-head">
@@ -49,6 +53,7 @@ function GroupRow({ row }: { row: AllocationRow }) {
               <span>남음 {formatWon(left)}</span>
             ))}
           {planned > 0 && <span>예정 {formatWon(planned)}</span>}
+          {daily !== null && <span className="allocation-daily">하루 {formatWon(daily)}</span>}
         </p>
       )}
     </li>
@@ -58,6 +63,7 @@ function GroupRow({ row }: { row: AllocationRow }) {
 /**
  * 분배 탭: 항목마다 이번 달 계획 대비 실제. 실제는 항목에 묶은 분류의 기록으로 센다.
  * 분배는 달마다 따로 남아서, 지난달은 그때의 항목·계획·묶음으로 보여 준다.
+ * 이번 달은 하루 금액 보기를 켠 항목에 하루에 써도 되는 금액을 덧붙인다.
  */
 export function AllocationPanel({ month, currentMonth, today, entries, onOpenSettings }: Props) {
   const query = useAllocation(month)
@@ -130,7 +136,7 @@ export function AllocationPanel({ month, currentMonth, today, entries, onOpenSet
       {summary.rows.length > 0 ? (
         <ol className="allocation-rows">
           {summary.rows.map((row) => (
-            <GroupRow key={row.group.id} row={row} />
+            <GroupRow key={row.group.id} row={row} month={month} today={today} />
           ))}
         </ol>
       ) : (

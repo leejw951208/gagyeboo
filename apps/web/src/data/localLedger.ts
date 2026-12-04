@@ -30,7 +30,8 @@ function isLedgerState(value: unknown): value is LedgerState {
 /**
  * 예전 데이터를 지금 모양으로 맞춘다. 반복 기능 이전 데이터에는 없는 필드를 채우고,
  * 없앤 숨기기 칸(hidden)은 걷어 낸다. 숨긴 분류는 되살릴 방법이 없으니 모두 보이게 된다.
- * 브라우저 저장소 시절에는 분류 아이콘·색이 없었다(= 기본 모양, null).
+ * 브라우저 저장소 시절에는 분류 아이콘·색·한도가 없었다(= 기본 모양·한도 없음, null).
+ * 분배 항목의 하루 금액 보기(daily)도 없었다. 값 없이 두면 서버·화면이 예전 분배처럼 읽는다.
  */
 function normalize(state: LedgerState): LedgerState {
   return {
@@ -40,6 +41,7 @@ function normalize(state: LedgerState): LedgerState {
         ...c,
         icon: c.icon ?? null,
         color: c.color ?? null,
+        monthlyLimit: c.monthlyLimit ?? null,
       }),
     ),
     recurringRules: state.recurringRules ?? [],

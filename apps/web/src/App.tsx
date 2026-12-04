@@ -72,8 +72,11 @@ export default function App() {
   const [showingTrash, setShowingTrash] = useState(false)
   // 여러 건 지우기로 고른 내역 id. null이면 고르는 중이 아니다(목록 보기에서만 고른다)
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
-  // 방금 휴지통으로 보낸 내역. 되돌리기 안내를 띄운다. key는 새로 지울 때마다 안내를 처음부터 다시 띄우려는 것
-  const [trashed, setTrashed] = useState<{ ids: string[]; key: number } | null>(null)
+  // 방금 휴지통으로 보낸 내역(여러 건 지우기, 반복 회차 건너뛰기). 되돌리기 안내를 띄운다.
+  // key는 새로 지울 때마다 안내를 처음부터 다시 띄우려는 것
+  const [trashed, setTrashed] = useState<{ ids: string[]; message: string; key: number } | null>(
+    null,
+  )
   const closeTrashNotice = useCallback(() => setTrashed(null), [])
   const deleteMany = useDeleteTransactions()
   // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
@@ -119,7 +122,7 @@ export default function App() {
     deleteMany.mutate(ids, {
       onSuccess: () => {
         setPicked(null)
-        setTrashed({ ids, key: Date.now() })
+        setTrashed({ ids, message: `${ids.length}건을 휴지통으로 옮겼어요`, key: Date.now() })
       },
     })
   }
@@ -319,7 +322,12 @@ export default function App() {
         // 되돌리기 안내와 고르기 막대를 아래에 쌓는다. 기록 버튼이 보일 때는 그 위로 올린다
         <div className="float-stack" data-raised={!picked}>
           {trashed && (
-            <TrashNotice key={trashed.key} ids={trashed.ids} onDone={closeTrashNotice} />
+            <TrashNotice
+              key={trashed.key}
+              ids={trashed.ids}
+              message={trashed.message}
+              onDone={closeTrashNotice}
+            />
           )}
           {picked && (
             <PickBar
@@ -353,6 +361,9 @@ export default function App() {
             setMonth(monthOf(savedDate))
             setPickedDay(savedDate)
           }}
+          onSkipped={(id) =>
+            setTrashed({ ids: [id], message: '이 회차를 건너뛰었어요', key: Date.now() })
+          }
         />
       )}
 

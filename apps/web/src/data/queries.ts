@@ -162,6 +162,13 @@ export function useDeleteFromOccurrence() {
   )
 }
 
+/** '이 회차만 건너뛰기': 그 회차만 휴지통으로 보내고 반복은 이어 간다. 건너뛴 내역을 돌려준다(되돌리기에 쓴다) */
+export function useSkipOccurrence() {
+  return useLedgerMutation(({ ruleId, occurrenceDate }: { ruleId: string; occurrenceDate: IsoDate }) =>
+    ledger.skipOccurrence(ruleId, occurrenceDate),
+  )
+}
+
 export function useDeletePreview(ruleId: string, occurrenceDate: IsoDate, enabled: boolean) {
   return useQuery({
     queryKey: ['ledger', 'delete-preview', ruleId, occurrenceDate],

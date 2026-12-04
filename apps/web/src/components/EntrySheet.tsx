@@ -40,6 +40,7 @@ import {
   useMakeRecurring,
   useSaveOccurrence,
   useSaveTransaction,
+  useSkipOccurrence,
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
@@ -64,6 +65,8 @@ interface Props {
   onClose: () => void
   /** 저장한 내역의 날짜. 그 달로 이동할 때 쓴다 */
   onSaved?: (date: IsoDate) => void
+  /** '이 회차만 건너뛰기'로 휴지통에 간 내역의 id. 되돌리기 안내를 띄울 때 쓴다 */
+  onSkipped?: (id: string) => void
 }
 
 const QUICK_AMOUNTS = [
@@ -124,6 +127,7 @@ export function EntrySheet({
   today,
   onClose,
   onSaved,
+  onSkipped,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -145,6 +149,9 @@ export function EntrySheet({
   const missingSeries = entry !== null && isVirtualEntry(entry) && series === null
   // 반복이 끝난 뒤로 남은 회차(날짜를 앞당겨 기록해 둔 내역). 그 내역만 지우고 '이후 모두'는 없다
   const outsideSeries = occurrence !== null && isOutsideSeries(occurrence.rule, occurrence.date)
+  // '삭제'가 그 회차부터 이후를 모두 지우는 반복 내역. 지우려는 순간 '이 회차만 건너뛰기'도 고를 수 있다
+  // (반복이 끝난 뒤로 남은 회차는 '삭제'가 이미 그 내역만 지우므로 건너뛰기를 따로 두지 않는다)
+  const deletesFromHere = occurrence !== null && !outsideSeries
   // 반복이 아닌 내역(반복 항목이 지워져 연결만 남은 내역 포함). 고치면서 반복으로 바꿀 수 있다
   const plainEntry = entry !== null && occurrence === null && !missingSeries
   // '반복 끄기'로 끊을 회차: 이 회차와 오늘 중 늦은 날 다음 회차. 없으면 이미 끝난 반복이라 버튼을 두지 않는다
@@ -191,6 +198,7 @@ export function EntrySheet({
   const saveOccurrence = useSaveOccurrence()
   const updateFrom = useUpdateFromOccurrence()
   const deleteFrom = useDeleteFromOccurrence()
+  const skip = useSkipOccurrence()
   const updateRule = useUpdateRule()
   const endRule = useEndRule()
   const endAfter = useEndRuleAfter()
@@ -198,7 +206,7 @@ export function EntrySheet({
   const preview = useDeletePreview(
     occurrence?.rule.id ?? '',
     occurrence?.date ?? '',
-    occurrence !== null && !outsideSeries && confirmingDelete,
+    deletesFromHere && confirmingDelete,
   )
 
   useEffect(() => {
@@ -390,7 +398,7 @@ export function EntrySheet({
       return
     }
     if (!entry) return
-    if (occurrence && !outsideSeries) {
+    if (occurrence && deletesFromHere) {
       deleteFrom.mutate(
         { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date },
         { onSuccess: close, onError: fail },
@@ -398,6 +406,21 @@ export function EntrySheet({
       return
     }
     remove.mutate(entry.id, { onSuccess: close, onError: fail })
+  }
+
+  /** '이 회차만 건너뛰기': 그 회차만 휴지통으로 보내고 반복은 이어 간다. 시트를 닫고 되돌리기 안내를 띄운다 */
+  function skipThis() {
+    if (!occurrence) return
+    skip.mutate(
+      { ruleId: occurrence.rule.id, occurrenceDate: occurrence.date },
+      {
+        onSuccess: (skipped) => {
+          onSkipped?.(skipped.id)
+          close()
+        },
+        onError: fail,
+      },
+    )
   }
 
   /** '반복 끄기': 한 번 누르면 안내, 한 번 더 누르면 이 회차까지 남기고 끝낸다 */
@@ -449,6 +472,7 @@ export function EntrySheet({
     // 지우기·반복 끄기·끝내기도 처리하는 동안에는 다른 버튼을 함께 누르지 못하게 한다
     remove.isPending ||
     deleteFrom.isPending ||
+    skip.isPending ||
     endRule.isPending ||
     endAfter.isPending
   const warning = deleteWarning()
@@ -714,6 +738,16 @@ export function EntrySheet({
             {warning}
           </p>
         )}
+        {deletesFromHere && confirmingDelete && (
+          <div className="skip-occurrence">
+            <button type="button" className="secondary-button" onClick={skipThis} disabled={busy}>
+              이 회차만 건너뛰기
+            </button>
+            <p className="skip-occurrence-note">
+              반복은 그대로 이어지고, 건너뛴 회차는 휴지통에서 되살릴 수 있어요.
+            </p>
+          </div>
+        )}
 
         {missingSeries ? (
           <p className="delete-warning" role="alert">
@@ -741,7 +775,11 @@ export function EntrySheet({
               onClick={deleteTx}
               disabled={busy}
             >
-              {confirmingDelete ? '한 번 더 누르면 삭제' : '삭제'}
+              {confirmingDelete
+                ? deletesFromHere
+                  ? '한 번 더 누르면 이후 모두 삭제'
+                  : '한 번 더 누르면 삭제'
+                : '삭제'}
             </button>
             <button type="submit" className="secondary-button" disabled={busy}>
               이 내역만 저장

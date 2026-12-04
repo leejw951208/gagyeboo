@@ -1982,6 +1982,18 @@ button:disabled {
   font-weight: 600;
 }
 
+/* 반복 내역에서 '삭제'를 한 번 누르면 안내 아래에 나오는 '이 회차만 건너뛰기' */
+.skip-occurrence {
+  display: grid;
+  gap: 6px;
+  margin-top: -6px;
+}
+
+.skip-occurrence-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
 /* 삭제·이 내역만 저장이 한 줄, 이후 모두 바꾸기는 아래 줄 전체 */
 .sheet-actions-occurrence {
   flex-wrap: wrap;

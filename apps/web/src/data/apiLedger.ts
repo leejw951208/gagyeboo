@@ -94,6 +94,8 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
       get(`/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}/delete-preview`),
     deleteFromOccurrence: (ruleId, occurrenceDate) =>
       call('DELETE', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}`),
+    skipOccurrence: (ruleId, occurrenceDate) =>
+      call('POST', `/recurring-rules/${seg(ruleId)}/occurrences/${seg(occurrenceDate)}/skip`),
     updateRule: (ruleId, change) =>
       call('PATCH', `/recurring-rules/${seg(ruleId)}`, {
         content: change.content,

@@ -97,7 +97,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id`, `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
 | 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
-| 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
+| 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `POST .../occurrences/:date/skip`(그 회차만 건너뜀: 휴지통으로 보내고 반복은 이어 감, 200으로 건너뛴 내역), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
 | 옛 기록 가져오기 | `POST /api/import`(브라우저 저장소에 있던 장부 전체. 서버 장부에 내역·반복·분배가 없을 때만 받고 아니면 409, 분류까지 통째로 바꾸며 모든 id를 새 uuid로 바꾼다) |
 | 변경 알림 | `GET /api/events` (SSE) |
@@ -122,6 +122,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 항목별 분배: 수입을 생활비·고정비·저축 등으로 나눠 계획하고, 항목에 묶은 분류의 기록으로 이번 달 계획 대비 실제를 봄(달마다 따로 저장)
 - 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매월 말일·매년으로 등록, 종료 년·월 선택. 서버가 날짜가 된 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
 - 반복 내역 고치기: '이 내역만 저장' / '이후 내역도 모두 바꾸기', 삭제하면 그 회차부터 이후가 지워지고 반복이 끝남, '반복 끄기'는 그 내역까지 남기고 끝냄
+- 반복 회차 하나만 건너뛰기: 반복 내역에서 '삭제'를 한 번 누르면 나오는 '이 회차만 건너뛰기'. 그 회차만 휴지통으로 가고 반복은 이어지며, 6초 동안 '되돌리기'·휴지통에서 되살리기
 - 이미 적은 내역을 '내역 고치기'에서 반복을 켜 반복으로 바꿈
 - 반복 항목 화면: 목록, 이번 달 고정 수입·지출, 설정 고치기, 반복 끝내기
 - 이 달 내역 CSV 내보내기 (UTF-8 BOM, 엑셀에서 한글이 깨지지 않음)

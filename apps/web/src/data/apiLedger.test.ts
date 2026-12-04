@@ -103,6 +103,13 @@ const writes: Case[] = [
     '/api/transactions/t-1/recurring',
     { frequency: 'yearly', endMonth: null, transaction: lunch },
   ],
+  [
+    '이 회차만 건너뛰기(본문 없음, 건너뛴 내역을 받음)',
+    (l) => l.skipOccurrence('r-1', '2026-12-25'),
+    'POST',
+    '/api/recurring-rules/r-1/occurrences/2026-12-25/skip',
+    {},
+  ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
     '분배 저장',

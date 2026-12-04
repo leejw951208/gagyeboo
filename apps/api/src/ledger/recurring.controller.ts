@@ -102,6 +102,16 @@ export class RecurringController {
     await this.ledger.run((l) => l.endRuleAfter(id, date, this.clock.today()))
   }
 
+  /**
+   * '이 회차만 건너뛰기': 그 회차 하나만 휴지통으로 보내고 반복은 그대로 이어 간다. 200으로 건너뛴 내역(휴지통 상태)을 준다.
+   * 예정 회차는 그 회차 내용으로 만들어 바로 휴지통에 넣는다. 이미 휴지통이면 그 내역을 그대로 준다
+   */
+  @Post(':id/occurrences/:date/skip')
+  @HttpCode(HttpStatus.OK)
+  skip(@Param('id') id: string, @Param('date', occurrenceDate) date: string) {
+    return this.ledger.run((l) => l.skipOccurrence(id, date))
+  }
+
   /** 그 회차부터 지우기 전에 보여 줄 안내 */
   @Get(':id/occurrences/:date/delete-preview')
   previewDelete(@Param('id') id: string, @Param('date', occurrenceDate) date: string) {

@@ -154,6 +154,13 @@ describe('변경 알림(SSE)와 반복 채우기', () => {
     expect(sse.changedCount).toBe(4)
   })
 
+  it('반복 회차 하나 건너뛰기도 알린다', async () => {
+    await createMonthlyRule()
+    const rule = (await api().get('/api/recurring-rules').expect(200)).body[0]
+    await api().post(`/api/recurring-rules/${rule.id}/occurrences/2026-12-25/skip`).send({}).expect(200)
+    await sse.waitChanged(2)
+  })
+
   it('실패한 요청(400)과 읽기만 하는 요청은 알리지 않는다', async () => {
     await api().post('/api/transactions').send({ ...lunch(await expenseId()), amount: -1 }).expect(400)
     await api().get('/api/categories').expect(200)

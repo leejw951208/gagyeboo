@@ -532,6 +532,104 @@ describe('장부 API', () => {
       expect(await db.$count(transactions)).toBe(4)
     })
 
+    describe('이 회차만 건너뛰기', () => {
+      const skip = (date: string, id = rule.id) => http().post(rules(`/${id}/occurrences/${date}/skip`)).send({})
+      const trash = async (): Promise<Transaction[]> =>
+        (await http().get('/api/transactions/trash').expect(200)).body
+      /** DB에 저장된 그 회차 줄(휴지통 포함) */
+      const occurrenceRows = async (date: string) =>
+        (
+          await db.execute(
+            sql`select id, amount, deleted_at is not null as trashed from transactions
+                where recurring_rule_id = ${rule.id} and occurrence_date = ${date}`,
+          )
+        ).rows
+
+      it('저장된 회차: 200으로 휴지통에 간 그 내역을 준다. 반복은 이어지고, 채우기가 다시 만들지 않으며, 되살리면 다시 보인다', async () => {
+        const [nov] = await entries('2026-11')
+        const { planned: _planned, ...stored } = nov
+        const res = await skip('2026-11-25').expect(200)
+        const skipped: Transaction = res.body
+        expect(skipped).toEqual({ ...stored, deletedAt: expect.any(String) })
+        expect(await entries('2026-11')).toEqual([])
+        expect(await trash()).toEqual([skipped])
+        expect(await occurrenceRows('2026-11-25')).toEqual([{ id: nov.id, amount: 3_500_000, trashed: true }])
+        // 반복 항목은 그대로다
+        expect(await listRules()).toEqual([rule])
+        // 다시 눌러도(다른 기기) 200으로 같은 내역
+        expect((await skip('2026-11-25').expect(200)).body).toEqual(skipped)
+
+        // 날짜가 된 12월 회차는 채우고, 건너뛴 11월 회차는 다시 만들지 않는다
+        today = '2026-12-26'
+        expect(await entries('2026-12')).toEqual([
+          expect.objectContaining({ date: '2026-12-25', recurringRuleId: rule.id, planned: false }),
+        ])
+        expect(await entries('2026-11')).toEqual([])
+        expect(await db.$count(transactions)).toBe(4)
+
+        await http().post('/api/transactions/restore').send({ ids: [nov.id] }).expect(204)
+        expect(await entries('2026-11')).toEqual([nov])
+        expect(await trash()).toEqual([])
+      })
+
+      it('예정 회차: 그 회차 내용으로 만들어 바로 휴지통에 넣는다. 날짜가 와도 채우지 않고, 되살리면 예정으로 보인다', async () => {
+        const res = await skip('2026-12-25').expect(200)
+        const skipped: Transaction = res.body
+        expect(skipped).toEqual({
+          id: expect.stringMatching(UUID),
+          type: 'income',
+          amount: 3_500_000,
+          date: '2026-12-25',
+          categoryId: pay,
+          paymentMethod: null,
+          memo: '월급',
+          recurringRuleId: rule.id,
+          occurrenceDate: '2026-12-25',
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+          deletedAt: expect.any(String),
+        })
+        expect(await entries('2026-12')).toEqual([])
+        expect(await entries('2027-01')).toEqual([expect.objectContaining({ date: '2027-01-25', planned: true })])
+        expect(await trash()).toEqual([skipped])
+        // DB에 휴지통 줄로 남는다
+        expect(await occurrenceRows('2026-12-25')).toEqual([{ id: skipped.id, amount: 3_500_000, trashed: true }])
+        expect(await listRules()).toEqual([rule])
+
+        // 되살리면 날짜가 오기 전이라 예정으로 보인다
+        await http().post('/api/transactions/restore').send({ ids: [skipped.id] }).expect(204)
+        expect(await entries('2026-12')).toEqual([
+          expect.objectContaining({ id: skipped.id, date: '2026-12-25', planned: true }),
+        ])
+        // 다시 건너뛰면 같은 줄이 휴지통으로 간다(새로 만들지 않는다)
+        expect((await skip('2026-12-25').expect(200)).body).toMatchObject({ id: skipped.id })
+
+        // 날짜가 와도 채우기가 다시 만들지 않는다(9·10·11월 + 건너뛴 12월 줄 하나)
+        today = '2026-12-26'
+        expect(await entries('2026-12')).toEqual([])
+        expect(await occurrenceRows('2026-12-25')).toEqual([{ id: skipped.id, amount: 3_500_000, trashed: true }])
+        expect(await db.$count(transactions)).toBe(4)
+      })
+
+      it('없는 반복 항목은 404, 회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요, JSON이 아니면 415', async () => {
+        for (const id of [MISSING_ID, 'nope']) {
+          await fails(skip('2026-11-25', id), 404, '없는 반복 항목입니다.')
+        }
+        await fails(skip('2026-11-24'), 400, '반복 회차가 아닙니다.')
+        await fails(skip('2026-08-25'), 400, '반복 회차가 아닙니다.')
+        for (const date of ['2026-02-30', '2026-1-25', '20261025', 'abc']) {
+          await fails(skip(date), 400, '날짜를 확인하세요.')
+        }
+        await http()
+          .post(rules(`/${rule.id}/occurrences/2026-11-25/skip`))
+          .set('content-type', 'text/plain')
+          .send('{}')
+          .expect(415)
+        expect(await trash()).toEqual([])
+        expect(await db.$count(transactions)).toBe(3)
+      })
+    })
+
     it('회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요', async () => {
       await fails(http().delete(rules(`/${rule.id}/occurrences/2026-10-24`)), 400, '반복 회차가 아닙니다.')
       const badDates = ['2026-02-30', '2026-1-25', '20261025', 'abc']

@@ -5,6 +5,7 @@ import {
   newRecurringRuleSchema,
   ruleContentSchema,
   saveAllocationSchema,
+  searchQuerySchema,
   transactionIdsSchema,
   transactionInputSchema,
   updateRecurringRuleSchema,
@@ -35,6 +36,15 @@ describe('경로의 날짜·달', () => {
     expect(yearMonthSchema.safeParse('2026-12').success).toBe(true)
     for (const bad of ['2026-13', '2026-00', '2026-1', '2026-11-01', undefined]) {
       expect(firstMessage(yearMonthSchema.safeParse(bad))).toBe('날짜를 확인하세요.')
+    }
+  })
+})
+
+describe('검색어', () => {
+  it('문자열 하나만 받는다. 길이와 앞뒤 공백은 장부 코어 몫', () => {
+    for (const q of ['점심', '', '   ', '가'.repeat(51)]) expect(searchQuerySchema.safeParse(q).success).toBe(true)
+    for (const bad of [undefined, ['a', 'b'], 1]) {
+      expect(firstMessage(searchQuerySchema.safeParse(bad))).toBe('검색어를 입력하세요.')
     }
   })
 })

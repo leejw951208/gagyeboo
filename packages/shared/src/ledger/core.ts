@@ -27,6 +27,7 @@ import {
   occurrencesBetween,
   type RecurrencePattern,
 } from './recurring.js'
+import { SEARCH_LIMIT, searchMatcher, searchQueryError } from './search.js'
 import type {
   Allocation,
   AllocationGroup,
@@ -45,6 +46,7 @@ import type {
   RecurringRule,
   RuleContent,
   RuleValues,
+  SearchResult,
   Transaction,
   TransactionInput,
   TransactionType,
@@ -343,6 +345,18 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
   }
 
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
+
+  /**
+   * 저장된 내역에 예정 표시를 붙이는 함수. 지금 있는 반복의 회차이고 날짜가 오늘보다 뒤면 예정이다.
+   * 반복 항목이 지워져 연결만 남은 내역은 일반 내역처럼 센다(예정으로 빼지 않는다). 월 목록과 검색이 같이 쓴다
+   */
+  function markPlanned(state: LedgerState, today: IsoDate): (t: Transaction) => MonthEntry {
+    const liveRules = new Set(state.recurringRules.map((r) => r.id))
+    return (t) => ({
+      ...t,
+      planned: t.recurringRuleId !== null && liveRules.has(t.recurringRuleId) && t.date > today,
+    })
+  }
 
   /**
    * id 목록이 가리키는 저장된 내역(휴지통 포함). 같은 id는 한 번으로 본다.
@@ -838,14 +852,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     /** 그 달의 내역 + 날짜가 오기 전인 반복 회차(예정, 저장하지 않고 계산) */
     async listMonthEntries(month: YearMonth, today: IsoDate): Promise<MonthEntry[]> {
       const state = await load()
-      // 반복 항목이 지워져 연결만 남은 내역은 일반 내역처럼 센다(예정으로 빼지 않는다)
-      const liveRules = new Set(state.recurringRules.map((r) => r.id))
-      const stored: MonthEntry[] = alive(state)
+      const stored = alive(state)
         .filter((t) => isInMonth(t.date, month))
-        .map((t) => ({
-          ...t,
-          planned: t.recurringRuleId !== null && liveRules.has(t.recurringRuleId) && t.date > today,
-        }))
+        .map(markPlanned(state, today))
       const existing = new Set(
         state.transactions
           .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
@@ -876,6 +885,32 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         }
       }
       return [...stored, ...planned]
+    },
+
+    /**
+     * 모든 달의 살아 있는 저장 내역 중 메모·결제수단·분류 이름에 검색어가 들어 있는 것(대소문자·앞뒤 공백 무시).
+     * 검색어가 숫자(쉼표 허용)면 금액이 같은 내역도 찾는다. 거래일이 늦은 순서, 같은 날은 나중에 적은 것이 위.
+     * 예정 표시는 월 목록과 같은 규칙이고, 계산한 예정 회차(저장 안 된 것)는 찾지 않는다.
+     * 최대 200건과 맞는 내역 전체 수를 준다. 검색어는 앞뒤 공백을 뺀 1~50자다
+     */
+    async searchEntries(query: string, today: IsoDate): Promise<SearchResult> {
+      const trimmed = typeof query === 'string' ? query.trim() : ''
+      const error = searchQueryError(trimmed)
+      if (error) throw new LedgerError(error)
+      const state = await load()
+      const names = new Map(state.categories.map((c) => [c.id, c.name]))
+      const matches = searchMatcher(trimmed, (id) => names.get(id))
+      const found = alive(state)
+        .filter(matches)
+        .sort(
+          (a, b) =>
+            (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
+            (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0),
+        )
+      return {
+        items: found.slice(0, SEARCH_LIMIT).map(markPlanned(state, today)),
+        total: found.length,
+      }
     },
 
     /** '이 내역만 저장': 그 회차 하나만 바꾼다. 예정 회차면 고친 값으로 미리 저장해 둔다 */

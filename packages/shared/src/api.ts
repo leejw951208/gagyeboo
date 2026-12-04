@@ -6,6 +6,7 @@ import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
 import { transactions } from './db/schema/transactions.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
+import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
 // 장부 API 요청 검증. 모양(타입·필수 여부·정수 여부)만 본다.
 // 금액 범위, 분류가 있는지, 날짜가 달력에 있는지 같은 의미 검증은 장부 코어가 해서 화면과 같은 문구가 나온다.
@@ -23,6 +24,12 @@ export const isoDateSchema = z
 export const yearMonthSchema = z
   .string({ error: DATE_ERROR })
   .refine(isValidYearMonth, { error: DATE_ERROR })
+
+/**
+ * 검색어(쿼리 q). 문자열 하나인지만 본다(빠졌거나 q가 여러 개면 문자열이 아니다).
+ * 앞뒤 공백을 뺀 1~50자인지는 장부 코어(searchEntries)가 본다
+ */
+export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
 /** 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null */
 export const transactionInputSchema = createInsertSchema(transactions, {

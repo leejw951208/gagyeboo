@@ -73,6 +73,12 @@ describe('시작 시 마이그레이션', () => {
         { column_name: 'color', is_nullable: 'YES', column_default: null },
         { column_name: 'icon', is_nullable: 'YES', column_default: null },
       ])
+      // 분류 월 한도(0004): 원 단위 정수, 기본값 없이 null을 허용한다(null = 한도 없음)
+      const limit = await fresh.query<{ data_type: string; is_nullable: string; column_default: string | null }>(
+        `select data_type, is_nullable, column_default from information_schema.columns
+         where table_name = 'categories' and column_name = 'monthly_limit'`,
+      )
+      expect(limit.rows).toEqual([{ data_type: 'integer', is_nullable: 'YES', column_default: null }])
     } finally {
       await fresh.end()
     }

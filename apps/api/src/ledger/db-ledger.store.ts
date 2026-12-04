@@ -39,6 +39,7 @@ const categoryRow = (c: Category): typeof categories.$inferInsert => ({
   excludeFromTotal: c.excludeFromTotal,
   icon: c.icon,
   color: c.color,
+  monthlyLimit: c.monthlyLimit,
 })
 
 const ruleRow = (r: RecurringRule): typeof recurringRules.$inferInsert => ({
@@ -83,6 +84,8 @@ const allocationRow = (a: Allocation): typeof allocations.$inferInsert => ({
     name: g.name,
     amount: g.amount,
     categoryIds: [...g.categoryIds],
+    // 값이 없는 항목(예전 분배)은 칸 없이 둔다(JSON에서 undefined는 빠진다)
+    daily: g.daily,
   })),
 })
 
@@ -217,6 +220,7 @@ export class DbLedgerStore implements LedgerStore {
         excludeFromTotal: categories.excludeFromTotal,
         icon: categories.icon,
         color: categories.color,
+        monthlyLimit: categories.monthlyLimit,
       })
       .from(categories)
       .orderBy(

@@ -135,6 +135,19 @@ describe('분배 저장', () => {
     )
     expect(saveAllocationSchema.safeParse([group]).success).toBe(false)
   })
+
+  it('하루 금액 보기는 참·거짓으로 받고, 빠지면 값 없이 둔다', () => {
+    expect(saveAllocationSchema.parse({ groups: [{ ...group, daily: true }] })).toEqual({
+      groups: [{ ...group, daily: true }],
+    })
+    expect(saveAllocationSchema.parse({ groups: [{ ...group, daily: false }] }).groups[0].daily).toBe(false)
+    expect(saveAllocationSchema.parse({ groups: [group] }).groups[0]).not.toHaveProperty('daily')
+    for (const daily of ['true', 1, null]) {
+      expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...group, daily }] })), String(daily)).toBe(
+        '하루 금액 보기 여부를 확인하세요.',
+      )
+    }
+  })
 })
 
 describe('옛 기록 가져오기', () => {
@@ -147,6 +160,7 @@ describe('옛 기록 가져오기', () => {
     excludeFromTotal: false,
     icon: '🍜',
     color: 'red',
+    monthlyLimit: 300_000,
   }
   const salary = {
     id: 'income-1',
@@ -156,6 +170,7 @@ describe('옛 기록 가져오기', () => {
     excludeFromTotal: false,
     icon: null,
     color: null,
+    monthlyLimit: null,
   }
   const tx = {
     ...lunch,
@@ -179,7 +194,7 @@ describe('옛 기록 가져오기', () => {
   }
   const allocation = {
     from: '2026-11',
-    groups: [{ id: 'old-3', name: '생활비', amount: 0, categoryIds: ['expense-1'] }],
+    groups: [{ id: 'old-3', name: '생활비', amount: 0, categoryIds: ['expense-1'], daily: true }],
   }
   const current = {
     version: 1,
@@ -199,6 +214,21 @@ describe('옛 기록 가져오기', () => {
       ...current,
       categories: [{ ...category, icon: null, color: null }, salary],
     })
+  })
+
+  it('한도 칸이 없는 옛 분류는 한도 없음(null)으로 맞춘다', () => {
+    const { monthlyLimit: _l, ...oldCategory } = category
+    expect(importLedgerSchema.parse({ ...current, categories: [oldCategory, salary] })).toEqual({
+      ...current,
+      categories: [{ ...category, monthlyLimit: null }, salary],
+    })
+  })
+
+  it('하루 금액 보기 칸이 없는 옛 분배 항목은 값 없이 그대로 둔다', () => {
+    const { daily: _d, ...oldGroup } = allocation.groups[0]
+    const parsed = importLedgerSchema.parse({ ...current, allocations: [{ ...allocation, groups: [oldGroup] }] })
+    expect(parsed.allocations[0].groups[0]).toEqual(oldGroup)
+    expect(parsed.allocations[0].groups[0]).not.toHaveProperty('daily')
   })
 
   it('말일 여부 칸이 없는 옛 반복은 말일 반복이 아닌 것(false)으로 맞춘다', () => {
@@ -238,6 +268,9 @@ describe('옛 기록 가져오기', () => {
       { ...current, categories: [{ ...category, type: 'transfer' }] },
       { ...current, categories: [{ ...category, icon: 1 }] },
       { ...current, categories: [{ ...category, color: 'crimson' }] },
+      { ...current, categories: [{ ...category, monthlyLimit: '300000' }] },
+      { ...current, categories: [{ ...category, monthlyLimit: 1.5 }] },
+      { ...current, allocations: [{ ...allocation, groups: [{ ...allocation.groups[0], daily: 'yes' }] }] },
       { ...current, recurringRules: [{ ...rule, values: undefined }] },
       { ...current, allocations: [{ ...allocation, groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
     ]
@@ -249,5 +282,8 @@ describe('옛 기록 가져오기', () => {
     // 목록 밖의 아이콘도 모양(글자)은 맞다. 장부 코어가 '아이콘을 목록에서 고르세요.'로 막는다
     const icon = { ...current, categories: [{ ...category, icon: '밥' }, salary] }
     expect(importLedgerSchema.safeParse(icon).success).toBe(true)
+    // 0원 한도·수입 분류의 한도도 모양(정수)은 맞다. 장부 코어가 막는다
+    const limits = { ...current, categories: [{ ...category, monthlyLimit: 0 }, { ...salary, monthlyLimit: 1 }] }
+    expect(importLedgerSchema.safeParse(limits).success).toBe(true)
   })
 })

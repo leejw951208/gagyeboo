@@ -267,6 +267,47 @@ describe('서버 장부 저장소', () => {
     })
   })
 
+  it('분류의 월 한도를 저장하고 다시 읽는다. 고친 분류 줄만 쓴다', async () => {
+    const dining = await categoryNamed('외식')
+    const categoryRows = () =>
+      query<{ id: string; xmin: string; monthly_limit: number | null }>(
+        `select id, xmin::text as xmin, monthly_limit from categories order by id`,
+      )
+    const before = await categoryRows()
+    expect(before.every((r) => r.monthly_limit === null)).toBe(true)
+
+    const updated = await service.run((l) => l.updateCategory(dining.id, { monthlyLimit: 300_000 }))
+    expect(updated).toMatchObject({ id: dining.id, monthlyLimit: 300_000 })
+    const after = await categoryRows()
+    const changed = after.filter((row, i) => row.xmin !== before[i].xmin).map((r) => r.id)
+    expect(changed).toEqual([dining.id])
+    expect(after.find((r) => r.id === dining.id)).toMatchObject({ monthly_limit: 300_000 })
+    expect(await categoryNamed('외식')).toEqual(updated)
+
+    await service.run((l) => l.updateCategory(dining.id, { monthlyLimit: null }))
+    expect((await categoryRows()).find((r) => r.id === dining.id)).toMatchObject({ monthly_limit: null })
+  })
+
+  it('분배 항목의 하루 금액 보기를 groups에 담아 저장하고 다시 읽는다. 값이 없는 항목은 칸 없이 둔다', async () => {
+    const started = await service.run((l) => l.startAllocation(today))
+    const stored = async () =>
+      (await query<{ groups: AllocationGroup[] }>(`select groups from allocations`))[0].groups
+    expect((await stored()).map((g) => g.daily)).toEqual([true, false, false, false, false])
+
+    const saved = await service.run((l) =>
+      l.saveAllocation(
+        started.groups.map(({ daily: _d, ...g }, i) =>
+          i === 0 ? { ...g, daily: false } : i === 4 ? { ...g, daily: true } : g,
+        ),
+        today,
+      ),
+    )
+    const groups = await stored()
+    expect(groups.map((g) => g.daily)).toEqual([false, undefined, undefined, undefined, true])
+    expect(groups.slice(1, 4).every((g) => !('daily' in g))).toBe(true)
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
+  })
+
   it('저장은 달라진 줄만 쓴다: 다른 내역을 더해도 기존 내역·분류 줄은 그대로', async () => {
     const food = await categoryNamed('식비')
     const first = await service.run((l) => l.createTransaction(lunch(food.id)))

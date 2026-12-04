@@ -45,6 +45,24 @@ describe('분류 고치기 검증', () => {
     expect(updateCategorySchema.safeParse({ icon: null }).success).toBe(true)
   })
 
+  it('월 한도를 두거나 null로 지운다', () => {
+    expect(updateCategorySchema.parse({ monthlyLimit: 300_000 })).toEqual({ monthlyLimit: 300_000 })
+    expect(updateCategorySchema.parse({ monthlyLimit: null })).toEqual({ monthlyLimit: null })
+    expect(updateCategorySchema.parse({ monthlyLimit: 1 })).toEqual({ monthlyLimit: 1 })
+    expect(updateCategorySchema.parse({ monthlyLimit: 2_147_483_647 })).toEqual({ monthlyLimit: 2_147_483_647 })
+    expect(
+      updateCategorySchema.parse({ name: '외식', excludeFromTotal: false, monthlyLimit: 100_000 }),
+    ).toEqual({ name: '외식', excludeFromTotal: false, monthlyLimit: 100_000 })
+  })
+
+  it('1원 이상 정수가 아닌 한도는 장부 코어와 같은 문구로 막는다', () => {
+    for (const monthlyLimit of [0, -1, 1.5, 2_147_483_648, '300000', true]) {
+      expect(firstMessage(updateCategorySchema.safeParse({ monthlyLimit })), String(monthlyLimit)).toBe(
+        '한도는 1원 이상 정수로 입력하세요.',
+      )
+    }
+  })
+
   it('목록 밖의 아이콘·색은 화면과 같은 문구로 막는다', () => {
     for (const icon of ['밥', '', '🍽', 1, true]) {
       expect(firstMessage(updateCategorySchema.safeParse({ icon })), String(icon)).toBe(
@@ -60,7 +78,7 @@ describe('분류 고치기 검증', () => {
 })
 
 describe('분류 응답', () => {
-  it('아이콘·색 칸이 있다(null이면 기본 모양)', () => {
+  it('아이콘·색·한도 칸이 있다(null이면 기본 모양·한도 없음)', () => {
     const category = {
       id: '3f1c9a3e-8a0a-4a4f-9f5e-1c2b3d4e5f60',
       type: 'expense',
@@ -68,9 +86,13 @@ describe('분류 응답', () => {
       sortOrder: 0,
       excludeFromTotal: false,
     }
-    expect(categorySchema.safeParse({ ...category, icon: null, color: null }).success).toBe(true)
-    expect(categorySchema.safeParse({ ...category, icon: '🍚', color: 'orange' }).success).toBe(true)
-    expect(categorySchema.safeParse({ ...category, icon: '🍚', color: 'crimson' }).success).toBe(false)
+    const style = { icon: null, color: null, monthlyLimit: null }
+    expect(categorySchema.safeParse({ ...category, ...style }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, ...style, icon: '🍚', color: 'orange' }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, ...style, icon: '🍚', color: 'crimson' }).success).toBe(false)
+    // 한도 칸(null이면 한도 없음)
+    expect(categorySchema.safeParse({ ...category, ...style, monthlyLimit: 300_000 }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, icon: null, color: null }).success).toBe(false)
   })
 })
 

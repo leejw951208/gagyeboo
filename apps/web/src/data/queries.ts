@@ -30,6 +30,7 @@ export const ledgerKeys = {
   usage: ['ledger', 'category-usage'] as const,
   paymentMethods: ['ledger', 'payment-methods'] as const,
   allocation: (month: YearMonth) => ['ledger', 'allocation', month] as const,
+  trash: ['ledger', 'trash'] as const,
 }
 
 export function useCategories() {
@@ -232,6 +233,21 @@ export function useDeleteTransaction() {
     mutationFn: (id: string) => ledger.deleteTransaction(id),
     onSuccess: () => client.invalidateQueries({ queryKey: ledgerKeys.all }),
   })
+}
+
+/** 휴지통(지운 내역, 지운 시각이 늦은 순서). 휴지통 화면이 열려 있을 때만 불러온다 */
+export function useTrash() {
+  return useQuery({ queryKey: ledgerKeys.trash, queryFn: ledger.listTrash })
+}
+
+/** 고른 내역을 한 번에 휴지통으로 */
+export function useDeleteTransactions() {
+  return useLedgerMutation((ids: string[]) => ledger.deleteTransactions(ids))
+}
+
+/** 휴지통에서 되살리기. 방금 지운 것 되돌리기와 휴지통 화면이 같이 쓴다 */
+export function useRestoreTransactions() {
+  return useLedgerMutation((ids: string[]) => ledger.restoreTransactions(ids))
 }
 
 /**

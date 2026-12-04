@@ -9,7 +9,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -22,11 +22,15 @@ import { MonthSummary } from './components/MonthSummary'
 import { TransactionCalendar } from './components/TransactionCalendar'
 import { TransactionList } from './components/TransactionList'
 import { MoveLocalBanner } from './components/MoveLocalBanner'
+import { PickBar } from './components/PickBar'
+import { TrashNotice } from './components/TrashNotice'
+import { TrashSheet } from './components/TrashSheet'
 import { CalendarIcon, ListIcon } from './components/icons'
 import {
   useAllocation,
   useCategories,
   useCategoryUsage,
+  useDeleteTransactions,
   useMonthEntries,
   usePaymentMethods,
   useRecurringRules,
@@ -34,6 +38,7 @@ import {
   useToday,
 } from './data/queries'
 import { transactionsToCsv } from './lib/csv'
+import { canPick, pickedIds, togglePick } from './lib/picking'
 
 type Panel = 'list' | 'allocation' | 'categories'
 
@@ -64,6 +69,13 @@ export default function App() {
   const [managing, setManaging] = useState(false)
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
+  const [showingTrash, setShowingTrash] = useState(false)
+  // 여러 건 지우기로 고른 내역 id. null이면 고르는 중이 아니다(목록 보기에서만 고른다)
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
+  // 방금 휴지통으로 보낸 내역. 되돌리기 안내를 띄운다. key는 새로 지울 때마다 안내를 처음부터 다시 띄우려는 것
+  const [trashed, setTrashed] = useState<{ ids: string[]; key: number } | null>(null)
+  const closeTrashNotice = useCallback(() => setTrashed(null), [])
+  const deleteMany = useDeleteTransactions()
   // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
   const [returnToRecurring, setReturnToRecurring] = useState(false)
 
@@ -93,6 +105,30 @@ export default function App() {
   const previousTotals =
     txs.length > 0 && previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
+  const toDelete = picked ? pickedIds(entries, picked) : []
+
+  /** 고르기를 끝낸다. 달을 바꾸거나 다른 탭·달력으로 가도 푼다 */
+  function stopPicking() {
+    setPicked(null)
+    deleteMany.reset()
+  }
+
+  function deletePicked() {
+    const ids = toDelete
+    if (ids.length === 0) return
+    deleteMany.mutate(ids, {
+      onSuccess: () => {
+        setPicked(null)
+        setTrashed({ ids, key: Date.now() })
+      },
+    })
+  }
+
+  function switchPanel(next: Panel) {
+    if (next !== panel) stopPicking()
+    setPanel(next)
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -105,6 +141,7 @@ export default function App() {
             onChange={(next) => {
               setMonth(next)
               setPickedDay(null)
+              stopPicking()
             }}
           />
         </header>
@@ -134,6 +171,9 @@ export default function App() {
           >
             분배 설정
           </button>
+          <button type="button" className="text-button" onClick={() => setShowingTrash(true)}>
+            휴지통
+          </button>
           <button
             type="button"
             className="text-button"
@@ -152,20 +192,20 @@ export default function App() {
 
       <main className="main">
         <div className="panel-switch" role="group" aria-label="보기">
-          <button type="button" aria-pressed={panel === 'list'} onClick={() => setPanel('list')}>
+          <button type="button" aria-pressed={panel === 'list'} onClick={() => switchPanel('list')}>
             내역
           </button>
           <button
             type="button"
             aria-pressed={panel === 'allocation'}
-            onClick={() => setPanel('allocation')}
+            onClick={() => switchPanel('allocation')}
           >
             분배
           </button>
           <button
             type="button"
             aria-pressed={panel === 'categories'}
-            onClick={() => setPanel('categories')}
+            onClick={() => switchPanel('categories')}
           >
             분류별 지출
           </button>
@@ -176,14 +216,31 @@ export default function App() {
             <h2 id="h-list" className="panel-title">
               내역
             </h2>
-            <button
-              type="button"
-              className="row-icon"
-              aria-label={listView === 'list' ? '달력으로 보기' : '목록으로 보기'}
-              onClick={() => setListView(listView === 'list' ? 'calendar' : 'list')}
-            >
-              {listView === 'list' ? <CalendarIcon /> : <ListIcon />}
-            </button>
+            <div className="panel-tools">
+              {/* 여러 건 지우기는 목록 보기에서만 고른다 */}
+              {listView === 'list' && (
+                <button
+                  type="button"
+                  className="pick-toggle"
+                  aria-pressed={picked !== null}
+                  disabled={picked === null && !canPick(entries)}
+                  onClick={() => (picked ? stopPicking() : setPicked(new Set()))}
+                >
+                  선택
+                </button>
+              )}
+              <button
+                type="button"
+                className="row-icon"
+                aria-label={listView === 'list' ? '달력으로 보기' : '목록으로 보기'}
+                onClick={() => {
+                  stopPicking()
+                  setListView(listView === 'list' ? 'calendar' : 'list')
+                }}
+              >
+                {listView === 'list' ? <CalendarIcon /> : <ListIcon />}
+              </button>
+            </div>
           </div>
           {listView === 'list' ? (
             <TransactionList
@@ -191,6 +248,8 @@ export default function App() {
               categories={categories.byId}
               ruleIds={ruleIds}
               onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+              picked={picked}
+              onTogglePick={(entry) => setPicked((current) => current && togglePick(current, entry))}
             />
           ) : (
             <TransactionCalendar
@@ -244,14 +303,35 @@ export default function App() {
         </div>
       </main>
 
-      <button
-        type="button"
-        className="record-button"
-        aria-label="새 내역 기록"
-        onClick={() => setEditing({ kind: 'new', recurring: false })}
-      >
-        <span aria-hidden="true">+</span>기록
-      </button>
+      {/* 고르는 동안은 아래 막대가 그 자리를 쓴다 */}
+      {!picked && (
+        <button
+          type="button"
+          className="record-button"
+          aria-label="새 내역 기록"
+          onClick={() => setEditing({ kind: 'new', recurring: false })}
+        >
+          <span aria-hidden="true">+</span>기록
+        </button>
+      )}
+
+      {(picked || trashed) && (
+        // 되돌리기 안내와 고르기 막대를 아래에 쌓는다. 기록 버튼이 보일 때는 그 위로 올린다
+        <div className="float-stack" data-raised={!picked}>
+          {trashed && (
+            <TrashNotice key={trashed.key} ids={trashed.ids} onDone={closeTrashNotice} />
+          )}
+          {picked && (
+            <PickBar
+              count={toDelete.length}
+              pending={deleteMany.isPending}
+              error={deleteMany.error?.message ?? null}
+              onDelete={deletePicked}
+              onCancel={stopPicking}
+            />
+          )}
+        </div>
+      )}
 
       {editing && (
         <EntrySheet
@@ -307,6 +387,15 @@ export default function App() {
 
       {managing && (
         <CategoryManager categories={categories.data ?? []} onClose={() => setManaging(false)} />
+      )}
+
+      {showingTrash && (
+        <TrashSheet
+          categories={categories.byId}
+          ruleIds={ruleIds}
+          today={today}
+          onClose={() => setShowingTrash(false)}
+        />
       )}
 
       <MagicSparkles />

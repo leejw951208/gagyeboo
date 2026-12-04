@@ -7,6 +7,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
+import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
   /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
@@ -64,6 +65,7 @@ export function TransactionList({
               const rowClass = `row${tx.planned ? ' row-planned' : ''}`
               const content = (
                 <>
+                  <CategoryBadge category={category} />
                   <span className="row-main">
                     <span className="row-category">{category?.name ?? '분류 없음'}</span>
                     {tx.planned ? (

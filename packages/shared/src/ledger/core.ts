@@ -1,5 +1,12 @@
 import { DEFAULT_CATEGORIES } from '../defaultCategories.js'
 import {
+  CATEGORY_COLOR_ERROR,
+  CATEGORY_ICON_ERROR,
+  isCategoryColor,
+  isCategoryIcon,
+  type CategoryColor,
+} from './categoryStyle.js'
+import {
   daysInMonth,
   isInMonth,
   isValidIsoDate,
@@ -135,6 +142,8 @@ export function freshLedgerState(
       name: c.name,
       sortOrder: c.sortOrder,
       excludeFromTotal: c.excludeFromTotal,
+      icon: null,
+      color: null,
     })),
     transactions: [],
     recurringRules: [],
@@ -182,6 +191,18 @@ function checkEndMonth(frequency: Frequency, anchorDate: IsoDate, endMonth: Year
   if (frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {
     throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
   }
+}
+
+/** 분류 아이콘: 목록(CATEGORY_ICONS) 안의 것이나 null(기본 모양) */
+function checkIcon(icon: string | null): string | null {
+  if (icon !== null && !isCategoryIcon(icon)) throw new LedgerError(CATEGORY_ICON_ERROR)
+  return icon
+}
+
+/** 분류 색: 목록(CATEGORY_COLORS) 안의 키나 null(기본 모양) */
+function checkColor(color: CategoryColor | null): CategoryColor | null {
+  if (color !== null && !isCategoryColor(color)) throw new LedgerError(CATEGORY_COLOR_ERROR)
+  return color
 }
 
 /** 작성·수정·삭제 시각(ISO 문자열). 읽을 수 없는 시각은 DB에 넣을 수 없다 */
@@ -512,6 +533,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         name: validateCategoryName(state, c.type, c.name),
         sortOrder: c.sortOrder,
         excludeFromTotal: c.type === 'expense' && c.excludeFromTotal === true,
+        // 아이콘·색이 생기기 전의 장부에는 칸이 없다(= 기본 모양)
+        icon: checkIcon(c.icon ?? null),
+        color: checkColor(c.color ?? null),
       })
       categoryIds.add(c.id)
     }
@@ -575,7 +599,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return [...(await load()).categories].sort((a, b) => a.sortOrder - b.sortOrder)
     },
 
-    /** 같은 유형 맨 뒤에 새 분류를 붙인다 */
+    /** 같은 유형 맨 뒤에 새 분류를 붙인다. 아이콘·색은 기본 모양(null)으로 시작한다 */
     async createCategory(input: NewCategoryInput): Promise<Category> {
       if (input.type !== 'income' && input.type !== 'expense') {
         throw new LedgerError('수입인지 지출인지 고르세요.')
@@ -588,13 +612,15 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         name,
         sortOrder: nextSortOrder(state, input.type),
         excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
+        icon: null,
+        color: null,
       }
       state.categories.push(category)
       await save(state)
       return category
     },
 
-    /** 이름·합계 제외를 고친다 */
+    /** 이름·합계 제외·아이콘·색을 고친다. 아이콘·색은 null이면 기본 모양으로 되돌린다 */
     async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
       const state = await load()
       const index = state.categories.findIndex((c) => c.id === id)
@@ -607,6 +633,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (patch.excludeFromTotal !== undefined) {
         next.excludeFromTotal = current.type === 'expense' && patch.excludeFromTotal
       }
+      if (patch.icon !== undefined) next.icon = checkIcon(patch.icon)
+      if (patch.color !== undefined) next.color = checkColor(patch.color)
       state.categories[index] = next
       await save(state)
       return next
@@ -681,6 +709,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
           name: extra.name,
           sortOrder: nextSortOrder(state, 'expense'),
           excludeFromTotal: extra.excludeFromTotal,
+          icon: null,
+          color: null,
         })
       }
       const byName = expenseByName()

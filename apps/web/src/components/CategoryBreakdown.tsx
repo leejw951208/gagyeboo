@@ -1,10 +1,13 @@
 import {
+  categoryStyle,
   expenseByCategory,
   formatWon,
+  type Category,
   type CategoryMap,
   type CategoryShare,
   type Transaction,
 } from '@gagyeboo/shared/ledger'
+import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
   transactions: readonly Transaction[]
@@ -16,16 +19,23 @@ function percent(share: number) {
   return value === 0 && share > 0 ? '1% 미만' : `${value}%`
 }
 
-function ShareRow({ row, max }: { row: CategoryShare; max: number }) {
+/** 막대는 분류 색으로 칠한다. 분류를 찾지 못하면 회색 */
+function ShareRow({ row, max, category }: { row: CategoryShare; max: number; category?: Category }) {
+  const color = category ? categoryStyle(category).color : 'gray'
   return (
     <li className="share">
+      <CategoryBadge category={category} />
       <div className="share-head">
         <span className="share-name">{row.name}</span>
         <span className="share-pct">{percent(row.share)}</span>
         <span className="share-amount amount">{formatWon(row.amount)}</span>
       </div>
       <div className="share-track" aria-hidden="true">
-        <span className="share-bar" style={{ width: `${(row.amount / max) * 100}%` }} />
+        <span
+          className="share-bar"
+          data-cat-color={color}
+          style={{ width: `${(row.amount / max) * 100}%` }}
+        />
       </div>
     </li>
   )
@@ -49,7 +59,12 @@ export function CategoryBreakdown({ transactions, categories }: Props) {
       {counted.length > 0 && (
         <ol className="shares">
           {counted.map((row) => (
-            <ShareRow key={row.categoryId} row={row} max={max} />
+            <ShareRow
+              key={row.categoryId}
+              row={row}
+              max={max}
+              category={categories.get(row.categoryId)}
+            />
           ))}
         </ol>
       )}
@@ -59,7 +74,10 @@ export function CategoryBreakdown({ transactions, categories }: Props) {
           <ul>
             {excluded.map((row) => (
               <li key={row.categoryId}>
-                <span>{row.name}</span>
+                <span className="excluded-name">
+                  <CategoryBadge category={categories.get(row.categoryId)} size="sm" />
+                  {row.name}
+                </span>
                 <span className="amount">{formatWon(row.amount)}</span>
               </li>
             ))}

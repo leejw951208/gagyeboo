@@ -1,3 +1,4 @@
+import type { CategoryColor } from './categoryStyle.js'
 import type { IsoDate, YearMonth } from './date.js'
 
 // docs/features.md 5장 데이터 모델 초안을 따른다.
@@ -15,9 +16,13 @@ export interface Category {
   sortOrder: number
   /** 켜져 있으면 기록은 남지만 지출 합계에서 빠진다 (저축, 카드대금 등) */
   excludeFromTotal: boolean
+  /** 고른 아이콘(CATEGORY_ICONS 중 하나). null이면 기본 모양(categoryStyle) */
+  icon: string | null
+  /** 고른 색 키. null이면 기본 모양(categoryStyle) */
+  color: CategoryColor | null
 }
 
-/** 새 분류. 수입 분류의 excludeFromTotal은 항상 false로 저장된다 */
+/** 새 분류. 수입 분류의 excludeFromTotal은 항상 false로 저장된다. 아이콘·색은 기본 모양(null)으로 시작한다 */
 export interface NewCategoryInput {
   type: TransactionType
   name: string
@@ -32,8 +37,8 @@ export interface CategoryReferences {
   rules: number
 }
 
-/** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다 */
-export type CategoryPatch = Partial<Pick<Category, 'name' | 'excludeFromTotal'>>
+/** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다. 아이콘·색은 null로 기본 모양으로 되돌린다 */
+export type CategoryPatch = Partial<Pick<Category, 'name' | 'excludeFromTotal' | 'icon' | 'color'>>
 
 export interface TransactionInput {
   type: TransactionType

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useRestoreTransactions, useTrash } from '../data/queries'
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
+import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
   categories: CategoryMap
@@ -63,12 +64,12 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
               {items.map((tx) => {
                 const kind = amountKind(tx, categories)
                 const isIncome = kind === 'income'
+                const category = categories.get(tx.categoryId)
                 return (
                   <li key={tx.id} className="trash-item">
+                    <CategoryBadge category={category} />
                     <span className="row-main">
-                      <span className="row-category">
-                        {categories.get(tx.categoryId)?.name ?? '분류 없음'}
-                      </span>
+                      <span className="row-category">{category?.name ?? '분류 없음'}</span>
                       {fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>}
                     </span>
                     <span className="row-sub">

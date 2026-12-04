@@ -30,12 +30,17 @@ function isLedgerState(value: unknown): value is LedgerState {
 /**
  * 예전 데이터를 지금 모양으로 맞춘다. 반복 기능 이전 데이터에는 없는 필드를 채우고,
  * 없앤 숨기기 칸(hidden)은 걷어 낸다. 숨긴 분류는 되살릴 방법이 없으니 모두 보이게 된다.
+ * 브라우저 저장소 시절에는 분류 아이콘·색이 없었다(= 기본 모양, null).
  */
 function normalize(state: LedgerState): LedgerState {
   return {
     ...state,
     categories: state.categories.map(
-      ({ hidden: _hidden, ...c }: Category & { hidden?: boolean }) => c,
+      ({ hidden: _hidden, ...c }: Category & { hidden?: boolean }) => ({
+        ...c,
+        icon: c.icon ?? null,
+        color: c.color ?? null,
+      }),
     ),
     recurringRules: state.recurringRules ?? [],
     allocations: state.allocations ?? [],

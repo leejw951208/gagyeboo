@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common'
 import { categories, type Category } from '@gagyeboo/shared'
+import { eq } from 'drizzle-orm'
 import request from 'supertest'
 import type { Database } from '../src/db/db.module.js'
 import { createTestApp, resetDb } from './app.js'
@@ -36,7 +37,17 @@ describe('분류 API', () => {
       expect(body[0].id).toEqual(expect.any(String))
       expect(body.filter((c) => c.excludeFromTotal).map((c) => c.name)).toEqual(['저축'])
       expect(body.slice(13).map((c) => c.name)).toEqual(['급여', '부수입', '용돈', '기타'])
-      expect(Object.keys(body[0]).sort()).toEqual(['excludeFromTotal', 'id', 'name', 'sortOrder', 'type'])
+      expect(Object.keys(body[0]).sort()).toEqual([
+        'color',
+        'excludeFromTotal',
+        'icon',
+        'id',
+        'name',
+        'sortOrder',
+        'type',
+      ])
+      // 기본 분류의 아이콘·색은 비어 있다(화면이 이름표로 기본 모양을 그린다)
+      expect(body.every((c) => c.icon === null && c.color === null)).toBe(true)
     })
 
     it('두 기기가 동시에 처음 열어도 기본 분류는 한 벌만', async () => {
@@ -51,7 +62,14 @@ describe('분류 API', () => {
     it('이름을 다듬어 같은 유형 맨 뒤에 붙인다', async () => {
       await list()
       const res = await http().post('/api/categories').send({ type: 'expense', name: '  커피 ' }).expect(201)
-      expect(res.body).toMatchObject({ type: 'expense', name: '커피', sortOrder: 13, excludeFromTotal: false })
+      expect(res.body).toMatchObject({
+        type: 'expense',
+        name: '커피',
+        sortOrder: 13,
+        excludeFromTotal: false,
+        icon: null,
+        color: null,
+      })
       expect((await list()).find((c) => c.name === '커피')?.id).toBe(res.body.id)
     })
 
@@ -138,6 +156,59 @@ describe('분류 API', () => {
         .send({ excludeFromTotal: true })
         .expect(200)
       expect(res.body.excludeFromTotal).toBe(false)
+    })
+
+    it('아이콘·색을 고르면 DB에 저장되고, null로 기본 모양으로 되돌린다', async () => {
+      const dining = (await list()).find((c) => c.name === '외식')!
+      const stored = async () =>
+        (
+          await db
+            .select({ icon: categories.icon, color: categories.color, name: categories.name })
+            .from(categories)
+            .where(eq(categories.id, dining.id))
+        )[0]
+
+      const iconOnly = await http()
+        .patch(`/api/categories/${dining.id}`)
+        .send({ icon: '🍜' })
+        .expect(200)
+      expect(iconOnly.body).toMatchObject({ id: dining.id, name: '외식', icon: '🍜', color: null })
+      expect(await stored()).toEqual({ icon: '🍜', color: null, name: '외식' })
+
+      await http().patch(`/api/categories/${dining.id}`).send({ color: 'teal' }).expect(200)
+      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '외식' })
+      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({ icon: '🍜', color: 'teal' })
+
+      // 이름을 바꿔도 모양은 그대로
+      await http().patch(`/api/categories/${dining.id}`).send({ name: '배달' }).expect(200)
+      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '배달' })
+
+      const reset = await http()
+        .patch(`/api/categories/${dining.id}`)
+        .send({ icon: null, color: null })
+        .expect(200)
+      expect(reset.body).toMatchObject({ name: '배달', icon: null, color: null })
+      expect(await stored()).toEqual({ icon: null, color: null, name: '배달' })
+    })
+
+    it('목록 밖의 아이콘·색은 400과 화면과 같은 문구, 아무것도 바꾸지 않는다', async () => {
+      const dining = (await list()).find((c) => c.name === '외식')!
+      const cases: [object, string][] = [
+        [{ icon: '밥' }, '아이콘을 목록에서 고르세요.'],
+        [{ icon: 1 }, '아이콘을 목록에서 고르세요.'],
+        [{ color: 'crimson' }, '색을 목록에서 고르세요.'],
+        [{ color: '#ff0000' }, '색을 목록에서 고르세요.'],
+        [{ name: '배달', color: 'Red' }, '색을 목록에서 고르세요.'],
+      ]
+      for (const [body, message] of cases) {
+        const res = await http().patch(`/api/categories/${dining.id}`).send(body).expect(400)
+        expect(res.body).toEqual({ message })
+      }
+      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({
+        name: '외식',
+        icon: null,
+        color: null,
+      })
     })
 
     it('빈 본문은 400, 없는 분류·잘못된 id는 404', async () => {

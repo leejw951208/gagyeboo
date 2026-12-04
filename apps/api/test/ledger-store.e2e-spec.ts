@@ -242,6 +242,31 @@ describe('서버 장부 저장소', () => {
     ).toEqual([{ d: '2026-10-25' }, { d: '2026-11-25' }, { d: '2026-12-25' }, { d: '2027-01-25' }])
   })
 
+  it('분류의 아이콘·색을 저장하고 다시 읽는다. 고친 분류 줄만 쓴다', async () => {
+    const food = await categoryNamed('식비')
+    const categoryRows = () =>
+      query<{ id: string; xmin: string; icon: string | null; color: string | null }>(
+        `select id, xmin::text as xmin, icon, color from categories order by id`,
+      )
+    const before = await categoryRows()
+    expect(before.every((r) => r.icon === null && r.color === null)).toBe(true)
+
+    const updated = await service.run((l) => l.updateCategory(food.id, { icon: '🍜', color: 'red' }))
+    expect(updated).toMatchObject({ id: food.id, icon: '🍜', color: 'red' })
+
+    const after = await categoryRows()
+    const changed = after.filter((row, i) => row.xmin !== before[i].xmin).map((r) => r.id)
+    expect(changed).toEqual([food.id])
+    expect(after.find((r) => r.id === food.id)).toMatchObject({ icon: '🍜', color: 'red' })
+    expect(await categoryNamed('식비')).toEqual(updated)
+
+    await service.run((l) => l.updateCategory(food.id, { icon: null, color: null }))
+    expect((await categoryRows()).find((r) => r.id === food.id)).toMatchObject({
+      icon: null,
+      color: null,
+    })
+  })
+
   it('저장은 달라진 줄만 쓴다: 다른 내역을 더해도 기존 내역·분류 줄은 그대로', async () => {
     const food = await categoryNamed('식비')
     const first = await service.run((l) => l.createTransaction(lunch(food.id)))

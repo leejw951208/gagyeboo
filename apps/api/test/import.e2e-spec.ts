@@ -27,6 +27,9 @@ function oldLedger(): LedgerState {
     name: '반려동물',
     sortOrder: 13,
     excludeFromTotal: false,
+    // 고른 아이콘·색도 그대로 옮긴다
+    icon: '🐶',
+    color: 'teal',
   })
   // 작성 시각이 모두 달라야 목록 순서(작성 순)가 정해진다
   let day = 0
@@ -263,6 +266,15 @@ describe('옛 기록 가져오기 API', () => {
     expect(await db.select().from(transactions)).toEqual([])
   })
 
+  it('목록 밖의 아이콘이 있는 옛 장부는 400이고 서버 장부는 그대로다', async () => {
+    const before = await categories()
+    const local = oldLedger()
+    local.categories[0].icon = '밥'
+    const res = await http().post('/api/import').send(local).expect(400)
+    expect(res.body).toEqual({ message: '옮길 수 없는 기록이 있어요. 아이콘을 목록에서 고르세요.' })
+    expect(await categories()).toEqual(before)
+  })
+
   it('모양이 다른 본문은 400', async () => {
     for (const body of [{}, { ...oldLedger(), version: 2 }, { ...oldLedger(), transactions: 'x' }]) {
       const res = await http().post('/api/import').send(body).expect(400)
@@ -270,11 +282,11 @@ describe('옛 기록 가져오기 API', () => {
     }
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden)도 옮긴다', async () => {
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색 칸 없음)도 옮긴다', async () => {
     const { recurringRules: _r, allocations: _a, ...local } = oldLedger()
     const legacy = {
       ...local,
-      categories: local.categories.map((c) => ({ ...c, hidden: false })),
+      categories: local.categories.map(({ icon: _i, color: _c, ...c }) => ({ ...c, hidden: false })),
       transactions: local.transactions
         .filter((t) => t.recurringRuleId === null)
         .map(({ recurringRuleId: _rid, occurrenceDate: _o, ...t }) => t),
@@ -282,6 +294,8 @@ describe('옛 기록 가져오기 API', () => {
     const res = await http().post('/api/import').send(legacy).expect(201)
     expect(res.body).toEqual({ categories: 18, transactions: 3, recurringRules: 0, allocations: 0 })
     expect((await entries('2026-11')).map((t) => t.amount)).toEqual([12_000, 3_000_000])
+    // 아이콘·색 칸이 없던 분류는 기본 모양(null)
+    expect((await categories()).every((c) => c.icon === null && c.color === null)).toBe(true)
   })
 
   it('오래 쓴 큰 장부(100kb 넘음)도 받는다. 다른 요청의 본문 한도는 그대로다', async () => {

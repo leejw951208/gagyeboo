@@ -64,6 +64,15 @@ describe('시작 시 마이그레이션', () => {
         'recurring_rules',
         'transactions',
       ])
+      // 분류 아이콘·색(0003): 기본값 없이 null을 허용한다(null = 기본 모양)
+      const style = await fresh.query<{ column_name: string; is_nullable: string; column_default: string | null }>(
+        `select column_name, is_nullable, column_default from information_schema.columns
+         where table_name = 'categories' and column_name in ('icon', 'color') order by column_name`,
+      )
+      expect(style.rows).toEqual([
+        { column_name: 'color', is_nullable: 'YES', column_default: null },
+        { column_name: 'icon', is_nullable: 'YES', column_default: null },
+      ])
     } finally {
       await fresh.end()
     }

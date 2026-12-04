@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createCategorySchema, updateCategorySchema } from './categories.js'
+import { categorySchema, createCategorySchema, updateCategorySchema } from './categories.js'
 import { DEFAULT_CATEGORIES } from './defaultCategories.js'
 
 const firstMessage = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
@@ -32,9 +32,45 @@ describe('분류 추가 검증', () => {
 
 describe('분류 고치기 검증', () => {
   it('하나 이상 바꿔야 한다', () => {
-    expect(updateCategorySchema.safeParse({}).success).toBe(false)
+    expect(firstMessage(updateCategorySchema.safeParse({}))).toBe('바꿀 내용을 보내세요.')
     expect(updateCategorySchema.safeParse({ excludeFromTotal: true }).success).toBe(true)
     expect(updateCategorySchema.parse({ name: ' 외식 ' }).name).toBe('외식')
+  })
+
+  it('아이콘·색을 바꾸거나 null로 기본 모양으로 되돌린다', () => {
+    expect(updateCategorySchema.parse({ icon: '🍜' })).toEqual({ icon: '🍜' })
+    expect(updateCategorySchema.parse({ color: 'teal' })).toEqual({ color: 'teal' })
+    expect(updateCategorySchema.parse({ icon: null, color: null })).toEqual({ icon: null, color: null })
+    // null만 보내도 바꿀 내용이 있는 것이다
+    expect(updateCategorySchema.safeParse({ icon: null }).success).toBe(true)
+  })
+
+  it('목록 밖의 아이콘·색은 화면과 같은 문구로 막는다', () => {
+    for (const icon of ['밥', '', '🍽', 1, true]) {
+      expect(firstMessage(updateCategorySchema.safeParse({ icon })), String(icon)).toBe(
+        '아이콘을 목록에서 고르세요.',
+      )
+    }
+    for (const color of ['Red', 'crimson', '#ff0000', 0]) {
+      expect(firstMessage(updateCategorySchema.safeParse({ color })), String(color)).toBe(
+        '색을 목록에서 고르세요.',
+      )
+    }
+  })
+})
+
+describe('분류 응답', () => {
+  it('아이콘·색 칸이 있다(null이면 기본 모양)', () => {
+    const category = {
+      id: '3f1c9a3e-8a0a-4a4f-9f5e-1c2b3d4e5f60',
+      type: 'expense',
+      name: '식비',
+      sortOrder: 0,
+      excludeFromTotal: false,
+    }
+    expect(categorySchema.safeParse({ ...category, icon: null, color: null }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, icon: '🍚', color: 'orange' }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, icon: '🍚', color: 'crimson' }).success).toBe(false)
   })
 })
 

@@ -22,6 +22,8 @@ interface Props {
    */
   picked?: ReadonlySet<string> | null
   onTogglePick?: (entry: MonthEntry) => void
+  /** 필터로 거른 목록인지. 남은 내역이 없을 때 안내가 달라진다 */
+  filtered?: boolean
 }
 
 export function TransactionList({
@@ -31,8 +33,17 @@ export function TransactionList({
   onSelect,
   picked = null,
   onTogglePick,
+  filtered = false,
 }: Props) {
   const days = groupByDay(transactions, categories, (e) => !e.planned)
+
+  if (days.length === 0 && filtered) {
+    return (
+      <div className="empty">
+        <p>조건에 맞는 내역이 없어요.</p>
+      </div>
+    )
+  }
 
   if (days.length === 0) {
     return (

@@ -1,6 +1,7 @@
 import {
   addMonths,
   excludedCategoryNames,
+  formatWon,
   monthAlerts,
   monthOf,
   summarize,
@@ -16,6 +17,7 @@ import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
+import { EntryFilterBar } from './components/EntryFilterBar'
 import { RecurringManager } from './components/RecurringManager'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MagicSparkles } from './components/MagicSparkles'
@@ -42,6 +44,7 @@ import {
 } from './data/queries'
 import { newAlertCount, readSeenAt, seenAtOnOpen, writeSeenAt } from './lib/alerts'
 import { transactionsToCsv } from './lib/csv'
+import { NO_FILTER, filterEntries, filterSummary, isFiltering, type EntryFilter } from './lib/entryFilter'
 import { canPick, pickedIds, togglePick } from './lib/picking'
 
 type Panel = 'list' | 'allocation' | 'categories'
@@ -74,6 +77,10 @@ export default function App() {
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
   const [showingTrash, setShowingTrash] = useState(false)
+  // 내역 칸의 필터. 달을 바꿔도 그대로 두고, 저장하지 않아 앱을 다시 열면 풀린다
+  const [filter, setFilter] = useState<EntryFilter>(NO_FILTER)
+  // 필터 줄을 펼쳤는지. 접어도 걸린 필터는 그대로다(버튼의 점과 목록 위 요약 줄로 보인다)
+  const [filterOpen, setFilterOpen] = useState(false)
   // 여러 건 지우기로 고른 내역 id. null이면 고르는 중이 아니다(목록 보기에서만 고른다)
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
   // 방금 휴지통으로 보낸 내역(여러 건 지우기, 반복 회차 건너뛰기). 되돌리기 안내를 띄운다.
@@ -138,7 +145,13 @@ export default function App() {
   const previousTotals =
     txs.length > 0 && previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
-  const toDelete = picked ? pickedIds(entries, picked) : []
+  // 내역 칸(목록·달력)에 보이는 내역. 왼쪽 월 요약·분배·분류별 지출은 거르지 않은 entries를 쓴다
+  const filtering = isFiltering(filter)
+  const shown = filtering ? filterEntries(entries, filter, ruleIds) : entries
+  const shownSummary = filtering ? filterSummary(shown, categories.byId) : null
+
+  // 여러 건 지우기는 거른 목록에서 고른다(보이는 것만 지운다)
+  const toDelete = picked ? pickedIds(shown, picked) : []
 
   /** 고르기를 끝낸다. 달을 바꾸거나 다른 탭·달력으로 가도 푼다 */
   function stopPicking() {
@@ -274,12 +287,27 @@ export default function App() {
                   type="button"
                   className="pick-toggle"
                   aria-pressed={picked !== null}
-                  disabled={picked === null && !canPick(entries)}
+                  disabled={picked === null && !canPick(shown)}
                   onClick={() => (picked ? stopPicking() : setPicked(new Set()))}
                 >
                   선택
                 </button>
               )}
+              <button
+                type="button"
+                className="pick-toggle filter-toggle"
+                aria-expanded={filterOpen}
+                aria-controls="entry-filter"
+                onClick={() => setFilterOpen(!filterOpen)}
+              >
+                필터
+                {filtering && (
+                  <>
+                    <span className="filter-dot" aria-hidden="true" />
+                    <span className="sr-only"> 걸림</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 className="row-icon"
@@ -293,22 +321,48 @@ export default function App() {
               </button>
             </div>
           </div>
+          {filterOpen && (
+            <EntryFilterBar
+              id="entry-filter"
+              filter={filter}
+              onChange={setFilter}
+              categories={categories.data ?? []}
+              categoryMap={categories.byId}
+              paymentMethods={paymentMethods.data ?? []}
+            />
+          )}
+          {shownSummary && (
+            // 거른 내역 N건 · 지출 X원 · 수입 Y원 · 필터 지우기. 좁으면 · 자리에서 줄을 바꾼다
+            <p className="filter-summary">
+              <span role="status">
+                <span className="nowrap">거른 내역 {shownSummary.count}건</span> ·{' '}
+                <span className="nowrap">지출 {formatWon(shownSummary.expense)}</span> ·{' '}
+                <span className="nowrap">수입 {formatWon(shownSummary.income)}</span>
+              </span>{' '}
+              ·{' '}
+              <button type="button" className="text-button" onClick={() => setFilter(NO_FILTER)}>
+                필터 지우기
+              </button>
+            </p>
+          )}
           {listView === 'list' ? (
             <TransactionList
-              transactions={entries}
+              transactions={shown}
               categories={categories.byId}
               ruleIds={ruleIds}
               onSelect={(entry) => setEditing({ kind: 'entry', entry })}
               picked={picked}
               onTogglePick={(entry) => setPicked((current) => current && togglePick(current, entry))}
+              filtered={filtering}
             />
           ) : (
             <TransactionCalendar
               month={month}
               today={today}
-              transactions={entries}
+              transactions={shown}
               categories={categories.byId}
               ruleIds={ruleIds}
+              filtered={filtering}
               selected={
                 pickedDay && monthOf(pickedDay) === month
                   ? pickedDay

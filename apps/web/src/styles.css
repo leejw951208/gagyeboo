@@ -825,11 +825,136 @@ button:disabled {
   font-weight: 500;
 }
 
-.pick-toggle[aria-pressed='true'] {
+/* '필터'도 같은 모양. 필터 줄을 펼친 동안 눌린 모양 */
+.pick-toggle[aria-pressed='true'],
+.filter-toggle[aria-expanded='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 필터가 걸려 있으면 글자 옆에 파란 점 */
+.filter-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ── 내역 필터 ──────────────────────────────── */
+
+/* 내역 칸 머리 아래에 펼치는 필터 줄: 유형·반복만 / 분류·결제수단 */
+.filter-bar {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.filter-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.filter-types {
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--surface-rule);
+  border-radius: 11px;
+  background: var(--bg);
+}
+
+.filter-type input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.filter-type span {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-type input:checked + span {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.filter-type input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 반복만: 기록 화면의 칩과 같은 모양, 높이는 유형 고르기와 맞춘다 */
+.filter-recurring.chip > span {
+  padding: 7px 14px;
+  border-color: var(--surface-rule);
+  background: var(--bg);
+  line-height: 24px;
+}
+
+.filter-selects {
+  flex-wrap: nowrap;
+}
+
+.filter-select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--surface-rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+/* 고른 칸은 파랑으로 보여 무엇이 걸렸는지 알기 쉽게 */
+.filter-select[data-chosen='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 목록 위 '거른 내역 N건 · 지출 X원 · 수입 Y원 · 필터 지우기' */
+.filter-summary {
+  margin: 10px 0 4px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+.filter-summary .nowrap {
+  white-space: nowrap;
+}
+
+.filter-summary .text-button {
+  padding: 0;
+  font-size: 13px;
 }
 
 .calendar {

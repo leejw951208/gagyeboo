@@ -7,6 +7,7 @@ import {
   uuidV4,
   type LedgerStore,
 } from './core.js'
+import { summarize } from './ledger.js'
 import type {
   AllocationGroup,
   AllocationGroupInput,
@@ -2068,5 +2069,96 @@ describe('검색', () => {
     expect(await failure(ledger.searchEntries(` ${'가'.repeat(50)} `, today))).toBe('resolved')
     // 글자 수는 코드 포인트로 센다(이모지 하나는 한 글자)
     expect(await failure(ledger.searchEntries('🍜'.repeat(50), today))).toBe('resolved')
+  })
+})
+
+describe('최근 달 합계(monthTotals)', () => {
+  let ledger: ReturnType<typeof createLedger>
+
+  beforeEach(() => {
+    let ids = 0
+    ledger = createLedger(new MemoryStore(), { newId: () => `id-${++ids}` })
+  })
+
+  const add = (input: Partial<TransactionInput>) =>
+    ledger.createTransaction({ ...lunch, paymentMethod: null, memo: null, ...input })
+  const zero = (month: string) => ({ month, income: 0, expense: 0, excludedExpense: 0 })
+
+  it('끝 달과 그 앞 달들을 오래된 달부터 준다. 해를 넘겨도 달이 이어지고, 기록이 없는 달은 0', async () => {
+    await add({ date: '2026-08-31', amount: 9_999 }) // 창 밖(앞)
+    await add({ date: '2026-09-01', amount: 10_000 })
+    await add({ date: '2026-09-30', type: 'income', categoryId: 'income-1', amount: 3_000_000 })
+    await add({ date: '2026-12-31', amount: 20_000 })
+    await add({ date: '2027-01-01', amount: 30_000 })
+    await add({ date: '2027-02-28', amount: 40_000 })
+    await add({ date: '2027-03-01', amount: 9_999 }) // 창 밖(뒤)
+    expect(await ledger.monthTotals('2027-02', 6, '2027-02-28')).toEqual([
+      { month: '2026-09', income: 3_000_000, expense: 10_000, excludedExpense: 0 },
+      zero('2026-10'),
+      zero('2026-11'),
+      { month: '2026-12', income: 0, expense: 20_000, excludedExpense: 0 },
+      { month: '2027-01', income: 0, expense: 30_000, excludedExpense: 0 },
+      { month: '2027-02', income: 0, expense: 40_000, excludedExpense: 0 },
+    ])
+    expect((await ledger.monthTotals('2027-01', 3, '2027-02-28')).map((t) => t.month)).toEqual([
+      '2026-11',
+      '2026-12',
+      '2027-01',
+    ])
+  })
+
+  it('월 요약과 같은 규칙: 합계 제외 분류는 따로, 휴지통과 예정(날짜가 오기 전의 반복 회차)은 세지 않는다', async () => {
+    const today = '2026-11-29'
+    await add({ date: '2026-11-03', amount: 12_000 })
+    await add({ date: '2026-11-05', categoryId: 'expense-12', amount: 500_000 }) // 저축(합계 제외)
+    await add({ date: '2026-11-07', type: 'income', categoryId: 'income-1', amount: 3_500_000 })
+    const trashed = await add({ date: '2026-11-10', amount: 70_000 })
+    await ledger.deleteTransaction(trashed.id)
+    // 매월 30일 통신비: 9·10월은 기록, 11월 30일은 오늘 뒤라 예정. 11월 회차를 '이 내역만'으로 미리 저장해 둬도 예정이다
+    const phone = await ledger.createRecurringRule(
+      {
+        frequency: 'monthly',
+        endMonth: '2026-12',
+        transaction: { ...lunch, date: '2026-09-30', categoryId: 'expense-6', amount: 55_000 },
+      },
+      today,
+    )
+    await ledger.saveOccurrence(phone.id, '2026-11-30', {
+      ...lunch,
+      date: '2026-11-30',
+      categoryId: 'expense-6',
+      amount: 60_000,
+    })
+
+    const totals = await ledger.monthTotals('2026-12', 4, today)
+    expect(totals).toEqual([
+      { month: '2026-09', income: 0, expense: 55_000, excludedExpense: 0 },
+      { month: '2026-10', income: 0, expense: 55_000, excludedExpense: 0 },
+      { month: '2026-11', income: 3_500_000, expense: 12_000, excludedExpense: 500_000 },
+      zero('2026-12'), // 앞으로의 달은 예정만 있어 0
+    ])
+    // 월 목록에서 예정을 빼고 summarize한 것과 같다
+    const categories = new Map((await ledger.listCategories()).map((c) => [c.id, c]))
+    for (const { month, ...sums } of totals) {
+      const recorded = (await ledger.listMonthEntries(month, today)).filter((e) => !e.planned)
+      const { remaining: _remaining, ...expected } = summarize(recorded, categories)
+      expect(sums).toEqual(expected)
+    }
+  })
+
+  it('반복 항목이 지워져 연결만 남은 내역은 날짜가 미래여도 센다(예정 표시 규칙과 같다)', async () => {
+    const today = '2026-11-29'
+    const rule = await ledger.createRecurringRule(
+      {
+        frequency: 'monthly',
+        endMonth: '2026-12',
+        transaction: { ...lunch, date: '2026-11-10', amount: 300_000, memo: '학원비' },
+      },
+      today,
+    )
+    await ledger.saveOccurrence(rule.id, '2026-12-10', { ...lunch, date: '2026-12-10', amount: 300_000 })
+    expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(0)
+    await ledger.removeRule(rule.id, '2026-12-31')
+    expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(300_000)
   })
 })

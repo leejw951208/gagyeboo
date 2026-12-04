@@ -6,6 +6,7 @@ import type {
   AllocationGroupInput,
   Category,
   MonthEntry,
+  MonthTotals,
   RecurringRule,
   RuleContent,
   Transaction,
@@ -1029,6 +1030,96 @@ describe('장부 API', () => {
       for (const month of ['2026-13', 'abc', '2026-1']) {
         await fails(http().get(`/api/allocations/${month}`), 400, '날짜를 확인하세요.')
       }
+    })
+  })
+
+  describe('통계: 최근 6개월', () => {
+    const months = async (end: string): Promise<MonthTotals[]> =>
+      (await http().get('/api/stats/months').query({ end }).expect(200)).body
+
+    it('보는 달과 그 앞 5개월의 수입·지출을 DB에서 읽어 오래된 달부터 준다. 해를 넘겨도 이어진다', async () => {
+      today = '2027-01-15'
+      const food = await categoryId('식비')
+      const saving = await categoryId('저축')
+      const phone = await categoryId('통신')
+      const pay = await categoryId('급여', 'income')
+      const record = (type: 'income' | 'expense', date: string, amount: number, category: string) =>
+        addTransaction({ type, amount, date, categoryId: category, paymentMethod: null, memo: null })
+      const spend = (date: string, amount: number, category = food) =>
+        record('expense', date, amount, category)
+      const bill = (date: string, amount: number): TransactionInput => ({
+        type: 'expense',
+        amount,
+        date,
+        categoryId: phone,
+        paymentMethod: null,
+        memo: '통신비',
+      })
+      await spend('2026-07-31', 9_999) // 창 밖(앞)
+      await spend('2026-08-05', 10_000)
+      await record('income', '2026-08-10', 2_000_000, pay)
+      await spend('2026-10-01', 300_000, saving) // 합계 제외
+      await spend('2026-12-31', 50_000)
+      const trashed = await spend('2026-12-30', 7_000)
+      await http().delete(`/api/transactions/${trashed.id}`).expect(204)
+      await spend('2027-02-01', 9_999) // 창 밖(뒤)
+      // 매월 20일 통신비: 11·12월은 기록, 1월 20일은 오늘 뒤라 예정. 미리 저장해 둬도 예정이라 세지 않는다
+      const rule: RecurringRule = (
+        await http()
+          .post('/api/recurring-rules')
+          .send({ frequency: 'monthly', endMonth: null, transaction: bill('2026-11-20', 55_000) })
+          .expect(201)
+      ).body
+      await http()
+        .put(`/api/recurring-rules/${rule.id}/occurrences/2027-01-20`)
+        .send(bill('2027-01-20', 60_000))
+        .expect(200)
+      // API를 거치지 않고 DB에 바로 넣은 내역도 센다
+      const stamp = new Date(Date.UTC(2027, 0, 10))
+      await db.insert(transactions).values({
+        id: randomUUID(),
+        type: 'expense',
+        amount: 20_000,
+        date: '2027-01-10',
+        categoryId: food,
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+
+      expect(await months('2027-01')).toEqual([
+        { month: '2026-08', income: 2_000_000, expense: 10_000, excludedExpense: 0 },
+        { month: '2026-09', income: 0, expense: 0, excludedExpense: 0 },
+        { month: '2026-10', income: 0, expense: 0, excludedExpense: 300_000 },
+        { month: '2026-11', income: 0, expense: 55_000, excludedExpense: 0 },
+        { month: '2026-12', income: 0, expense: 50_000 + 55_000, excludedExpense: 0 },
+        { month: '2027-01', income: 0, expense: 20_000, excludedExpense: 0 },
+      ])
+      // 앞으로의 달은 저장된 예정이 빠져 기록된 것만
+      expect((await months('2027-02')).at(-1)).toEqual({
+        month: '2027-02',
+        income: 0,
+        expense: 9_999,
+        excludedExpense: 0,
+      })
+    })
+
+    it('빈 장부는 6개월 모두 0', async () => {
+      expect((await months('2026-11')).map((m) => [m.month, m.income + m.expense + m.excludedExpense])).toEqual([
+        ['2026-06', 0],
+        ['2026-07', 0],
+        ['2026-08', 0],
+        ['2026-09', 0],
+        ['2026-10', 0],
+        ['2026-11', 0],
+      ])
+    })
+
+    it('끝 달이 없거나 틀리거나 여러 개면 400 날짜를 확인하세요', async () => {
+      for (const end of ['2026-13', '2026-00', '2026-1', '26-11', 'abc', '2026-11-01', '']) {
+        await fails(http().get('/api/stats/months').query({ end }), 400, '날짜를 확인하세요.')
+      }
+      await fails(http().get('/api/stats/months'), 400, '날짜를 확인하세요.')
+      await fails(http().get('/api/stats/months?end=2026-11&end=2026-12'), 400, '날짜를 확인하세요.')
     })
   })
 

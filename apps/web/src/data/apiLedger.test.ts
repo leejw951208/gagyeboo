@@ -67,6 +67,7 @@ const reads: Case[] = [
     'GET',
     '/api/transactions/search?q=%EC%A0%90%EC%8B%AC+12%2C000',
   ],
+  ['최근 6개월 합계(끝 달만 보냄)', (l) => l.monthTotals('2026-11'), 'GET', '/api/stats/months?end=2026-11'],
 ]
 
 const writes: Case[] = [

@@ -105,6 +105,17 @@ export interface MonthEntry extends Transaction {
   planned: boolean
 }
 
+/**
+ * 한 달의 수입·지출 합계(통계 탭의 최근 6개월). 월 요약(summarize)과 같은 규칙이다:
+ * 지출은 합계 제외 분류를 뺀 것, 합계 제외 지출은 따로. 저장된 내역만 세고 예정·휴지통은 세지 않는다
+ */
+export interface MonthTotals {
+  month: YearMonth
+  income: number
+  expense: number
+  excludedExpense: number
+}
+
 /** 모든 달 검색 결과. items는 거래일이 늦은 순서로 최대 200건(SEARCH_LIMIT), total은 맞는 내역 전체 수 */
 export interface SearchResult {
   items: MonthEntry[]

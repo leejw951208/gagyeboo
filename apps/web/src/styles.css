@@ -812,11 +812,6 @@ button:disabled {
   font-size: 14px;
 }
 
-.allocation-settings-open {
-  justify-self: start;
-  margin-top: 8px;
-}
-
 /* ── 분배 설정 시트 ───────────────────────── */
 
 .alloc-readonly {

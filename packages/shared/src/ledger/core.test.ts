@@ -1131,6 +1131,157 @@ describe('휴지통과 여러 건 지우기', () => {
   })
 })
 
+describe('이 회차만 건너뛰기', () => {
+  const today = '2026-11-29'
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let rule: RecurringRule
+  let ids: number
+
+  beforeEach(async () => {
+    store = new MemoryStore()
+    ids = 0
+    // 부를 때마다 1초씩 간다(지운 시각이 갈리게)
+    let clock = 0
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+    // 9·10·11월 회차는 저장되고 12월부터는 예정이다
+    rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+  })
+
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+  const entriesIn = (month: string) => ledger.listMonthEntries(month, today)
+
+  it('저장된 회차: 그 회차만 휴지통으로 보내고 그 내역을 돌려준다. 반복은 그대로 이어지고 다시 채우지 않는다', async () => {
+    const [nov] = await entriesIn('2026-11')
+    const before = await ledger.listRecurringRules()
+    const skipped = await ledger.skipOccurrence(rule.id, '2026-11-25')
+    const { planned: _planned, ...stored } = nov
+    expect(skipped).toEqual({ ...stored, deletedAt: expect.any(String) })
+    expect(await ledger.listTrash()).toEqual([skipped])
+    expect(await entriesIn('2026-11')).toEqual([])
+    expect(await ledger.listRecurringRules()).toEqual(before)
+    expect(await ledger.runRecurring(today)).toBe(0)
+    expect(await entriesIn('2026-12')).toEqual([
+      expect.objectContaining({ date: '2026-12-25', planned: true }),
+    ])
+  })
+
+  it('예정 회차: 그 회차 내용으로 만들어 처음부터 휴지통에 넣는다. 날짜가 와도 다시 만들지 않는다', async () => {
+    // 1월부터 금액이 바뀐 이력이 있으면 그 회차의 내용(valuesAt)을 쓴다
+    await ledger.updateFromOccurrence(rule.id, '2027-01-25', {
+      type: 'income',
+      amount: 3_800_000,
+      categoryId: 'income-1',
+      paymentMethod: null,
+      memo: '월급',
+    })
+    const before = await ledger.listRecurringRules()
+    const skipped = await ledger.skipOccurrence(rule.id, '2027-02-25')
+    expect(skipped).toEqual({
+      id: 'id-5',
+      type: 'income',
+      amount: 3_800_000,
+      date: '2027-02-25',
+      categoryId: 'income-1',
+      paymentMethod: null,
+      memo: '월급',
+      recurringRuleId: rule.id,
+      occurrenceDate: '2027-02-25',
+      createdAt: skipped.deletedAt,
+      updatedAt: skipped.deletedAt,
+      deletedAt: expect.any(String),
+    })
+    expect(await ledger.listTrash()).toEqual([skipped])
+    expect(await entriesIn('2027-02')).toEqual([])
+    expect(await entriesIn('2027-01')).toEqual([expect.objectContaining({ planned: true })])
+    expect(await entriesIn('2027-03')).toEqual([expect.objectContaining({ planned: true })])
+    expect(await ledger.listRecurringRules()).toEqual(before)
+    // 12월·1월 회차만 새로 저장하고 건너뛴 2월 회차는 만들지 않는다
+    expect(await ledger.runRecurring('2027-02-26')).toBe(2)
+    expect(await ledger.listMonthEntries('2027-02', '2027-02-26')).toEqual([])
+  })
+
+  it('되살리면 그 회차가 다시 생긴다. 날짜가 오지 않았으면 예정으로, 지났으면 기록으로', async () => {
+    const [nov] = await entriesIn('2026-11')
+    const past = await ledger.skipOccurrence(rule.id, '2026-11-25')
+    const future = await ledger.skipOccurrence(rule.id, '2026-12-25')
+    await ledger.restoreTransactions([past.id, future.id])
+    expect(await ledger.listTrash()).toEqual([])
+    expect(await entriesIn('2026-11')).toEqual([nov])
+    expect(await entriesIn('2026-12')).toEqual([
+      expect.objectContaining({ id: future.id, date: '2026-12-25', planned: true }),
+    ])
+    // 되살린 예정 회차는 날짜가 와도 두 번 만들지 않는다
+    expect(await ledger.runRecurring('2026-12-26')).toBe(0)
+  })
+
+  it('이미 휴지통이면 그 내역을 그대로 돌려주고 아무것도 바꾸지 않는다', async () => {
+    const first = await ledger.skipOccurrence(rule.id, '2026-12-25')
+    const saved = copy(store.state)
+    expect(await ledger.skipOccurrence(rule.id, '2026-12-25')).toEqual(first)
+    expect(store.state).toEqual(saved)
+    // 이 회차만 지운 저장 회차도 같다
+    const [oct] = await entriesIn('2026-10')
+    await ledger.deleteTransaction(oct.id)
+    const trashed = (await ledger.listTrash()).find((t) => t.id === oct.id)
+    expect(await ledger.skipOccurrence(rule.id, '2026-10-25')).toEqual(trashed)
+  })
+
+  it('미리 고쳐 둔 예정 회차는 고친 내용 그대로 휴지통으로 간다(새로 만들지 않는다)', async () => {
+    const edited = await ledger.saveOccurrence(rule.id, '2026-12-25', {
+      ...salary,
+      date: '2026-12-24',
+      amount: 9,
+    })
+    const skipped = await ledger.skipOccurrence(rule.id, '2026-12-25')
+    expect(skipped).toEqual({ ...edited, deletedAt: expect.any(String) })
+    expect(store.state!.transactions.filter((t) => t.occurrenceDate === '2026-12-25')).toHaveLength(1)
+  })
+
+  it('반복이 끝난 뒤로 남은 저장 회차(날짜를 앞당겨 기록한 회차)도 건너뛸 수 있다', async () => {
+    const early = await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-11-28' })
+    await ledger.endRule(rule.id, today)
+    expect((await ledger.listRecurringRules())[0].endMonth).toBe('2026-11')
+    const skipped = await ledger.skipOccurrence(rule.id, '2026-12-25')
+    expect(skipped).toEqual({ ...early, deletedAt: expect.any(String) })
+    expect(await ledger.listTrash()).toEqual([skipped])
+  })
+
+  it('없는 반복 항목은 not_found, 회차가 아닌 날짜(종료 밖 포함)는 invalid. 아무것도 바꾸지 않는다', async () => {
+    await ledger.endRule(rule.id, today)
+    const saved = copy(store.state)
+    expect(await failure(ledger.skipOccurrence('nope', '2026-11-25'))).toEqual({
+      message: '없는 반복 항목입니다.',
+      kind: 'not_found',
+    })
+    for (const date of ['2026-11-24', '2026-08-25', '2026-12-25']) {
+      expect(await failure(ledger.skipOccurrence(rule.id, date))).toEqual({
+        message: '반복 회차가 아닙니다.',
+        kind: 'invalid',
+      })
+    }
+    expect(store.state).toEqual(saved)
+  })
+})
+
 describe('분배', () => {
   const today = '2026-11-29'
   let store: MemoryStore

@@ -890,6 +890,45 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
     },
 
+    /**
+     * '이 회차만 건너뛰기': 그 회차 하나만 휴지통으로 보내고 반복은 그대로 이어 간다(반복 항목은 바꾸지 않는다).
+     * 저장되어 살아 있는 회차는 휴지통으로 보낸다(반복이 끝난 뒤로 남은 저장 회차도 된다).
+     * 저장된 적 없는 회차(예정)는 그 회차 내용으로 내역을 만들되 처음부터 휴지통에 넣는다.
+     * 휴지통 회차는 다시 만들지 않으므로 그 회차는 건너뛴 것이 되고, 휴지통에서 되살리면 다시 생긴다.
+     * 이미 휴지통이면 그 내역을 그대로 돌려준다(두 기기가 같이 눌러도 오류가 아니게)
+     */
+    async skipOccurrence(ruleId: string, occurrenceDate: IsoDate): Promise<Transaction> {
+      const state = await load()
+      const rule = findRule(state, ruleId)
+      // 같은 회차는 하나뿐이다(유니크 제약). 휴지통에 있는 것도 찾는다
+      const stored = state.transactions.find(
+        (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
+      )
+      if (stored) {
+        if (stored.deletedAt === null) {
+          stored.deletedAt = now().toISOString()
+          await save(state)
+        }
+        return stored
+      }
+      assertOccurrence(rule, occurrenceDate)
+      const { from: _from, ...content } = valuesAt(rule, occurrenceDate)
+      const stamp = now().toISOString()
+      const tx: Transaction = {
+        ...content,
+        date: occurrenceDate,
+        id: newId(),
+        recurringRuleId: ruleId,
+        occurrenceDate,
+        createdAt: stamp,
+        updatedAt: stamp,
+        deletedAt: stamp,
+      }
+      state.transactions.push(tx)
+      await save(state)
+      return tx
+    },
+
     /** 그 회차부터 이후를 모두 지우고 반복을 끝낸다 */
     async deleteFromOccurrence(ruleId: string, occurrenceDate: IsoDate): Promise<void> {
       const state = await load()

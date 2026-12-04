@@ -18,6 +18,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRemoveRule } from '../data/queries'
 import { fromLiveRule } from '../lib/occurrence'
+import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
   rules: readonly RecurringRule[]
@@ -141,7 +142,8 @@ export function RecurringManager({
                   {group.rows.map(({ rule, next, values }) => {
                     const pattern = patternOf(rule)
                     const ended = next === null
-                    const name = categories.get(values.categoryId)?.name ?? '분류 없음'
+                    const category = categories.get(values.categoryId)
+                    const name = category?.name ?? '분류 없음'
                     const sub = ended
                       ? [
                           scheduleLabel(pattern),
@@ -169,6 +171,7 @@ export function RecurringManager({
                             ended ? setExpandedId(expanded ? null : rule.id) : onEdit(rule)
                           }
                         >
+                          <CategoryBadge category={category} />
                           <span className="recurring-row-main">
                             <span className="recurring-name">{name}</span>
                             {ended && <span className="tag">끝남</span>}

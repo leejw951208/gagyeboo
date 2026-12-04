@@ -3,6 +3,7 @@
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
   - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액에
   - 합계 제외 지출(저축·투자 등) 금액은 회색
+  - 분류마다 고른 색(키 11가지)은 뱃지 바탕(옅게)·뱃지 글자(진하게)·분류별 지출 막대(진하게)에만 쓴다
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
 */
 
@@ -28,6 +29,42 @@
   --float-shadow: 0 12px 28px -12px rgb(25 31 40 / 0.6);
   --accent-on-ink: #9cb8ff;
   --danger-on-ink: #ffa3a9;
+
+  /* 분류 색(키는 packages/shared CATEGORY_COLORS). 색마다 막대(흰 바탕·막대 바탕에서 3:1 이상),
+     뱃지 바탕(soft), 뱃지 글자(ink, soft 위에서 5:1 이상) */
+  --cat-red: #dc2626;
+  --cat-red-soft: #fee2e2;
+  --cat-red-ink: #b91c1c;
+  --cat-orange: #ea580c;
+  --cat-orange-soft: #ffedd5;
+  --cat-orange-ink: #9a3412;
+  --cat-amber: #b86e00;
+  --cat-amber-soft: #fef3c7;
+  --cat-amber-ink: #92400e;
+  --cat-green: #15803d;
+  --cat-green-soft: #dcfce7;
+  --cat-green-ink: #166534;
+  --cat-teal: #0d9488;
+  --cat-teal-soft: #ccfbf1;
+  --cat-teal-ink: #115e59;
+  --cat-sky: #0284c7;
+  --cat-sky-soft: #e0f2fe;
+  --cat-sky-ink: #075985;
+  --cat-blue: #2563eb;
+  --cat-blue-soft: #dbeafe;
+  --cat-blue-ink: #1e40af;
+  --cat-indigo: #4f46e5;
+  --cat-indigo-soft: #e0e7ff;
+  --cat-indigo-ink: #3730a3;
+  --cat-purple: #9333ea;
+  --cat-purple-soft: #f3e8ff;
+  --cat-purple-ink: #6b21a8;
+  --cat-pink: #db2777;
+  --cat-pink-soft: #fce7f3;
+  --cat-pink-ink: #9d174d;
+  --cat-gray: #6b7280;
+  --cat-gray-soft: #eef0f3;
+  --cat-gray-ink: #374151;
 
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
     'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
@@ -349,6 +386,101 @@ button:disabled {
   font-weight: 500;
 }
 
+/* ── 분류 색·뱃지 ─────────────────────────── */
+
+/* data-cat-color가 붙은 요소 안에서 --cat(막대)·--cat-soft(바탕)·--cat-ink(글자)로 그 분류 색을 쓴다 */
+[data-cat-color='red'] {
+  --cat: var(--cat-red);
+  --cat-soft: var(--cat-red-soft);
+  --cat-ink: var(--cat-red-ink);
+}
+[data-cat-color='orange'] {
+  --cat: var(--cat-orange);
+  --cat-soft: var(--cat-orange-soft);
+  --cat-ink: var(--cat-orange-ink);
+}
+[data-cat-color='amber'] {
+  --cat: var(--cat-amber);
+  --cat-soft: var(--cat-amber-soft);
+  --cat-ink: var(--cat-amber-ink);
+}
+[data-cat-color='green'] {
+  --cat: var(--cat-green);
+  --cat-soft: var(--cat-green-soft);
+  --cat-ink: var(--cat-green-ink);
+}
+[data-cat-color='teal'] {
+  --cat: var(--cat-teal);
+  --cat-soft: var(--cat-teal-soft);
+  --cat-ink: var(--cat-teal-ink);
+}
+[data-cat-color='sky'] {
+  --cat: var(--cat-sky);
+  --cat-soft: var(--cat-sky-soft);
+  --cat-ink: var(--cat-sky-ink);
+}
+[data-cat-color='blue'] {
+  --cat: var(--cat-blue);
+  --cat-soft: var(--cat-blue-soft);
+  --cat-ink: var(--cat-blue-ink);
+}
+[data-cat-color='indigo'] {
+  --cat: var(--cat-indigo);
+  --cat-soft: var(--cat-indigo-soft);
+  --cat-ink: var(--cat-indigo-ink);
+}
+[data-cat-color='purple'] {
+  --cat: var(--cat-purple);
+  --cat-soft: var(--cat-purple-soft);
+  --cat-ink: var(--cat-purple-ink);
+}
+[data-cat-color='pink'] {
+  --cat: var(--cat-pink);
+  --cat-soft: var(--cat-pink-soft);
+  --cat-ink: var(--cat-pink-ink);
+}
+[data-cat-color='gray'] {
+  --cat: var(--cat-gray);
+  --cat-soft: var(--cat-gray-soft);
+  --cat-ink: var(--cat-gray-ink);
+}
+
+/* 분류 뱃지: 옅은 색 동그라미 안에 이모지, 없으면 이름 첫 글자(진한 색) */
+.category-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--cat-soft, var(--cat-gray-soft));
+  color: var(--cat-ink, var(--cat-gray-ink));
+  font-size: 19px;
+  line-height: 1;
+  user-select: none;
+}
+
+.category-badge[data-letter='true'] {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.category-badge[data-size='sm'] {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+
+.category-badge[data-size='sm'][data-letter='true'] {
+  font-size: 11px;
+}
+
+/* 예정 내역·끝난 반복은 흐리게 */
+.row-planned .category-badge,
+.recurring-item[data-ended='true'] .category-badge {
+  opacity: 0.55;
+}
+
 /* ── 내역 목록: 날짜별 장부 ─────────────────── */
 
 .days,
@@ -386,12 +518,12 @@ button:disabled {
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'main amount'
-    'sub amount';
+    'badge main amount'
+    'badge sub amount';
   align-items: center;
-  column-gap: 16px;
+  column-gap: 12px;
   width: 100%;
   min-height: 56px;
   padding: 10px 4px;
@@ -403,6 +535,20 @@ button:disabled {
 
 .row:hover {
   background: var(--rule-soft);
+}
+
+.row > .category-badge,
+.trash-item > .category-badge,
+.recurring-row > .category-badge,
+.share > .category-badge {
+  grid-area: badge;
+}
+
+/* 두 줄(이름·메모)에 걸친 뱃지가 아랫줄 없이도 윗줄과 가운데가 맞게, 남는 높이는 윗줄이 받는다 */
+.row,
+.trash-item,
+.recurring-row {
+  grid-template-rows: auto minmax(0, auto);
 }
 
 .row-main {
@@ -480,10 +626,10 @@ button:disabled {
 
 /* 여러 건 지우기로 고르는 중: 줄 앞에 체크 칸, 고른 줄은 옅은 파랑 */
 .row-pick {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'check main amount'
-    'check sub amount';
+    'check badge main amount'
+    'check badge sub amount';
   column-gap: 12px;
   cursor: pointer;
 }
@@ -517,11 +663,19 @@ button:disabled {
 }
 
 .share {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'badge head'
+    'badge track';
+  align-items: center;
+  column-gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--rule);
 }
 
 .share-head {
+  grid-area: head;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: baseline;
@@ -547,6 +701,7 @@ button:disabled {
 }
 
 .share-track {
+  grid-area: track;
   height: 8px;
   margin-top: 8px;
   border-radius: 4px;
@@ -558,7 +713,7 @@ button:disabled {
   min-width: 4px;
   height: 100%;
   border-radius: 4px;
-  background: var(--accent);
+  background: var(--cat, var(--accent));
 }
 
 .excluded {
@@ -1024,11 +1179,19 @@ button:disabled {
 
 .excluded li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 11px 0;
   border-bottom: 1px dashed var(--rule);
   color: var(--ink-soft);
+}
+
+.excluded-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 /* ── + 기록 버튼 ────────────────────────────── */
@@ -1364,7 +1527,7 @@ button:disabled {
   border: 0;
 }
 
-.chip span {
+.chip > span {
   display: block;
   padding: 7px 14px;
   border: 1px solid var(--rule);
@@ -1373,8 +1536,14 @@ button:disabled {
   cursor: pointer;
 }
 
-.chip span:hover {
+.chip > span:hover {
   border-color: var(--ink-soft);
+}
+
+/* 기록 시트 분류 칩 앞의 작은 아이콘 */
+.chip-icon {
+  margin-right: 4px;
+  font-size: 13px;
 }
 
 .chip {
@@ -1537,6 +1706,24 @@ button:disabled {
   border-bottom: 1px solid var(--rule);
 }
 
+/* 줄 앞 뱃지 버튼: 누르면 그 줄 아래에 아이콘·색 고르기가 펼쳐진다 */
+.category-badge-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.category-badge-button[aria-expanded='true'] .category-badge {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cat);
+}
+
 /* 긴 이름은 한 줄에서 말줄임 */
 .category-name {
   flex: 1;
@@ -1587,6 +1774,14 @@ button:disabled {
 @media (hover: hover) {
   .row-icon:hover {
     background: var(--surface);
+  }
+
+  .icon-choice:hover {
+    background: var(--rule-soft);
+  }
+
+  .icon-choice[aria-pressed='true']:hover {
+    background: var(--cat-soft);
   }
 
   .row-icon-danger:hover {
@@ -1658,10 +1853,90 @@ button:disabled {
   color: var(--accent);
 }
 
-/* 분류 삭제 확인: 그 줄 아래로 한 줄 전체 */
+/* 분류 삭제 확인·아이콘 고르기: 그 줄 아래로 한 줄 전체 */
 .category-delete,
+.category-style,
 .category-row-error {
   flex-basis: 100%;
+}
+
+.category-style {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.category-style-label {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.category-style-colors,
+.category-style-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+}
+
+/* 넓은 화면에서 색 11개가 한 줄에 들어가게 칸을 조금 좁게 */
+.category-style-colors {
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+}
+
+.category-style-icons {
+  margin-bottom: 4px;
+}
+
+/* 색 동그라미. 고른 색은 바깥 고리 */
+.color-choice {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.color-choice::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--cat);
+  pointer-events: none;
+}
+
+.color-choice[aria-pressed='true']::before {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cat);
+}
+
+/* 아이콘 칸. 고른 아이콘은 지금 색으로 옅게 깔고 테두리 */
+.icon-choice {
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.icon-choice[aria-pressed='true'] {
+  background: var(--cat-soft);
+  box-shadow: inset 0 0 0 2px var(--cat);
+}
+
+.category-style-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .category-delete {
@@ -2045,10 +2320,10 @@ button:disabled {
 
 .recurring-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'main amount'
-    'sub amount';
+    'badge main amount'
+    'badge sub amount';
   align-items: center;
   column-gap: 12px;
   width: 100%;
@@ -2127,10 +2402,10 @@ button:disabled {
 /* 내역 목록의 줄과 같은 모양(.row-main·.row-sub)에 오른쪽 '되살리기' */
 .trash-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'main amount action'
-    'sub amount action';
+    'badge main amount action'
+    'badge sub amount action';
   align-items: center;
   column-gap: 12px;
   min-height: 56px;

@@ -1,7 +1,11 @@
 import {
+  CATEGORY_COLORS,
+  CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
+  categoryStyle,
   moveTotalWarning,
   type Category,
+  type CategoryColor,
   type CategoryPatch,
   type TransactionType,
 } from '@gagyeboo/shared/ledger'
@@ -12,6 +16,7 @@ import {
   useDeleteCategory,
   useUpdateCategory,
 } from '../data/queries'
+import { CategoryBadge } from './CategoryBadge'
 import { CheckIcon, PencilIcon, TrashIcon } from './icons'
 
 interface Props {
@@ -27,6 +32,92 @@ function onEscape(close: () => void) {
     event.stopPropagation()
     close()
   }
+}
+
+/** 색 고르기 버튼의 화면 읽기 이름 */
+const COLOR_NAMES: Record<CategoryColor, string> = {
+  red: '빨강',
+  orange: '주황',
+  amber: '노랑',
+  green: '초록',
+  teal: '청록',
+  sky: '하늘',
+  blue: '파랑',
+  indigo: '남색',
+  purple: '보라',
+  pink: '분홍',
+  gray: '회색',
+}
+
+interface StylePanelProps {
+  category: Category
+  /** 저장 중인 값. 누른 자리를 바로 보여 준다 */
+  pending: CategoryPatch | null
+  onPick: (patch: CategoryPatch) => void
+}
+
+/**
+ * 분류 아이콘·색 고르기: 그 줄 아래에 색 11개와 아이콘 목록. 누르면 바로 저장한다.
+ * 지금 보이는 모양(고른 값, 없으면 기본 모양)이 눌린 칸이다. '기본 모양으로'는 둘 다 null로 되돌린다
+ */
+function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
+  const ids = useId()
+  const shown = { ...category, ...pending }
+  const style = categoryStyle(shown)
+  const isDefault = shown.icon === null && shown.color === null
+  // 이미 보이는 모양을 다시 누르면 아무것도 하지 않는다(기본 모양이 고른 값으로 바뀌지 않게)
+  const pick = (patch: CategoryPatch) => {
+    if (patch.color !== undefined && patch.color === style.color) return
+    if (patch.icon !== undefined && patch.icon === style.icon) return
+    onPick(patch)
+  }
+
+  return (
+    <div className="category-style" data-cat-color={style.color}>
+      <p className="category-style-label" id={`${ids}-color`}>
+        색
+      </p>
+      <div className="category-style-colors" role="group" aria-labelledby={`${ids}-color`}>
+        {CATEGORY_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className="color-choice"
+            data-cat-color={color}
+            aria-label={COLOR_NAMES[color]}
+            aria-pressed={style.color === color}
+            onClick={() => pick({ color })}
+          />
+        ))}
+      </div>
+      <p className="category-style-label" id={`${ids}-icon`}>
+        아이콘
+      </p>
+      <div className="category-style-icons" role="group" aria-labelledby={`${ids}-icon`}>
+        {CATEGORY_ICONS.map((icon) => (
+          <button
+            key={icon}
+            type="button"
+            className="icon-choice"
+            aria-pressed={style.icon === icon}
+            onClick={() => pick({ icon })}
+          >
+            {icon}
+          </button>
+        ))}
+      </div>
+      <div className="category-style-actions">
+        <button
+          type="button"
+          className="category-action category-action-accent"
+          disabled={isDefault}
+          onClick={() => onPick({ icon: null, color: null })}
+        >
+          기본 모양으로
+        </button>
+      </div>
+    </div>
+  )
 }
 
 interface DeletePanelProps {
@@ -132,13 +223,13 @@ function CategoryDeletePanel({
 }
 
 /**
- * 분류 관리: 추가, 이름 바꾸기, 지출 합계에서 빼기, 삭제.
+ * 분류 관리: 추가, 이름 바꾸기, 지출 합계에서 빼기, 아이콘·색 고르기, 삭제.
  * 삭제할 때 그 분류를 쓰는 내역·반복 항목은 같은 유형의 다른 분류로 옮긴다.
  */
 export function CategoryManager({ categories, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const editRef = useRef<HTMLInputElement>(null)
-  // 줄마다 연필·휴지통 버튼. 누른 버튼이나 입력칸이 사라질 때 포커스를 돌려줄 곳이다
+  // 줄마다 뱃지·연필·휴지통 버튼. 누른 버튼이나 입력칸이 사라질 때 포커스를 돌려줄 곳이다
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
   const rowButton = (key: string) => (el: HTMLButtonElement) => {
     rowButtons.current.set(key, el)
@@ -160,12 +251,16 @@ export function CategoryManager({ categories, onClose }: Props) {
   const [newName, setNewName] = useState('')
   // 삭제 확인 패널을 연 분류. 한 번에 한 행만
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  // 아이콘·색 고르기를 연 분류. 한 번에 한 행만
+  const [stylingId, setStylingId] = useState<string | null>(null)
   // 오류는 누른 자리 바로 아래에 보여 준다. where는 분류 id 또는 'add'(추가 줄)
   const [error, setError] = useState<{ where: string; message: string } | null>(null)
   const errorAt = (where: string) => (error?.where === where ? error.message : null)
 
   const create = useCreateCategory()
   const update = useUpdateCategory()
+  // 아이콘·색은 이름 고치기와 따로 저장한다(저장 중 표시·오류가 섞이지 않게)
+  const updateStyle = useUpdateCategory()
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -189,6 +284,7 @@ export function CategoryManager({ categories, onClose }: Props) {
     setType(next)
     setEditingId(null)
     setDeletingId(null)
+    setStylingId(null)
     setAdding(false)
     setError(null)
   }
@@ -210,6 +306,7 @@ export function CategoryManager({ categories, onClose }: Props) {
     setDraftName(category.name)
     setDraftExclude(category.excludeFromTotal)
     setDeletingId(null)
+    setStylingId(null)
     setAdding(false)
     setError(null)
   }
@@ -218,9 +315,38 @@ export function CategoryManager({ categories, onClose }: Props) {
   function toggleDelete(id: string) {
     setDeletingId(deletingId === id ? null : id)
     setEditingId(null)
+    setStylingId(null)
     setAdding(false)
     setError(null)
   }
+
+  /** 뱃지: 아이콘·색 고르기를 열고 닫는다. 다시 누르면 닫는다 */
+  function toggleStyle(id: string) {
+    setStylingId(stylingId === id ? null : id)
+    setEditingId(null)
+    setDeletingId(null)
+    setAdding(false)
+    setError(null)
+  }
+
+  /** 고르기를 닫고 포커스는 그 줄 뱃지로 */
+  function closeStyle(id: string) {
+    focusRowButton(`${id}:style`)
+    setStylingId(null)
+  }
+
+  /** 고른 아이콘·색을 바로 저장한다 */
+  function saveStyle(category: Category, patch: CategoryPatch) {
+    setError(null)
+    updateStyle.mutate(
+      { id: category.id, patch },
+      { onError: (err) => setError({ where: category.id, message: err.message }) },
+    )
+  }
+
+  /** 그 분류의 저장 중인 아이콘·색 */
+  const pendingStyle = (id: string) =>
+    updateStyle.isPending && updateStyle.variables?.id === id ? updateStyle.variables.patch : null
 
   /** 이름과 합계 제외를 함께 저장한다. 수입 분류에는 합계 제외가 없다 */
   function save(event: FormEvent, category: Category) {
@@ -329,6 +455,7 @@ export function CategoryManager({ categories, onClose }: Props) {
         <ul className="category-list">
           {list.map((category) => {
             const editing = category.id === editingId
+            const styling = category.id === stylingId
             const formId = `${ids}-edit-${category.id}`
             const changesTotal =
               editing && category.type === 'expense' && draftExclude !== category.excludeFromTotal
@@ -337,18 +464,29 @@ export function CategoryManager({ categories, onClose }: Props) {
               <li
                 key={category.id}
                 className="category-item"
-                // 고치는 줄 안 어디서든(입력칸·칩·저장·연필) Escape는 시트가 아니라 고치기만 닫는다
+                // 고치는 줄 안 어디서든(입력칸·칩·저장·연필·고르기) Escape는 시트가 아니라 그 줄만 닫는다
                 onKeyDown={
-                  editing
+                  editing || styling
                     ? (event) => {
                         if (event.key !== 'Escape') return
                         event.preventDefault()
                         event.stopPropagation()
-                        closeEdit(category.id)
+                        if (editing) closeEdit(category.id)
+                        else closeStyle(category.id)
                       }
                     : undefined
                 }
               >
+                <button
+                  ref={rowButton(`${category.id}:style`)}
+                  type="button"
+                  className="category-badge-button"
+                  aria-label={`${category.name} 아이콘·색 바꾸기`}
+                  aria-expanded={styling}
+                  onClick={() => toggleStyle(category.id)}
+                >
+                  <CategoryBadge category={{ ...category, ...pendingStyle(category.id) }} />
+                </button>
                 {editing ? (
                   <form id={formId} className="category-edit" onSubmit={(e) => save(e, category)}>
                     <input
@@ -413,6 +551,13 @@ export function CategoryManager({ categories, onClose }: Props) {
                 {changesTotal && (
                   <p className="category-note">저장하면 지난 달 합계도 바뀌어요.</p>
                 )}
+                {styling && (
+                  <CategoryStylePanel
+                    category={category}
+                    pending={pendingStyle(category.id)}
+                    onPick={(patch) => saveStyle(category, patch)}
+                  />
+                )}
                 {deletePanel(category)}
                 <p className="inline-error category-row-error" role="alert">
                   {errorAt(category.id)}
@@ -455,6 +600,7 @@ export function CategoryManager({ categories, onClose }: Props) {
               setAdding(true)
               setEditingId(null)
               setDeletingId(null)
+              setStylingId(null)
               setError(null)
             }}
           >

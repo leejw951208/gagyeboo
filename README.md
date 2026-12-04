@@ -94,7 +94,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 상태 | `GET /api/health` |
 | 분류 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
 | 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 반복 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
-| 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id`(고치기 본문에 `merchant`가 없으면 가맹점은 그대로, `null`이면 지움), `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
+| 거래 | `POST /api/transactions`(본문에 화면이 정한 `id`(uuid)를 넣을 수 있다. 그 id의 내역이 이미 있으면(휴지통 포함) 아무것도 바꾸지 않고 그 내역을 201로 준다. 모양이 틀리면 400), `PATCH·DELETE /api/transactions/:id`(고치기 본문에 `merchant`가 없으면 가맹점은 그대로, `null`이면 지움), `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
 | 검색 | `GET /api/transactions/search?q=검색어`(모든 달의 살아 있는 내역 중 가맹점·메모·분류·결제수단 이름에 검색어가 든 것, 숫자면 같은 금액도. `{ items, total }`로 거래일이 늦은 순서 최대 200건과 전체 건수. 검색어는 앞뒤 공백을 뺀 1~50자) |
 | 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
 | 문자 붙여넣기 | `POST /api/transactions/lookup`(본문 `{ items }` 1~50건, 초안마다 해석 결과 `{ type, amount, date, merchant, cancel }`만 받는다. 읽기만 해서 200이고 변경 알림을 보내지 않는다. 초안 순서대로 `{ suggestedCategoryId, duplicates, original }`), `POST /api/transactions/apply`(본문 `{ create, trash, reduce }`로 새 내역 만들기·원래 내역 휴지통·금액 줄이기를 한 트랜잭션으로, 201로 만든 내역. 하나라도 틀리면 아무것도 바꾸지 않음) |
@@ -129,6 +129,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 달력 보기: 내역 위 달력 버튼으로 전환, 일별 합계(줄인 금액), 날짜를 누르면 그날 내역과 바로 기록
 - 항목별 분배: 수입을 생활비·고정비·저축 등으로 나눠 계획하고, 항목에 묶은 분류의 기록으로 이번 달 계획 대비 실제를 봄(달마다 따로 저장)
 - 하루에 써도 되는 금액: 분배 설정에서 '하루 금액 보기'를 켠 항목(기본은 생활비)에 이번 달 남은 돈 ÷ 오늘 포함 남은 날 수를 보여 줌(남은 예정 반복 지출은 미리 뺌)
+- 오프라인 입력: 서버(집 맥)에 닿지 못할 때 적은 새 내역(일반 지출·수입)은 이 기기에 두었다가('연결되면 보낼게요.') 연결되면 보냄. 그동안 그 날짜의 목록·달력에 '보내기 전'으로 보이고 합계에는 들어가지 않음. 내역 칸 위 '아직 보내지 않은 내역 N건 · 지금 보내기', 서버가 거절하면 그 문구와 함께 지우기·고쳐서 다시 보내기. 고치기·지우기·반복 등록은 연결된 뒤에
 - 앱 안 알림: 왼쪽 맨 위 '가계부' 옆 종 버튼에 새 알림 수. 이번 달 반복 자동 기록, 분류 한도·분배 계획 80%·100% 도달을 시각이 늦은 순서로 보여 줌(읽음은 기기마다 따로)
 - 반복 지출·수입: 기록 화면에서 '반복'을 켜 매월·매월 말일·매년으로 등록, 종료 년·월 선택. 서버가 날짜가 된 회차를 기록하고 앞으로의 회차는 '예정'으로 보여 줌(합계 제외)
 - 반복 내역 고치기: '이 내역만 저장' / '이후 내역도 모두 바꾸기', 삭제하면 그 회차부터 이후가 지워지고 반복이 끝남, '반복 끄기'는 그 내역까지 남기고 끝냄
@@ -143,7 +144,8 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 ## 데이터
 
-- 서버(이 맥)의 PostgreSQL에 저장합니다. 화면은 `/api`로 읽고 쓰며, 서버가 꺼져 있으면 연결 안내만 보여 줍니다.
+- 서버(이 맥)의 PostgreSQL에 저장합니다. 화면은 `/api`로 읽고 쓰며, 서버가 꺼져 있으면 연결 안내를 보여 줍니다(새 내역은 아래 보낼 줄에 둠).
+- 서버에 닿지 못해 저장하지 못한 새 내역은 기기마다 브라우저 `localStorage`(`gagyeboo:outbox`)에 두었다가 연결되면 보냅니다. 화면이 정한 id로 보내 다시 보내도 서버에 하나만 생깁니다. 연결 없이도 기록 시트를 쓸 수 있게 마지막으로 받은 분류·결제수단·자주 쓴 분류를 `gagyeboo:offline-cache`에 둡니다(한 번도 연결된 적 없는 기기는 적을 수 없음). iOS 홈 화면 앱과 Safari는 따로 둡니다.
 - 금액은 원 단위 정수, 날짜는 `YYYY-MM-DD`(한국 시간)로 다룹니다.
 - 붙여넣은 금융 문자 원문은 서버로 보내거나 저장하지 않습니다. 브라우저에서 해석하고, 확인한 결과(유형·금액·날짜·가맹점 등)만 서버에 보냅니다. 원문은 붙여넣기 시트를 닫으면 사라집니다(브라우저 저장소에도 두지 않음).
 - 앱 안 알림을 마지막으로 연 시각은 기기마다 브라우저 `localStorage`(`gagyeboo:alerts-seen`)에만 둡니다(iOS 홈 화면 앱과 Safari는 따로 셉니다).
@@ -154,7 +156,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 ```
 apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
   src/lib                CSV 내보내기, 내역 필터·검색 결과 묶기, 금융 문자 해석(smsParse) 같은 화면 계산
-  src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기, TanStack Query 훅
+  src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기·오프라인 입력(보낼 줄·기기에 둔 목록), TanStack Query 훅
   src/components         화면 조각
 packages/shared
   src/ledger             장부 코어(@gagyeboo/shared/ledger): 규칙·데이터 모델, 날짜(한국 시간)·금액·월 집계

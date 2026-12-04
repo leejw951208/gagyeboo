@@ -6,6 +6,7 @@ import {
   type TransactionType,
 } from '@gagyeboo/shared/ledger'
 import { fromLiveRule } from './occurrence'
+import { countsInTotals } from './pending'
 
 // 내역 칸의 필터: 이번에 보는 달 안에서(이미 받은 그 달 내역을) 유형·분류·결제수단·반복으로 거른다.
 // 목록과 달력이 같이 쓰고, 왼쪽 월 요약·분배·분류별 지출은 거르지 않는다.
@@ -61,20 +62,17 @@ export function filterEntries(
 }
 
 export interface FilterSummary {
-  /** 보이는 줄 수(예정 포함) */
+  /** 보이는 줄 수(예정·보내기 전 포함) */
   count: number
-  /** 지출 합계. 지금 규칙대로 합계 제외 분류와 예정은 뺀다 */
+  /** 지출 합계. 지금 규칙대로 합계 제외 분류와 예정·보내기 전은 뺀다 */
   expense: number
-  /** 수입 합계. 예정은 뺀다 */
+  /** 수입 합계. 예정·보내기 전은 뺀다 */
   income: number
 }
 
 /** 목록 위 '거른 내역 N건 · 지출 X원 · 수입 Y원' */
 export function filterSummary(shown: readonly MonthEntry[], categories: CategoryMap): FilterSummary {
-  const { expense, income } = summarize(
-    shown.filter((e) => !e.planned),
-    categories,
-  )
+  const { expense, income } = summarize(shown.filter(countsInTotals), categories)
   return { count: shown.length, expense, income }
 }
 

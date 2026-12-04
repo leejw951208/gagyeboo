@@ -6,6 +6,7 @@ import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
 import { transactions } from './db/schema/transactions.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
+import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
 import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
@@ -33,11 +34,10 @@ export const yearMonthSchema = z
  */
 export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
-/**
- * 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null.
- * 가맹점은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 null로, 고치기는 그대로 두는 것으로 읽는다(null이면 지움)
- */
-export const transactionInputSchema = createInsertSchema(transactions, {
+/** 거래 표에서 만든 입력 칸들. 아래 거래 입력·새 내역 만들기가 필요한 칸만 고른다 */
+const transactionColumnsSchema = createInsertSchema(transactions, {
+  // 새 내역 만들기에서 화면이 정해 보내는 id(선택). 같은 id로 다시 보내도 하나만 생긴다(장부 코어)
+  id: z.uuid({ error: TRANSACTION_ID_ERROR }).optional(),
   type: transactionTypeSchema,
   amount: z.number({ error: AMOUNT_ERROR }).int({ error: AMOUNT_ERROR }),
   date: z.string({ error: DATE_ERROR }),
@@ -47,17 +47,33 @@ export const transactionInputSchema = createInsertSchema(transactions, {
   memo: z.string().nullable().default(null),
   merchant: z.string({ error: MERCHANT_ERROR }).nullable().optional(),
 })
-  .pick({
-    type: true,
-    amount: true,
-    date: true,
-    categoryId: true,
-    paymentMethod: true,
-    memo: true,
-    merchant: true,
-  })
-  .strict()
+
+const inputColumns = {
+  type: true,
+  amount: true,
+  date: true,
+  categoryId: true,
+  paymentMethod: true,
+  memo: true,
+  merchant: true,
+} as const
+
+/**
+ * 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null.
+ * 가맹점은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 null로, 고치기는 그대로 두는 것으로 읽는다(null이면 지움).
+ * id는 받지 않는다(고치기는 경로의 id로 정한다)
+ */
+export const transactionInputSchema = transactionColumnsSchema.pick(inputColumns).strict()
 export type TransactionInputBody = z.infer<typeof transactionInputSchema>
+
+/**
+ * 새 내역 만들기(POST /api/transactions): 거래 입력 + 화면이 정한 id(선택, uuid).
+ * 그 id의 내역이 이미 있으면 서버는 아무것도 바꾸지 않고 그 내역을 준다. 모양이 틀리면 '내역 id를 확인하세요.'
+ */
+export const newTransactionSchema = transactionColumnsSchema
+  .pick({ ...inputColumns, id: true })
+  .strict()
+export type NewTransactionBody = z.infer<typeof newTransactionSchema>
 
 /** 여러 건 지우기·되살리기에서 한 번에 보낼 수 있는 내역 수 */
 const TRANSACTION_IDS_MAX = 500

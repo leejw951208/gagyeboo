@@ -1,10 +1,11 @@
 import { dayLabel, formatWon, type CategoryMap, type MonthEntry } from '@gagyeboo/shared/ledger'
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
+import { isPendingEntry } from '../lib/pending'
 import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
-  /** 예정(planned) 반복 회차면 흐리게 보인다 */
+  /** 예정(planned) 반복 회차면 흐리게, 보내기 전 내역(보낼 줄)이면 '보내기 전' 표시로 보인다 */
   entry: MonthEntry
   categories: CategoryMap
   /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
@@ -20,7 +21,7 @@ interface Props {
   onTogglePick?: (entry: MonthEntry) => void
 }
 
-/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·반복·합계 제외)·가맹점·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
+/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·보내기 전·반복·합계 제외)·가맹점·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
 export function TransactionRow({
   entry: tx,
   categories,
@@ -34,7 +35,8 @@ export function TransactionRow({
   const kind = amountKind(tx, categories)
   const excluded = kind === 'excluded'
   const isIncome = kind === 'income'
-  const rowClass = `row${tx.planned ? ' row-planned' : ''}`
+  const pending = isPendingEntry(tx) ? tx.pending : null
+  const rowClass = `row${tx.planned ? ' row-planned' : ''}${pending ? ' row-pending' : ''}`
   const content = (
     <>
       <CategoryBadge category={category} />
@@ -42,6 +44,11 @@ export function TransactionRow({
         <span className="row-category">{category?.name ?? '분류 없음'}</span>
         {tx.planned ? (
           <span className="tag tag-planned">예정</span>
+        ) : pending ? (
+          // 거절된 것은 빨갛게(문구는 줄을 누르면 나오는 시트와 내역 칸 위 안내에)
+          <span className="tag tag-pending" data-failed={pending.error !== null}>
+            보내기 전
+          </span>
         ) : (
           fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
         )}
@@ -59,6 +66,7 @@ export function TransactionRow({
       <span className="row-amount amount" data-kind={kind}>
         <span className="sr-only">
           {tx.planned ? '예정 ' : ''}
+          {pending ? '보내기 전 ' : ''}
           {isIncome ? '수입' : '지출'}{' '}
         </span>
         {isIncome ? '+' : ''}
@@ -74,7 +82,7 @@ export function TransactionRow({
             type="checkbox"
             className="row-check"
             checked={picked}
-            disabled={tx.planned}
+            disabled={tx.planned || pending !== null}
             onChange={() => onTogglePick?.(tx)}
           />
           {content}

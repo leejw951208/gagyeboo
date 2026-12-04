@@ -26,6 +26,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 응답을 기다리는 시간(ms). 집 밖에서 휴대폰 데이터로 집 안 주소(192.168.x.x)에 보내면 브라우저가 한참 뒤에야
+ * 포기하므로, 이 시간이 지나면 끊고 연결 오류로 본다(새 내역은 보낼 줄로 간다).
+ * 끊긴 요청이 실제로는 서버에 닿았어도, 새 내역은 화면이 정한 id로 보내므로 다시 보내도 하나만 생긴다
+ */
+export const REQUEST_TIMEOUT_MS = 8000
+
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 const BASE = '/api'
@@ -43,6 +50,15 @@ async function errorOf(res: Response): Promise<ApiError> {
   return new ApiError(`${UNREADABLE} (${res.status})`, res.status)
 }
 
+/**
+ * 서버에 닿지 못한 오류인지: 응답이 없었거나(fetch 실패), 중간(개발 프록시 등)이 문구 없이 5xx로 끊었을 때.
+ * 서버가 답한 거절(4xx)·오류는 아니다. 새 내역을 보낼 줄에 넣을지, 기기에 둔 목록을 쓸지 정할 때 본다
+ */
+export function isConnectionError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  return error.status === null || (error.status >= 500 && error.message === CONNECTION_ERROR)
+}
+
 /** fetch는 브라우저 것을 쓴다. 테스트는 흉내 낸 것을 넘긴다 */
 export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)): ApiLedger {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -52,11 +68,17 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
       init.headers = { ...init.headers, 'Content-Type': 'application/json' }
       init.body = JSON.stringify(body ?? {})
     }
+    // 응답(머리)이 REQUEST_TIMEOUT_MS 안에 오지 않으면 끊는다
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    init.signal = controller.signal
     let res: Response
     try {
       res = await fetchFn(`${BASE}${path}`, init)
     } catch {
       throw new ApiError(CONNECTION_ERROR, null)
+    } finally {
+      clearTimeout(timer)
     }
     if (!res.ok) throw await errorOf(res)
     // 성공 본문이 없으면(204) undefined
@@ -112,7 +134,9 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
 
     categoryUsage: () => get('/category-usage'),
     paymentMethods: () => get('/payment-methods'),
-    createTransaction: (input) => call('POST', '/transactions', input),
+    // 화면이 id를 정했으면 본문에 함께 보낸다. 같은 id로 다시 보내도 서버에 하나만 생긴다
+    createTransaction: (input, id) =>
+      call('POST', '/transactions', id === undefined ? input : { ...input, id }),
     updateTransaction: (id, input) => call('PATCH', `/transactions/${seg(id)}`, input),
     deleteTransaction: (id) => call('DELETE', `/transactions/${seg(id)}`),
     searchEntries: (query) => get(`/transactions/search?${new URLSearchParams({ q: query })}`),

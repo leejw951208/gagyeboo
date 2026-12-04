@@ -1,6 +1,13 @@
 import type { LedgerState, RuleContent, TransactionInput } from '@gagyeboo/shared/ledger'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, CONNECTION_ERROR, createApiLedger, type ApiLedger } from './apiLedger'
+import {
+  ApiError,
+  CONNECTION_ERROR,
+  REQUEST_TIMEOUT_MS,
+  createApiLedger,
+  isConnectionError,
+  type ApiLedger,
+} from './apiLedger'
 
 // 서버 API 클라이언트: 장부 코어와 같은 함수를 부르면 맞는 경로·메서드·본문으로 요청하는지,
 // 오류 응답의 message를 그대로 던지는지 fetch를 흉내 내어 본다
@@ -80,6 +87,14 @@ const writes: Case[] = [
   // 한도 지우기(null)도 빠뜨리지 않고 보낸다
   ['분류 한도 지우기', (l) => l.updateCategory('c-1', { monthlyLimit: null }), 'PATCH', '/api/categories/c-1', { monthlyLimit: null }],
   ['내역 추가', (l) => l.createTransaction(lunch), 'POST', '/api/transactions', lunch],
+  // 화면이 정한 id를 본문에 함께 보낸다(같은 id로 다시 보내도 서버에 하나만 생긴다)
+  [
+    '내역 추가(화면이 정한 id)',
+    (l) => l.createTransaction(lunch, '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21'),
+    'POST',
+    '/api/transactions',
+    { ...lunch, id: '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21' },
+  ],
   // 가맹점은 고칠 때 보낸 그대로(null이면 지우기, 빠지면 서버가 그대로 둔다)
   [
     '내역 고치기(가맹점 지우기)',
@@ -260,9 +275,46 @@ describe('서버 API 클라이언트', () => {
     expect(CONNECTION_ERROR).toBe('서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.')
   })
 
+  it('응답이 정해 둔 시간 안에 오지 않으면 요청을 끊고 연결 오류로 본다(집 밖에서 내부 주소로 보낼 때)', async () => {
+    vi.useFakeTimers()
+    try {
+      // 끊기 전까지 답하지 않는 fetch. 끊기면(abort) 브라우저처럼 거절한다
+      const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      )
+      const pending = createApiLedger(fetch)
+        .listCategories()
+        .catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1)
+      expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      const error = await pending
+      expect(error).toMatchObject({ message: CONNECTION_ERROR, status: null })
+      expect(isConnectionError(error)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('중간(개발 프록시 등)에서 문구 없이 5xx로 끊기면 연결 실패로 알린다', async () => {
     const { ledger } = setup(() => new Response('', { status: 500, headers: { 'Content-Type': 'text/plain' } }))
     await expect(ledger.listCategories()).rejects.toMatchObject({ message: CONNECTION_ERROR, status: 500 })
+  })
+
+  it('연결 오류: 서버에 닿지 못했거나 중간이 문구 없이 5xx로 끊었을 때만(보낼 줄에 넣을지 정한다)', async () => {
+    const thrown = async (respond: () => Response | Promise<Response>) =>
+      setup(respond).ledger.listCategories().catch((e: unknown) => e)
+    expect(isConnectionError(await thrown(() => Promise.reject(new TypeError('Failed to fetch'))))).toBe(true)
+    expect(isConnectionError(await thrown(() => new Response('', { status: 502 })))).toBe(true)
+    // 서버가 답한 거절·오류는 연결 오류가 아니다
+    expect(isConnectionError(await thrown(() => json({ message: '분류를 고르세요.' }, 400)))).toBe(false)
+    expect(isConnectionError(await thrown(() => json({ message: '서버 오류' }, 500)))).toBe(false)
+    expect(isConnectionError(await thrown(() => new Response('nope', { status: 404 })))).toBe(false)
+    expect(isConnectionError(new Error(CONNECTION_ERROR))).toBe(false)
+    expect(isConnectionError(null)).toBe(false)
   })
 
   it('문구 없는 다른 오류도 알아볼 수 있는 문구로 던진다', async () => {

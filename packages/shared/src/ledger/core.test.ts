@@ -194,6 +194,64 @@ describe('createLedger', () => {
     expect(await ledger.listTransactions('2026-11')).toHaveLength(0)
   })
 
+  describe('화면이 id를 정해 만들기(오프라인 입력 다시 보내기)', () => {
+    const clientId = '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21'
+
+    it('넘긴 id로 만든다', async () => {
+      const tx = await make().createTransaction(lunch, clientId)
+      expect(tx).toMatchObject({ id: clientId, amount: 12000, paymentMethod: '신한카드' })
+      expect(store.state!.transactions.map((t) => t.id)).toEqual([clientId])
+    })
+
+    it('같은 id로 다시 보내면 아무것도 바꾸지 않고 처음 내역을 그대로 돌려준다(내용이 달라도)', async () => {
+      const ledger = make()
+      const first = await ledger.createTransaction(lunch, clientId)
+      const saved = JSON.stringify(store.state)
+      const again = await ledger.createTransaction({ ...lunch, amount: 99000 }, clientId)
+      expect(again).toEqual(first)
+      expect(JSON.stringify(store.state)).toBe(saved)
+      // 그 사이 분류가 지워져 지금은 틀린 입력이어도, 이미 만든 내역이면 그대로 돌려준다
+      expect(await ledger.createTransaction({ ...lunch, categoryId: 'nope' }, clientId)).toEqual(first)
+    })
+
+    it('휴지통에 간 내역의 id여도 되살리지 않고 그 내역을 그대로 돌려준다', async () => {
+      const ledger = make()
+      await ledger.createTransaction(lunch, clientId)
+      await ledger.deleteTransaction(clientId)
+      const trashed = store.state!.transactions[0]
+      expect(trashed.deletedAt).not.toBeNull()
+      expect(await ledger.createTransaction(lunch, clientId)).toEqual(trashed)
+      expect(store.state!.transactions).toEqual([trashed])
+      expect(await ledger.listTransactions('2026-11')).toEqual([])
+    })
+
+    it('대문자로 보내도 같은 id로 본다(DB uuid는 소문자로 돌려준다)', async () => {
+      const ledger = make()
+      const first = await ledger.createTransaction(lunch, clientId.toUpperCase())
+      expect(first.id).toBe(clientId)
+      expect(await ledger.createTransaction(lunch, clientId)).toEqual(first)
+      expect(store.state!.transactions).toHaveLength(1)
+    })
+
+    it('id 모양이 틀리면 invalid 내역 id를 확인하세요, 아무것도 만들지 않는다', async () => {
+      const ledger = make()
+      for (const bad of ['', 'nope', 'id-1', `${clientId}x`, 'rule:id-9:2026-12-25']) {
+        await expect(ledger.createTransaction(lunch, bad)).rejects.toMatchObject({
+          message: '내역 id를 확인하세요.',
+          kind: 'invalid',
+        })
+      }
+      expect(store.state?.transactions ?? []).toEqual([])
+    })
+
+    it('id를 넘기지 않으면 예전처럼 장부가 새 id를 정한다', async () => {
+      const ledger = make()
+      const a = await ledger.createTransaction(lunch)
+      const b = await ledger.createTransaction(lunch)
+      expect([a.id, b.id]).toEqual(['id-1', 'id-2'])
+    })
+  })
+
   it('자주 쓴 분류와 최근 결제수단을 알려 준다', async () => {
     const ledger = make()
     await ledger.createTransaction(lunch)

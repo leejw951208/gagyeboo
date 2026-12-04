@@ -665,12 +665,29 @@ button:disabled {
   text-align: right;
 }
 
-/* 금액 색: 수입 파랑, 지출 빨강, 합계 제외 지출 회색(달력과 같음). 예정은 위 규칙대로 회색 */
-.row:not(.row-planned) .row-amount[data-kind='income'] {
+/* 금액 색: 수입 파랑, 지출 빨강, 합계 제외 지출 회색(달력과 같음). 예정·보내기 전은 회색 */
+.row:not(.row-planned, .row-pending) .row-amount[data-kind='income'] {
   color: var(--income);
 }
 
-.row:not(.row-planned) .row-amount[data-kind='expense'] {
+.row:not(.row-planned, .row-pending) .row-amount[data-kind='expense'] {
+  color: var(--danger);
+}
+
+/* 보내기 전 내역(오프라인 입력의 보낼 줄): 합계에 들어가지 않아 금액을 회색으로, 표시는 파란 점선.
+   서버가 거절한 것은 빨간 표시 */
+.row-pending .row-amount {
+  color: var(--ink-soft);
+}
+
+.tag-pending {
+  border-style: dashed;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tag-pending[data-failed='true'] {
+  border-color: var(--danger);
   color: var(--danger);
 }
 
@@ -701,12 +718,14 @@ button:disabled {
   background: var(--accent-soft);
 }
 
-/* 예정 내역은 고를 수 없다 */
-.row-pick.row-planned {
+/* 예정·보내기 전 내역은 고를 수 없다 */
+.row-pick.row-planned,
+.row-pick.row-pending {
   cursor: default;
 }
 
-.row-pick.row-planned:hover {
+.row-pick.row-planned:hover,
+.row-pick.row-pending:hover {
   background: none;
 }
 
@@ -1192,6 +1211,39 @@ button:disabled {
   font-weight: 600;
 }
 
+/* 내역 칸 위 '아직 보내지 않은 내역 N건 · 지금 보내기'(오프라인 입력)와 거절 문구 */
+.outbox-banner {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.outbox-banner .text-button {
+  padding: 0;
+  font-weight: 600;
+}
+
+.outbox-banner .text-button:disabled {
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.outbox-failed {
+  display: grid;
+  gap: 2px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.outbox-failed strong {
+  font-weight: 600;
+}
+
 /* 목록 위 '거른 내역 N건 · 지출 X원 · 수입 Y원 · 필터 지우기' */
 .filter-summary {
   margin: 10px 0 4px;
@@ -1304,6 +1356,14 @@ button:disabled {
 .calendar-amount[data-planned='true'] {
   font-weight: 500;
   opacity: 0.5;
+}
+
+/* 보내기 전 내역이 있는 날: 금액(합계)에는 넣지 않고 날짜 아래 파란 테두리 점만 */
+.calendar-pending {
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
 }
 
 .calendar-detail {
@@ -1788,6 +1848,10 @@ button:disabled {
 
 .toast-text {
   flex: 1;
+}
+
+.toast-text-only {
+  padding: 10px 12px 10px 0;
 }
 
 .toast-action {
@@ -2994,6 +3058,52 @@ button:disabled {
   color: var(--accent);
   font-size: 16px;
   font-weight: 600;
+}
+
+/* 보내기 전 내역 시트: 내용 한 줄(뱃지·분류·날짜와 가맹점·메모·결제수단·금액) */
+.pending-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pending-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pending-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.pending-sub > .row-pay:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.pending-amount {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.pending-error {
+  margin-top: 0;
+}
+
+/* 기록 시트: 처음부터 서버에 닿지 못해 분류 목록이 없을 때 */
+.chips-unavailable {
+  flex-basis: 100%;
 }
 
 /* 반복 내역에서 '삭제'를 한 번 누르면 안내 아래에 나오는 '이 회차만 건너뛰기' */

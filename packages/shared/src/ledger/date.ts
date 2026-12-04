@@ -92,6 +92,12 @@ export function msUntilNextKstMidnight(now: Date = new Date()): number {
   return DAY_MS - ((now.getTime() + KST_OFFSET_MS) % DAY_MS)
 }
 
+/** 그 날짜의 한국 시간 0시(밀리초 시각). 위와 같이 UTC+9로 고정해 계산한다 */
+export function kstStartOfDay(date: IsoDate): number {
+  const [y, m, d] = date.split('-').map(Number)
+  return Date.UTC(y, m - 1, d) - KST_OFFSET_MS
+}
+
 /** 달력 칸: 일요일 시작, 주마다 7칸. 그달이 아닌 칸은 null */
 export function calendarWeeks(month: YearMonth): (IsoDate | null)[][] {
   const [y, m] = month.split('-').map(Number)

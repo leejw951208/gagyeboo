@@ -36,7 +36,13 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
     )
     expect(state?.recurringRules).toEqual([])
     expect(state?.allocations).toEqual([])
-    expect(state?.transactions[0]).toMatchObject({ id: 'old', recurringRuleId: null, occurrenceDate: null })
+    // 가맹점은 붙여넣기 인식과 함께 생겼다. 브라우저 저장소 시절의 내역에는 없다(= 가맹점 없음)
+    expect(state?.transactions[0]).toMatchObject({
+      id: 'old',
+      recurringRuleId: null,
+      occurrenceDate: null,
+      merchant: null,
+    })
   })
 
   it('아이콘·색 칸이 없던 분류는 기본 모양(null)으로 읽는다', () => {

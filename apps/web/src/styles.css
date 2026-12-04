@@ -2541,6 +2541,218 @@ button:disabled {
   transform: translateX(14px);
 }
 
+/* ── 문자 붙여넣기 ─────────────────────────── */
+
+/* 새 기록 머리의 '문자 붙여넣기'와 '닫기' */
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.paste-top {
+  display: grid;
+  gap: 8px;
+}
+
+.paste-top .field-label {
+  margin-bottom: 0;
+}
+
+.paste-input {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  font-family: inherit;
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.paste-hint {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.paste-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.paste-actions .secondary-button,
+.paste-actions .primary-button {
+  height: 46px;
+  font-size: 15px;
+}
+
+.draft-cards {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 한 문자 = 한 카드. 저장하지 않을 카드는 테두리만 옅게 */
+.draft-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.draft-card[data-checked='false'] {
+  border-color: var(--rule);
+}
+
+.draft-card-unknown {
+  border-color: var(--rule);
+  background: var(--rule-soft);
+}
+
+.draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.draft-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.draft-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* 취소 카드의 물음은 여러 줄이 될 수 있다 */
+.draft-question {
+  align-items: flex-start;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.draft-question input {
+  margin-top: 1px;
+}
+
+.draft-type {
+  width: 132px;
+  padding: 3px;
+}
+
+.draft-type .type-option span {
+  height: 30px;
+  font-size: 14px;
+}
+
+.draft-warning {
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 좁은 화면에서도 금액·날짜, 결제수단·메모는 두 칸씩 */
+.draft-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.draft-fields .field-wide {
+  grid-column: 1 / -1;
+}
+
+.draft-fields .field-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.draft-fields .field input,
+.draft-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+/* 분류를 아직 고르지 않았으면 안내 문구처럼 옅게 */
+.draft-select[data-empty='true'] {
+  color: var(--ink-soft);
+}
+
+.draft-card .inline-error {
+  margin-top: -4px;
+}
+
+.draft-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.draft-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+/* 인식하지 못한 문자의 원문. 이 기기 화면에만 보인다 */
+.draft-raw {
+  max-height: 160px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.draft-manual {
+  flex: none;
+  justify-self: start;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* 카드가 길어도 저장 버튼은 시트 아래에 붙어 있다 */
+.paste-save {
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  background: var(--bg);
+}
+
 /* ── 넓은 화면 ──────────────────────────────── */
 
 @media (min-width: 480px) {

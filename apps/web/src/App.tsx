@@ -21,6 +21,7 @@ import { RecurringManager } from './components/RecurringManager'
 import { SearchSheet } from './components/SearchSheet'
 import { StatsPanel } from './components/StatsPanel'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
+import { PasteSheet } from './components/PasteSheet'
 import { MagicSparkles } from './components/MagicSparkles'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
@@ -78,6 +79,8 @@ export default function App() {
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
   const [showingTrash, setShowingTrash] = useState(false)
+  // 문자 붙여넣기 시트(새 기록 시트 머리의 '문자 붙여넣기'). '직접 입력'으로 연 기록 시트는 그 위에 뜬다
+  const [pasting, setPasting] = useState(false)
   // 모든 달 검색 시트. 결과를 눌러 고치는 동안에도 열어 둔다(기록 시트가 그 위에 뜬다)
   const [searching, setSearching] = useState(false)
   // 내역 칸의 필터. 달을 바꿔도 그대로 두고, 저장하지 않아 앱을 다시 열면 풀린다
@@ -482,6 +485,31 @@ export default function App() {
           }}
           onSkipped={(id) =>
             setTrashed({ ids: [id], message: '이 회차를 건너뛰었어요', key: Date.now() })
+          }
+          onPaste={() => setPasting(true)}
+        />
+      )}
+
+      {pasting && (
+        <PasteSheet
+          categories={categories.data ?? []}
+          usage={usage.data ?? {}}
+          paymentMethods={paymentMethods.data ?? []}
+          today={today}
+          onClose={() => setPasting(false)}
+          onSaved={(latestDate) => {
+            // 만든 내역이 있으면 가장 늦은 거래일의 달로 옮긴다(기록 시트의 저장과 같다)
+            if (latestDate === null) return
+            setMonth(monthOf(latestDate))
+            setPickedDay(latestDate)
+          }}
+          onManual={(card) =>
+            setEditing({
+              kind: 'new',
+              recurring: false,
+              date: card.date,
+              prefill: { type: card.type, merchant: card.merchant, paymentMethod: card.paymentMethod },
+            })
           }
         />
       )}

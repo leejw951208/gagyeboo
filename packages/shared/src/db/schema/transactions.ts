@@ -20,6 +20,8 @@ export const transactions = pgTable(
       .references(() => categories.id),
     paymentMethod: text('payment_method'),
     memo: text(),
+    /** 가맹점(문자 붙여넣기 인식에서 찾은 것, 고칠 수 있음). 반복 항목 내용에는 두지 않는다 */
+    merchant: text(),
     recurringRuleId: uuid('recurring_rule_id'),
     /** 몇 번째 회차인지를 그 회차의 원래 날짜로 적는다 */
     occurrenceDate: date('occurrence_date', { mode: 'string' }),

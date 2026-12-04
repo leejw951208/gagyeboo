@@ -154,6 +154,21 @@ describe('변경 알림(SSE)와 반복 채우기', () => {
     expect(sse.changedCount).toBe(4)
   })
 
+  it('붙여넣기 맞춰 보기는 읽기만 해서 알리지 않고, 한 번에 저장은 여러 건이어도 한 번만 알린다', async () => {
+    const draft = { type: 'expense', amount: 12_000, date: '2026-11-28', merchant: '스타벅스', cancel: false }
+    await api().post('/api/transactions/lookup').send({ items: [draft, { ...draft, cancel: true }] }).expect(200)
+    await sse.expectQuiet()
+    expect(sse.changedCount).toBe(0)
+    const categoryId = await expenseId()
+    await api()
+      .post('/api/transactions/apply')
+      .send({ create: [lunch(categoryId), { ...lunch(categoryId), amount: 3_000 }, lunch(categoryId)] })
+      .expect(201)
+    await sse.waitChanged(1)
+    await sse.expectQuiet()
+    expect(sse.changedCount).toBe(1)
+  })
+
   it('반복 회차 하나 건너뛰기도 알린다', async () => {
     await createMonthlyRule()
     const rule = (await api().get('/api/recurring-rules').expect(200)).body[0]

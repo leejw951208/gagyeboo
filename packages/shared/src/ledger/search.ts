@@ -28,17 +28,23 @@ function amountOf(query: string): number | null {
 
 /**
  * 내역이 검색어에 맞는지 보는 함수를 만든다. query는 다듬은 검색어다.
- * 메모·결제수단·분류 이름에 검색어가 들어 있으면 맞다(대소문자 무시).
+ * 가맹점·메모·결제수단·분류 이름에 검색어가 들어 있으면 맞다(대소문자 무시).
  * 검색어가 숫자(쉼표 허용)면 금액이 같은 내역도 맞다(12,000 → 12000원)
  */
 export function searchMatcher(
   query: string,
   categoryName: (categoryId: string) => string | undefined,
-): (tx: Pick<Transaction, 'amount' | 'memo' | 'paymentMethod' | 'categoryId'>) => boolean {
+): (
+  tx: Pick<Transaction, 'amount' | 'merchant' | 'memo' | 'paymentMethod' | 'categoryId'>,
+) => boolean {
   const needle = query.toLowerCase()
   const amount = amountOf(query)
   const has = (text: string | null | undefined) =>
     text != null && text.toLowerCase().includes(needle)
   return (tx) =>
-    tx.amount === amount || has(tx.memo) || has(tx.paymentMethod) || has(categoryName(tx.categoryId))
+    tx.amount === amount ||
+    has(tx.merchant) ||
+    has(tx.memo) ||
+    has(tx.paymentMethod) ||
+    has(categoryName(tx.categoryId))
 }

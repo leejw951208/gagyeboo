@@ -1,7 +1,7 @@
 import type { CategoryMap, Transaction } from '@gagyeboo/shared/ledger'
 
 const BOM = '﻿'
-const HEADER = ['날짜', '구분', '분류', '금액', '결제수단', '메모', '지출 합계 제외']
+const HEADER = ['날짜', '구분', '분류', '금액', '결제수단', '가맹점', '메모', '지출 합계 제외']
 
 /** 엑셀이 수식으로 읽지 않게 하고, 쉼표·따옴표·줄바꿈을 감싼다 */
 function cell(value: string | number): string {
@@ -22,6 +22,7 @@ export function transactionsToCsv(txs: readonly Transaction[], categories: Categ
         category?.name ?? '분류 없음',
         tx.amount,
         tx.paymentMethod ?? '',
+        tx.merchant ?? '',
         tx.memo ?? '',
         category?.excludeFromTotal ? '예' : '',
       ]

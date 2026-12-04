@@ -29,6 +29,7 @@ function entry(
     categoryId,
     paymentMethod: null,
     memo: null,
+    merchant: null,
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt,

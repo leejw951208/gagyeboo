@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyDraftsSchema,
   importLedgerSchema,
+  lookupDraftsSchema,
   isoDateSchema,
   newRecurringRuleSchema,
   ruleContentSchema,
@@ -74,10 +76,22 @@ describe('거래 입력', () => {
     expect(transactionInputSchema.parse(rest)).toEqual({ ...rest, paymentMethod: null, memo: null })
   })
 
-  it('회차 내용은 날짜가 없다', () => {
+  it('가맹점은 빠지면 빠진 채로 둔다(새 내역은 null, 고치기는 그대로: 장부 코어 몫). null·글자는 그대로', () => {
+    expect(transactionInputSchema.parse(lunch)).not.toHaveProperty('merchant')
+    expect(transactionInputSchema.parse({ ...lunch, merchant: null }).merchant).toBeNull()
+    expect(transactionInputSchema.parse({ ...lunch, merchant: ' 스타벅스 ' }).merchant).toBe(' 스타벅스 ')
+    for (const bad of [1, true, ['스타벅스']]) {
+      expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, merchant: bad }))).toBe(
+        '가맹점을 확인하세요.',
+      )
+    }
+  })
+
+  it('회차 내용은 날짜와 가맹점이 없다', () => {
     const { date: _d, ...content } = lunch
     expect(ruleContentSchema.parse(content)).toEqual(content)
     expect(ruleContentSchema.safeParse(lunch).success).toBe(false)
+    expect(ruleContentSchema.safeParse({ ...content, merchant: null }).success).toBe(false)
   })
 })
 
@@ -97,6 +111,72 @@ describe('여러 건 지우기·되살리기의 id 목록', () => {
       '한 번에 500건까지 할 수 있어요.',
     )
     expect(transactionIdsSchema.safeParse({ ids: ['a'], all: true }).success).toBe(false)
+  })
+})
+
+describe('붙여넣기 초안 맞춰 보기', () => {
+  const draft = { type: 'expense', amount: 12_000, date: '2026-12-03', merchant: '스타벅스', cancel: false }
+
+  it('해석 결과(유형·금액·날짜·가맹점·취소 여부)만 1~50건 받는다. 가맹점은 빠지면 null, 취소 여부는 false', () => {
+    expect(lookupDraftsSchema.parse({ items: [draft] })).toEqual({ items: [draft] })
+    const { merchant: _m, cancel: _c, ...bare } = draft
+    expect(lookupDraftsSchema.parse({ items: [bare] })).toEqual({ items: [{ ...bare, merchant: null, cancel: false }] })
+    expect(lookupDraftsSchema.parse({ items: Array.from({ length: 50 }, () => draft) }).items).toHaveLength(50)
+  })
+
+  it('비었거나 50건을 넘거나 모양이 틀리면 막는다. 원문 같은 모르는 칸도 막는다', () => {
+    for (const bad of [{ items: [] }, {}, { items: 'x' }, null]) {
+      expect(firstMessage(lookupDraftsSchema.safeParse(bad))).toBe('맞춰 볼 내역이 없어요.')
+    }
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: Array.from({ length: 51 }, () => draft) }))).toBe(
+      '한 번에 50건까지 할 수 있어요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, amount: 1.5 }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, type: 'transfer' }] }))).toBe(
+      '수입인지 지출인지 고르세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, cancel: 'yes' }] }))).toBe(
+      '취소 여부를 확인하세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, merchant: 1 }] }))).toBe(
+      '가맹점을 확인하세요.',
+    )
+    expect(lookupDraftsSchema.safeParse({ items: [{ ...draft, raw: '[Web발신] ...' }] }).success).toBe(false)
+    expect(lookupDraftsSchema.safeParse({ items: [draft], text: '...' }).success).toBe(false)
+  })
+})
+
+describe('붙여넣기 초안 한 번에 저장', () => {
+  it('만들기(거래 입력)·휴지통 id·줄이기를 받는다. 빠진 목록은 빈 목록, 같은 휴지통 id는 한 번', () => {
+    expect(applyDraftsSchema.parse({ create: [lunch] })).toEqual({ create: [lunch], trash: [], reduce: [] })
+    expect(applyDraftsSchema.parse({ trash: ['a', 'a'], reduce: [{ id: 'b', newAmount: 8_000 }] })).toEqual({
+      create: [],
+      trash: ['a'],
+      reduce: [{ id: 'b', newAmount: 8_000 }],
+    })
+    expect(applyDraftsSchema.parse({ create: [{ ...lunch, merchant: '스타벅스' }] }).create[0].merchant).toBe(
+      '스타벅스',
+    )
+  })
+
+  it('저장할 것이 없거나 목록마다 50건을 넘거나 모양이 틀리면 막는다', () => {
+    for (const bad of [{}, { create: [], trash: [], reduce: [] }, null, { create: 'x' }]) {
+      expect(firstMessage(applyDraftsSchema.safeParse(bad))).toBe('저장할 내역을 고르세요.')
+    }
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: Array.from({ length: 51 }, () => lunch) }))).toBe(
+      '한 번에 50건까지 할 수 있어요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: [{ ...lunch, amount: '1' }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ reduce: [{ id: 'b', newAmount: 1.5 }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ trash: [1] }))).toBe('내역을 고르세요.')
+    expect(applyDraftsSchema.safeParse({ create: [lunch], memo: '원문' }).success).toBe(false)
+    expect(applyDraftsSchema.safeParse({ reduce: [{ id: 'b', newAmount: 1, amount: 2 }] }).success).toBe(false)
   })
 })
 
@@ -186,6 +266,7 @@ describe('옛 기록 가져오기', () => {
     ...lunch,
     categoryId: 'expense-1',
     id: 'old-1',
+    merchant: '스타벅스',
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: stamp,
@@ -209,7 +290,10 @@ describe('옛 기록 가져오기', () => {
   const current = {
     version: 1,
     categories: [category, salary],
-    transactions: [tx, { ...tx, id: 'old-4', recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' }],
+    transactions: [
+      tx,
+      { ...tx, id: 'old-4', merchant: null, recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' },
+    ],
     recurringRules: [rule],
     allocations: [allocation],
   }
@@ -246,8 +330,15 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse({ ...current, recurringRules: [oldRule] })).toEqual(current)
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복 칸 없음)은 지금 모양으로 맞춘다', () => {
-    const { recurringRuleId: _r, occurrenceDate: _o, ...oldTx } = tx
+  it('가맹점 칸이 없는 옛 내역은 가맹점 없음(null)으로 맞춘다', () => {
+    const { merchant: _m, ...oldTx } = tx
+    expect(importLedgerSchema.parse({ ...current, transactions: [oldTx] }).transactions).toEqual([
+      { ...tx, merchant: null },
+    ])
+  })
+
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점 칸 없음)은 지금 모양으로 맞춘다', () => {
+    const { recurringRuleId: _r, occurrenceDate: _o, merchant: _m, ...oldTx } = tx
     const legacy = {
       version: 1,
       categories: [{ ...category, hidden: true }, salary],
@@ -256,7 +347,7 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse(legacy)).toEqual({
       version: 1,
       categories: [category, salary],
-      transactions: [tx],
+      transactions: [{ ...tx, merchant: null }],
       recurringRules: [],
       allocations: [],
     })
@@ -275,6 +366,7 @@ describe('옛 기록 가져오기', () => {
       { ...current, transactions: [{ ...tx, amount: '12000' }] },
       { ...current, transactions: [{ ...tx, amount: 1.5 }] },
       { ...current, transactions: [{ ...tx, createdAt: undefined }] },
+      { ...current, transactions: [{ ...tx, merchant: 1 }] },
       { ...current, categories: [{ ...category, type: 'transfer' }] },
       { ...current, categories: [{ ...category, icon: 1 }] },
       { ...current, categories: [{ ...category, color: 'crimson' }] },

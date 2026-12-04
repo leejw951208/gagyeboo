@@ -24,7 +24,7 @@ interface Props {
 const DEBOUNCE_MS = 300
 
 /**
- * 모든 달 검색: 메모·분류·결제수단 이름, 숫자면 금액으로 찾는다(서버 GET /api/transactions/search).
+ * 모든 달 검색: 가맹점·메모·분류·결제수단 이름, 숫자면 금액으로 찾는다(서버 GET /api/transactions/search).
  * 결과는 달별로 묶어 '2026년 11월 · 3건 · 지출 120,000원'처럼 보이고, 줄 모양은 내역 목록과 같다(날짜를 함께 보인다)
  */
 export function SearchSheet({ categories, ruleIds, today, onSelect, onClose }: Props) {
@@ -90,7 +90,7 @@ export function SearchSheet({ categories, ruleIds, today, onSelect, onClose }: P
               type="search"
               className="search-input"
               aria-label="검색어"
-              placeholder="메모, 분류, 결제수단, 금액"
+              placeholder="가맹점, 메모, 분류, 결제수단, 금액"
               enterKeyHint="search"
               autoComplete="off"
               maxLength={SEARCH_QUERY_MAX}

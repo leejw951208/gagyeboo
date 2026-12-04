@@ -79,6 +79,12 @@ describe('시작 시 마이그레이션', () => {
          where table_name = 'categories' and column_name = 'monthly_limit'`,
       )
       expect(limit.rows).toEqual([{ data_type: 'integer', is_nullable: 'YES', column_default: null }])
+      // 내역 가맹점(0005): 글자, 기본값 없이 null을 허용한다(null = 가맹점 없음)
+      const merchant = await fresh.query<{ data_type: string; is_nullable: string; column_default: string | null }>(
+        `select data_type, is_nullable, column_default from information_schema.columns
+         where table_name = 'transactions' and column_name = 'merchant'`,
+      )
+      expect(merchant.rows).toEqual([{ data_type: 'text', is_nullable: 'YES', column_default: null }])
     } finally {
       await fresh.end()
     }

@@ -80,6 +80,33 @@ const writes: Case[] = [
   // 한도 지우기(null)도 빠뜨리지 않고 보낸다
   ['분류 한도 지우기', (l) => l.updateCategory('c-1', { monthlyLimit: null }), 'PATCH', '/api/categories/c-1', { monthlyLimit: null }],
   ['내역 추가', (l) => l.createTransaction(lunch), 'POST', '/api/transactions', lunch],
+  // 가맹점은 고칠 때 보낸 그대로(null이면 지우기, 빠지면 서버가 그대로 둔다)
+  [
+    '내역 고치기(가맹점 지우기)',
+    (l) => l.updateTransaction('t-1', { ...lunch, merchant: null }),
+    'PATCH',
+    '/api/transactions/t-1',
+    { ...lunch, merchant: null },
+  ],
+  [
+    '붙여넣기 초안 맞춰 보기(해석 결과만 보냄)',
+    (l) => l.lookupDrafts([{ type: 'expense', amount: 12000, date: '2026-12-03', merchant: '스타벅스', cancel: false }]),
+    'POST',
+    '/api/transactions/lookup',
+    { items: [{ type: 'expense', amount: 12000, date: '2026-12-03', merchant: '스타벅스', cancel: false }] },
+  ],
+  [
+    '붙여넣기 초안 한 번에 저장',
+    (l) =>
+      l.applyDrafts({
+        create: [{ ...lunch, merchant: '스타벅스' }],
+        trash: ['t-1'],
+        reduce: [{ id: 't-2', newAmount: 8000 }],
+      }),
+    'POST',
+    '/api/transactions/apply',
+    { create: [{ ...lunch, merchant: '스타벅스' }], trash: ['t-1'], reduce: [{ id: 't-2', newAmount: 8000 }] },
+  ],
   ['내역 고치기', (l) => l.updateTransaction('t-1', lunch), 'PATCH', '/api/transactions/t-1', lunch],
   [
     '반복 만들기',

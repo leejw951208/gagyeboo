@@ -39,6 +39,7 @@ function oldLedger(): LedgerState {
     fields: Partial<Transaction> & Pick<Transaction, 'type' | 'amount' | 'date' | 'categoryId'>,
   ): Transaction => ({
     paymentMethod: null,
+    merchant: null,
     memo: null,
     recurringRuleId: null,
     occurrenceDate: null,
@@ -77,12 +78,14 @@ function oldLedger(): LedgerState {
     updatedAt: stamp(3),
   } as RecurringRule)
   state.transactions.push(
+    // 서버에 붙기 전에는 가맹점이 없었지만, 있으면 그대로 옮긴다
     tx('tx-lunch', {
       type: 'expense',
       amount: 12_000,
       date: '2026-11-03',
       categoryId: 'expense-2',
       paymentMethod: '신한카드',
+      merchant: '스타벅스',
     }),
     tx('tx-trashed', {
       type: 'expense',
@@ -303,7 +306,7 @@ describe('옛 기록 가져오기 API', () => {
     }
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색·한도 칸 없음)도 옮긴다', async () => {
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색·한도 칸 없음, 내역의 가맹점 칸 없음)도 옮긴다', async () => {
     const { recurringRules: _r, allocations: _a, ...local } = oldLedger()
     const legacy = {
       ...local,
@@ -313,11 +316,13 @@ describe('옛 기록 가져오기 API', () => {
       })),
       transactions: local.transactions
         .filter((t) => t.recurringRuleId === null)
-        .map(({ recurringRuleId: _rid, occurrenceDate: _o, ...t }) => t),
+        .map(({ recurringRuleId: _rid, occurrenceDate: _o, merchant: _m, ...t }) => t),
     }
     const res = await http().post('/api/import').send(legacy).expect(201)
     expect(res.body).toEqual({ categories: 18, transactions: 3, recurringRules: 0, allocations: 0 })
     expect((await entries('2026-11')).map((t) => t.amount)).toEqual([12_000, 3_000_000])
+    // 가맹점 칸이 없던 내역은 가맹점 없음(null)
+    expect((await db.select().from(transactions)).every((t) => t.merchant === null)).toBe(true)
     // 아이콘·색 칸이 없던 분류는 기본 모양(null), 한도 칸이 없던 분류는 한도 없음(null)
     expect((await categories()).every((c) => c.icon === null && c.color === null)).toBe(true)
     expect((await categories()).every((c) => c.monthlyLimit === null)).toBe(true)

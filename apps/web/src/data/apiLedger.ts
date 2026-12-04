@@ -119,6 +119,9 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
     listTrash: () => get('/transactions/trash'),
     deleteTransactions: (ids) => call('POST', '/transactions/delete', { ids }),
     restoreTransactions: (ids) => call('POST', '/transactions/restore', { ids }),
+    // 붙여넣기: 문자 원문은 보내지 않고 화면이 해석한 결과(유형·금액·날짜·가맹점·취소 여부)만 보낸다
+    lookupDrafts: (items) => call('POST', '/transactions/lookup', { items }),
+    applyDrafts: (input) => call('POST', '/transactions/apply', input),
 
     monthTotals: (end) => get(`/stats/months?${new URLSearchParams({ end })}`),
 

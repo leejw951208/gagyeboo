@@ -4,6 +4,8 @@ import {
   type AllocationGroupInput,
   type Category,
   type CategoryPatch,
+  type DraftQuery,
+  type DraftsApply,
   type IsoDate,
   type NewCategoryInput,
   type NewRecurringInput,
@@ -284,6 +286,19 @@ export function useMonthTotals(end: YearMonth, today: IsoDate) {
 /** 고른 내역을 한 번에 휴지통으로 */
 export function useDeleteTransactions() {
   return useLedgerMutation((ids: string[]) => ledger.deleteTransactions(ids))
+}
+
+/**
+ * 붙여넣기 초안 맞춰 보기(추천 분류·중복·취소 원래 내역). '해석하기'를 누를 때 한 번 부른다.
+ * 읽기만 하므로 장부 쿼리를 다시 불러오지 않는다. 보내는 것은 해석 결과뿐이다(원문은 화면에만 둔다)
+ */
+export function useLookupDrafts() {
+  return useMutation({ mutationFn: (items: DraftQuery[]) => ledger.lookupDrafts(items) })
+}
+
+/** 붙여넣기 초안 한 번에 저장: 새 내역·원래 내역 휴지통·금액 줄이기. 만든 내역을 돌려준다 */
+export function useApplyDrafts() {
+  return useLedgerMutation((input: DraftsApply) => ledger.applyDrafts(input))
 }
 
 /** 휴지통에서 되살리기. 방금 지운 것 되돌리기와 휴지통 화면이 같이 쓴다 */

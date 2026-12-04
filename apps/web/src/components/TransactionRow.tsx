@@ -20,7 +20,7 @@ interface Props {
   onTogglePick?: (entry: MonthEntry) => void
 }
 
-/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·반복·합계 제외)·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
+/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·반복·합계 제외)·가맹점·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
 export function TransactionRow({
   entry: tx,
   categories,
@@ -47,10 +47,12 @@ export function TransactionRow({
         )}
         {excluded && <span className="tag">합계 제외</span>}
       </span>
-      {(showDate || tx.memo || tx.paymentMethod) && (
+      {(showDate || tx.merchant || tx.memo || tx.paymentMethod) && (
+        // 날짜 · 가맹점 · 메모 · 결제수단. 맨 앞 조각만 구분선 없이(.row-sub > .row-pay:first-child)
         <span className="row-sub">
           {showDate && <span>{dayLabel(tx.date)}</span>}
-          {tx.memo && <span className={showDate ? 'row-pay' : undefined}>{tx.memo}</span>}
+          {tx.merchant && <span className="row-pay">{tx.merchant}</span>}
+          {tx.memo && <span className="row-pay">{tx.memo}</span>}
           {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
         </span>
       )}

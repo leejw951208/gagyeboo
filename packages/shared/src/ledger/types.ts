@@ -53,9 +53,16 @@ export interface TransactionInput {
   /** 결제수단 라벨. 잔액은 관리하지 않는다 */
   paymentMethod: string | null
   memo: string | null
+  /**
+   * 가맹점(문자 붙여넣기 인식에서 찾은 것). 새로 만들 때 빠지면 null,
+   * 고칠 때 빠지면 그대로 두고(가맹점 칸이 없는 화면) null이면 지운다. 반복 항목 내용에는 들어가지 않는다
+   */
+  merchant?: string | null
 }
 
 export interface Transaction extends TransactionInput {
+  /** 가맹점. 없으면 null(직접 적은 내역, 반복 회차, 옛 기록) */
+  merchant: string | null
   id: string
   /** 반복 항목에서 만들어졌으면 그 반복 항목 id */
   recurringRuleId: string | null
@@ -67,8 +74,48 @@ export interface Transaction extends TransactionInput {
   deletedAt: string | null
 }
 
-/** 반복 회차의 내용(날짜 제외) */
-export type RuleContent = Omit<TransactionInput, 'date'>
+/**
+ * 붙여넣기 초안 하나를 서버 장부에 맞춰 볼 때 보내는 해석 결과. 문자 원문은 보내지 않는다(CLAUDE.md).
+ * cancel이면 취소 문자다
+ */
+export interface DraftQuery {
+  type: TransactionType
+  /** 원 단위 양의 정수 */
+  amount: number
+  date: IsoDate
+  merchant: string | null
+  cancel: boolean
+}
+
+/**
+ * 취소 문자의 원래 내역과 제안. 금액이 같으면 휴지통으로(trash),
+ * 원래 금액이 더 크면 취소한 만큼 줄이기(reduce, 부분 취소. newAmount는 줄인 뒤 금액)
+ */
+export type CancelOriginal =
+  | { action: 'trash'; transaction: Transaction }
+  | { action: 'reduce'; transaction: Transaction; newAmount: number }
+
+/** 초안 하나를 맞춰 본 결과(lookupDrafts) */
+export interface DraftLookup {
+  /** 같은 가맹점·유형의 가장 최근 내역의 분류. 가맹점이 없거나 처음 보는 가맹점이면 null */
+  suggestedCategoryId: string | null
+  /** 같은 날짜·금액·유형·가맹점의 살아 있는 내역(취소 문자면 늘 빈 목록) */
+  duplicates: Transaction[]
+  /** 취소 문자의 원래 내역. 취소 문자가 아니거나 못 찾으면 null */
+  original: CancelOriginal | null
+}
+
+/** 붙여넣기 초안을 한 번에 저장(applyDrafts): 새 내역 만들기, 원래 내역 휴지통, 원래 내역 금액 줄이기 */
+export interface DraftsApply {
+  create: TransactionInput[]
+  /** 휴지통으로 보낼 내역 id(이미 휴지통이면 그대로) */
+  trash: string[]
+  /** 금액을 newAmount로 줄일 내역 */
+  reduce: { id: string; newAmount: number }[]
+}
+
+/** 반복 회차의 내용(날짜 제외). 가맹점은 반복 항목 내용에 두지 않는다 */
+export type RuleContent = Omit<TransactionInput, 'date' | 'merchant'>
 
 /** from 날짜의 회차부터 쓰는 내용. '이후 내역도 모두 바꾸기'를 하면 하나씩 늘어난다 */
 export interface RuleValues extends RuleContent {

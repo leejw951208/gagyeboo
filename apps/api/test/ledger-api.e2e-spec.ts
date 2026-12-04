@@ -146,6 +146,59 @@ describe('장부 API', () => {
       expect(await db.$count(transactions)).toBe(0)
     })
 
+    it('화면이 정한 id로 만들고, 같은 id로 다시 보내면 201로 처음 내역을 그대로 주며 DB에는 한 줄뿐이다', async () => {
+      const dining = await categoryId('외식')
+      const id = randomUUID()
+      const first: Transaction = (
+        await http().post('/api/transactions').send({ ...lunch(dining), id }).expect(201)
+      ).body
+      expect(first).toMatchObject({ id, amount: 12_000, paymentMethod: '신한카드' })
+      // 보냈는데 응답만 못 받은 화면이 같은 id로 다시 보낸다(내용이 달라도 처음 것 그대로)
+      const again: Transaction = (
+        await http()
+          .post('/api/transactions')
+          .send({ ...lunch(dining), id, amount: 99_000 })
+          .expect(201)
+      ).body
+      expect(again).toEqual(first)
+      const rows = await db.select().from(transactions).where(eq(transactions.id, id))
+      expect(rows).toHaveLength(1)
+      expect(rows[0].amount).toBe(12_000)
+      expect(await db.$count(transactions)).toBe(1)
+      expect(await entries('2026-11')).toEqual([{ ...first, planned: false }])
+    })
+
+    it('같은 id의 내역이 휴지통에 있으면 되살리지 않고 그 내역을 준다', async () => {
+      const dining = await categoryId('외식')
+      const id = randomUUID()
+      await http().post('/api/transactions').send({ ...lunch(dining), id }).expect(201)
+      await http().delete(`/api/transactions/${id}`).expect(204)
+      const again: Transaction = (
+        await http().post('/api/transactions').send({ ...lunch(dining), id }).expect(201)
+      ).body
+      expect(again.id).toBe(id)
+      expect(again.deletedAt).not.toBeNull()
+      expect(await db.$count(transactions)).toBe(1)
+      expect(await entries('2026-11')).toEqual([])
+    })
+
+    it('id 모양이 틀리면 400 내역 id를 확인하세요, 고치기 본문의 id는 받지 않는다', async () => {
+      const dining = await categoryId('외식')
+      for (const bad of ['nope', 'expense-1', '', 1, null]) {
+        await fails(
+          http().post('/api/transactions').send({ ...lunch(dining), id: bad }),
+          400,
+          '내역 id를 확인하세요.',
+        )
+      }
+      expect(await db.$count(transactions)).toBe(0)
+      const tx = await addTransaction(lunch(dining))
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), id: randomUUID() })
+        .expect(400)
+    })
+
     it('결제수단·메모는 보내지 않으면 비운다', async () => {
       const dining = await categoryId('외식')
       const { paymentMethod: _p, memo: _m, ...rest } = lunch(dining)

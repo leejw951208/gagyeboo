@@ -5,6 +5,7 @@ import {
   lookupDraftsSchema,
   isoDateSchema,
   newRecurringRuleSchema,
+  newTransactionSchema,
   ruleContentSchema,
   saveAllocationSchema,
   searchQuerySchema,
@@ -84,6 +85,25 @@ describe('거래 입력', () => {
       expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, merchant: bad }))).toBe(
         '가맹점을 확인하세요.',
       )
+    }
+  })
+
+  it('새 내역 만들기는 화면이 정한 id(uuid)를 선택으로 받는다. 고치기 본문(거래 입력)은 id를 받지 않는다', () => {
+    const id = '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21'
+    expect(newTransactionSchema.parse({ ...lunch, id })).toEqual({ ...lunch, id })
+    expect(newTransactionSchema.parse(lunch)).toEqual(lunch)
+    expect(newTransactionSchema.parse(lunch)).not.toHaveProperty('id')
+    // 나머지 칸은 거래 입력과 같다
+    expect(firstMessage(newTransactionSchema.safeParse({ ...lunch, id, amount: 1.5 }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(newTransactionSchema.safeParse({ ...lunch, id, source: 'sms' }).success).toBe(false)
+    expect(transactionInputSchema.safeParse({ ...lunch, id }).success).toBe(false)
+  })
+
+  it('새 내역 id 모양이 틀리면 내역 id를 확인하세요', () => {
+    for (const bad of ['', 'nope', 'expense-1', 'rule:x:2026-12-25', 1, null, '0b5e7a52-3c1d-4f6e-9a8b']) {
+      expect(firstMessage(newTransactionSchema.safeParse({ ...lunch, id: bad }))).toBe('내역 id를 확인하세요.')
     }
   })
 

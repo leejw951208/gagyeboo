@@ -101,6 +101,10 @@ const IMPORT_CONFLICT = '서버 장부에 이미 기록이 있어 옮길 수 없
 /** 옛 기록 가져오기에서 옛 장부가 규칙에 맞지 않을 때. 뒤에 어디가 틀렸는지 붙인다 */
 const IMPORT_BROKEN = '옮길 수 없는 기록이 있어요.'
 const DUPLICATE_ID = '같은 id가 여러 번 있어요.'
+/** 화면이 정해 보낸 새 내역 id가 uuid 모양이 아닐 때 */
+export const TRANSACTION_ID_ERROR = '내역 id를 확인하세요.'
+/** uuid 모양(8-4-4-4-12자리 16진수). DB 내역 id 칸이 uuid다 */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TOO_MANY_DRAFTS = `한 번에 ${DRAFTS_MAX}건까지 할 수 있어요.`
 const STAMP_ERROR = '기록 시각을 확인하세요.'
 
@@ -1218,12 +1222,23 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return [...seen]
     },
 
-    async createTransaction(input: TransactionInput): Promise<Transaction> {
+    /**
+     * 새 내역을 만든다. id를 넘기면(화면이 정한 uuid) 그 id로 만든다.
+     * 그 id의 내역이 이미 있으면(휴지통 포함) 아무것도 바꾸지 않고 그 내역을 그대로 돌려준다:
+     * 보냈는데 응답만 못 받은 내역을 다시 보내도 하나만 생긴다(오프라인 입력의 보낼 줄).
+     * 입력보다 먼저 보므로, 그 사이 분류가 지워졌어도 이미 만든 내역이면 그대로 돌려준다.
+     * id 모양이 틀리면 invalid. DB가 uuid를 소문자로 돌려주므로 소문자로 맞춰 견준다
+     */
+    async createTransaction(input: TransactionInput, id?: string): Promise<Transaction> {
+      if (id !== undefined && !UUID_PATTERN.test(id)) throw new LedgerError(TRANSACTION_ID_ERROR)
+      const wanted = id?.toLowerCase()
       const state = await load()
+      const existing = wanted === undefined ? undefined : state.transactions.find((t) => t.id === wanted)
+      if (existing) return existing
       const stamp = now().toISOString()
       const tx: Transaction = {
         ...validate(state, input),
-        id: newId(),
+        id: wanted ?? newId(),
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: stamp,

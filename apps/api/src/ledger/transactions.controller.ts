@@ -15,11 +15,13 @@ import {
   type ApplyDraftsBody,
   type LookupDraftsBody,
   type NewRecurringRuleBody,
+  type NewTransactionBody,
   type TransactionIdsBody,
   type TransactionInputBody,
   applyDraftsSchema,
   lookupDraftsSchema,
   newRecurringRuleSchema,
+  newTransactionSchema,
   searchQuerySchema,
   transactionIdsSchema,
   transactionInputSchema,
@@ -40,9 +42,13 @@ export class TransactionsController {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
+  /**
+   * 새 내역. 본문의 id(선택, uuid)는 화면이 정한 것이다. 그 id의 내역이 이미 있으면(휴지통 포함)
+   * 아무것도 바꾸지 않고 그 내역을 201로 준다: 응답을 못 받은 화면이 다시 보내도 하나만 생긴다
+   */
   @Post()
-  create(@Body(new ZodValidationPipe(transactionInputSchema)) input: TransactionInputBody) {
-    return this.ledger.run((l) => l.createTransaction(input))
+  create(@Body(new ZodValidationPipe(newTransactionSchema)) { id, ...input }: NewTransactionBody) {
+    return this.ledger.run((l) => l.createTransaction(input, id))
   }
 
   // 아래 고정 경로(search·trash·delete·restore·lookup·apply)는 ':id' 경로보다 먼저 둔다

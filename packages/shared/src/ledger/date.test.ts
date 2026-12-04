@@ -5,6 +5,7 @@ import {
   calendarWeeks,
   dayLabel,
   isValidIsoDate,
+  kstStartOfDay,
   monthLabel,
   monthOf,
   msUntilNextKstMidnight,
@@ -29,6 +30,19 @@ describe('msUntilNextKstMidnight', () => {
     expect(msUntilNextKstMidnight(new Date('2026-11-29T14:59:00Z'))).toBe(60_000)
     // 정확히 자정이면 다음 날 자정까지
     expect(msUntilNextKstMidnight(new Date('2026-11-29T15:00:00Z'))).toBe(86_400_000)
+  })
+})
+
+describe('kstStartOfDay', () => {
+  it('그 날짜의 한국 시간 0시(UTC로는 전날 15시)', () => {
+    expect(kstStartOfDay('2026-12-03')).toBe(Date.parse('2026-12-02T15:00:00Z'))
+    // 달·해의 첫날도 UTC로는 전달·전해다
+    expect(kstStartOfDay('2027-01-01')).toBe(Date.parse('2026-12-31T15:00:00Z'))
+  })
+
+  it('그 시각의 한국 날짜는 그 날짜다', () => {
+    expect(todayKST(new Date(kstStartOfDay('2026-12-03')))).toBe('2026-12-03')
+    expect(todayKST(new Date(kstStartOfDay('2026-12-03') - 1))).toBe('2026-12-02')
   })
 })
 

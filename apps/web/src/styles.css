@@ -2,7 +2,7 @@
   가계부 화면 스타일
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
   - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액에
-  - 주황(--warning)은 분류 한도를 80% 넘게 쓴 안내에만. 한도를 넘으면 빨강
+  - 주황(--warning)은 분류 한도를 80% 넘게 쓴 안내와 알림의 80% 점에만. 한도를 넘으면(알림은 100%에 닿으면) 빨강
   - 합계 제외 지출(저축·투자 등) 금액은 회색
   - 분류마다 고른 색(키 11가지)은 뱃지 바탕(옅게)·뱃지 글자(진하게)·분류별 지출 막대(진하게)에만 쓴다
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
@@ -204,6 +204,53 @@ button:disabled {
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.02em;
+}
+
+/* 맨 위 줄: '가계부' 글자 옆에 알림 종 버튼 */
+.masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 손가락으로 누르기 쉽게 40px. 위아래를 겹쳐 글자 줄 높이(20px)를 늘리지 않는다 */
+.alert-button {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -10px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-soft);
+}
+
+/* 버튼이 글자 줄 밖으로 겹쳐 있어, 초점 테두리는 안쪽에 그려 '가계부' 글자를 가리지 않는다 */
+.alert-button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* 새 알림 수 */
+.alert-count {
+  position: absolute;
+  top: 3px;
+  left: 21px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
 }
 
 .month-nav {
@@ -1840,6 +1887,10 @@ button:disabled {
   .row-icon-danger:hover {
     background: var(--danger-soft);
   }
+
+  .alert-button:hover {
+    background: var(--surface);
+  }
 }
 
 /* 고치는 줄: 이름 자리에 입력칸과 합계 제외 칩 */
@@ -2470,7 +2521,8 @@ button:disabled {
 
 /* ── 휴지통 ─────────────────────────────────── */
 
-.trash-empty {
+.trash-empty,
+.alert-empty {
   padding: 24px 4px;
   color: var(--ink-soft);
   text-align: center;
@@ -2532,4 +2584,70 @@ button:disabled {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ── 알림 ───────────────────────────────────── */
+
+.alert-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+/* 휴지통 줄처럼 왼쪽에 뱃지(또는 점), 오른쪽에 문구와 그 아래 시각 */
+.alert-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, auto);
+  grid-template-areas:
+    'badge message'
+    'badge time';
+  align-items: center;
+  column-gap: 12px;
+  min-height: 56px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.alert-item > .category-badge,
+.alert-dot {
+  grid-area: badge;
+}
+
+/* 80%·100% 알림: 뱃지 자리(36px) 가운데의 점. 80%는 주황, 100%는 빨강 */
+.alert-dot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+
+.alert-dot::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.alert-dot[data-kind='full']::before {
+  background: var(--danger);
+}
+
+.alert-message {
+  grid-area: message;
+  font-size: 15px;
+}
+
+/* 새 알림(지난번에 연 뒤에 생긴 것)은 굵게 */
+.alert-item[data-new='true'] .alert-message {
+  font-weight: 700;
+}
+
+.alert-time {
+  grid-area: time;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }

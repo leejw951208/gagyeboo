@@ -58,6 +58,15 @@ export function CalendarIcon() {
   )
 }
 
+export function BellIcon() {
+  return (
+    <LineIcon>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2Z" />
+      <path d="M10 21h4" />
+    </LineIcon>
+  )
+}
+
 export function ListIcon() {
   return (
     <LineIcon>

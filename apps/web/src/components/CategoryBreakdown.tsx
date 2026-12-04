@@ -109,7 +109,7 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
       )}
       {excluded.length > 0 && (
         <div className="excluded">
-          <h3>지출 합계에서 뺀 분류</h3>
+          <h4>지출 합계에서 뺀 분류</h4>
           <ul>
             {excluded.map((row) => {
               const limit = limits.get(row.categoryId)

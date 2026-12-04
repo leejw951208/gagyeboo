@@ -1,9 +1,10 @@
 /*
   가계부 화면 스타일
   - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
-  - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액에
+  - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액, 통계 막대의 지출에
   - 주황(--warning)은 분류 한도를 80% 넘게 쓴 안내와 알림의 80% 점에만. 한도를 넘으면(알림은 100%에 닿으면) 빨강
   - 합계 제외 지출(저축·투자 등) 금액은 회색
+  - 통계 막대는 수입 파랑·지출 빨강. 보고 있는 달이 아니거나 변동 지출이면 같은 색을 옅게(--*-faint)
   - 분류마다 고른 색(키 11가지)은 뱃지 바탕(옅게)·뱃지 글자(진하게)·분류별 지출 막대(진하게)에만 쓴다
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
 */
@@ -23,6 +24,9 @@
   --income: var(--accent);
   --danger: #d1242f;
   --danger-soft: #fdecee;
+  /* 통계 막대의 옅은 수입·지출(--income·--danger를 흰색과 55% 섞음). 값은 막대 위 금액과 표로도 읽힌다 */
+  --income-faint: #99afed;
+  --expense-faint: #ea9ca1;
   /* 흰 바탕의 작은 글자에서 4.5:1 이상 */
   --warning: #b45309;
   --switch-off: #d1d6db;
@@ -796,6 +800,255 @@ button:disabled {
   margin-top: 28px;
 }
 
+/* ── 통계 ─────────────────────────────────── */
+
+/* 분류별 지출 · 최근 6개월 · 고정·변동 지출 · 살림 습관을 위에서부터 쌓는다 */
+.stats-block + .stats-block {
+  margin-top: 36px;
+}
+
+.stats-title {
+  padding-top: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.stats .nowrap {
+  white-space: nowrap;
+}
+
+.stats-empty {
+  padding: 12px 0 4px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+/* 최근 6개월: 달마다 지출·수입 막대를 나란히. 보고 있는 달(맨 오른쪽)은 진하게, 나머지는 옅게 */
+.trend {
+  padding-top: 8px;
+  transition: opacity 0.15s;
+}
+
+/* 달을 바꿔 새 값을 불러오는 동안 앞 그래프를 흐리게 둔다 */
+.trend[data-stale='true'] {
+  opacity: 0.5;
+}
+
+.trend-key[data-kind='expense'],
+.trend-slot[data-kind='expense'] {
+  --trend-color: var(--danger);
+  --trend-faint: var(--expense-faint);
+}
+
+.trend-key[data-kind='income'],
+.trend-slot[data-kind='income'] {
+  --trend-color: var(--income);
+  --trend-faint: var(--income-faint);
+}
+
+.trend-legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.trend-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trend-key::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--trend-color);
+}
+
+.trend-chart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.trend-month {
+  display: grid;
+  justify-items: center;
+}
+
+/* 막대 칸. 높이는 화면이 정한다(trendBars의 CHART_HEIGHT). 아래 선이 이어져 바닥선이 된다 */
+.trend-plot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  border-bottom: 1px solid var(--rule);
+}
+
+.trend-slot {
+  position: relative;
+  width: 16px;
+  height: 100%;
+}
+
+.trend-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--trend-faint);
+}
+
+.trend-month[data-current='true'] .trend-bar {
+  background: var(--trend-color);
+}
+
+/* 막대 위 줄인 금액. 줄 높이는 trendBars의 LABEL_LINE과 같다.
+   막대보다 위에 그리고, 옆 막대에 조금 걸쳐도 읽히게 글자 둘레를 바탕색으로 두른다 */
+.trend-value {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-shadow:
+    1px 0 var(--bg),
+    -1px 0 var(--bg),
+    0 1px var(--bg),
+    0 -1px var(--bg);
+}
+
+/* 낮은 막대의 금액은 옆의 높은 막대에 걸리지 않게 바깥으로 비킨다(trendBars의 shift) */
+.trend-slot[data-kind='expense'] .trend-value[data-shift='true'] {
+  transform: translateX(calc(-50% - 7px));
+}
+
+.trend-slot[data-kind='income'] .trend-value[data-shift='true'] {
+  transform: translateX(calc(-50% + 7px));
+}
+
+.trend-month[data-current='true'] .trend-value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.trend-name {
+  padding-top: 6px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.trend-month[data-current='true'] .trend-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.trend-average {
+  margin-top: 14px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.trend-average .amount {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 고정·변동 지출: 두 금액과 두 몫을 나눈 얇은 막대 하나 */
+.split {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.split-figures {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.split-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.split-key[data-kind='fixed'],
+.split-part[data-kind='fixed'] {
+  background: var(--danger);
+}
+
+.split-key[data-kind='variable'],
+.split-part[data-kind='variable'] {
+  background: var(--expense-faint);
+}
+
+.split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.split-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.split-part {
+  min-width: 4px;
+  border-radius: 4px;
+}
+
+.split-pct,
+.split-planned {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.split-pct {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 살림 습관: 장부 합계 줄처럼 이름은 왼쪽, 값은 오른쪽 */
+.habits {
+  margin: 0;
+  padding-top: 4px;
+}
+
+.habit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.habit dt {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.habit dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
 /* ── 내역 보기 전환과 달력 ─────────────────── */
 
 /* 좁은 화면에서는 제목이 숨겨져 버튼만 오른쪽에 남는다 */
@@ -1389,7 +1642,8 @@ button:disabled {
   font-weight: 600;
 }
 
-.excluded h3 {
+.excluded h4 {
+  margin: 0;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--ink);
   font-size: 14px;
@@ -2400,7 +2654,7 @@ button:disabled {
     letter-spacing: -0.02em;
   }
 
-  /* 분배와 분류별 지출을 함께 쌓으면 화면보다 길어질 수 있어 고정(sticky)하지 않는다 */
+  /* 분배와 통계를 함께 쌓으면 화면보다 길어질 수 있어 고정(sticky)하지 않는다 */
   .side-panels {
     display: grid;
     gap: 40px;
@@ -2416,7 +2670,8 @@ button:disabled {
 
   .record-button,
   .switch-track,
-  .switch-track::after {
+  .switch-track::after,
+  .trend {
     transition: none;
   }
 }

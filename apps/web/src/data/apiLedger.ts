@@ -1,11 +1,15 @@
-import type { Ledger } from '@gagyeboo/shared/ledger'
+import type { Ledger, MonthTotals, YearMonth } from '@gagyeboo/shared/ledger'
 
 // 서버 장부 API(apps/api, README의 API 표)를 부르는 클라이언트.
 // 장부 코어(Ledger)와 같은 함수 이름·인자·반환 모양이라, 화면 쪽(queries.ts의 TanStack Query 훅)은 그대로 쓴다.
 // 오늘은 서버가 정하므로 코어의 today 인자는 받기만 하고 보내지 않는다.
 // 서버가 켜질 때·조회할 때 반복 회차를 채우므로 runRecurring은 없고, 화면이 쓰지 않는 listTransactions도 없다.
+// 최근 달 합계(monthTotals)는 서버가 늘 STATS_MONTHS(6)개월을 주므로 끝 달만 받는다.
 
-export type ApiLedger = Omit<Ledger, 'runRecurring' | 'listTransactions'>
+export type ApiLedger = Omit<Ledger, 'runRecurring' | 'listTransactions' | 'monthTotals'> & {
+  /** end와 그 앞 5개월의 달별 수입·지출 합계. 오래된 달부터 */
+  monthTotals(end: YearMonth): Promise<MonthTotals[]>
+}
 
 /** 서버에 닿지 못했을 때 화면에 보이는 문구 */
 export const CONNECTION_ERROR = '서버에 연결할 수 없어요. 맥에서 서버가 켜져 있는지 확인하세요.'
@@ -115,6 +119,8 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
     listTrash: () => get('/transactions/trash'),
     deleteTransactions: (ids) => call('POST', '/transactions/delete', { ids }),
     restoreTransactions: (ids) => call('POST', '/transactions/restore', { ids }),
+
+    monthTotals: (end) => get(`/stats/months?${new URLSearchParams({ end })}`),
 
     importState: (local) => call('POST', '/import', local),
   }

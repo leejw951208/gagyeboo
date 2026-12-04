@@ -100,6 +100,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `POST .../occurrences/:date/skip`(그 회차만 건너뜀: 휴지통으로 보내고 반복은 이어 감, 200으로 건너뛴 내역), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
+| 통계 | `GET /api/stats/months?end=YYYY-MM`(보는 달과 그 앞 5개월의 달별 `{ month, income, expense, excludedExpense }`, 오래된 달부터. 월 요약과 같은 규칙으로 예정·휴지통은 빼고 셈) |
 | 옛 기록 가져오기 | `POST /api/import`(브라우저 저장소에 있던 장부 전체. 서버 장부에 내역·반복·분배가 없을 때만 받고 아니면 409, 분류까지 통째로 바꾸며 모든 id를 새 uuid로 바꾼다) |
 | 변경 알림 | `GET /api/events` (SSE) |
 
@@ -117,7 +118,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 필터: 내역 위 '필터'로 보는 달의 내역을 유형·분류·결제수단·반복만으로 거름(목록·달력 모두, 달을 바꿔도 유지, 앱을 다시 열면 풀림)
 - 검색: 내역 위 돋보기로 모든 달의 메모·분류·결제수단·금액을 찾아 달별로 보고, 누르면 바로 고치기
 - 이번 달 합계: 수입 / 지출 / 남은 돈, 지난달 대비 지출 증감
-- 분류별 지출 비중
+- 통계 탭: 분류별 지출 비중, 최근 6개월 수입·지출 막대그래프와 6개월 평균 지출, 고정·변동 지출(반복 항목에서 온 지출과 그 밖), 살림 습관(돈 안 쓴 날·하루 평균 지출·가장 많이 쓴 날·기록 횟수)
 - `지출 합계에서 제외` 분류(기본값: 저축)는 기록은 남기고 지출 합계에서 뺌
 - 분류 추가: 기록 화면의 '+ 새 분류'에서 바로 만들거나, '분류 관리'에서 추가
 - 분류 관리: 목록의 각 줄에서 바로 이름 바꾸기·'지출 합계에서 빼기' 켜고 끄기(연필), 삭제(휴지통, 내역은 다른 분류로 옮김)

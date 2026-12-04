@@ -9,6 +9,7 @@ import {
   type CategoryColor,
 } from './categoryStyle.js'
 import {
+  addMonths,
   daysInMonth,
   isInMonth,
   isValidIsoDate,
@@ -17,6 +18,7 @@ import {
   type IsoDate,
   type YearMonth,
 } from './date.js'
+import { summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
 import {
@@ -41,6 +43,7 @@ import type {
   LedgerState,
   MonthAllocation,
   MonthEntry,
+  MonthTotals,
   NewCategoryInput,
   NewRecurringInput,
   RecurringRule,
@@ -885,6 +888,27 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         }
       }
       return [...stored, ...planned]
+    },
+
+    /**
+     * endMonth와 그 앞 달들(모두 count개월)의 달별 수입·지출 합계. 오래된 달부터.
+     * 월 요약(summarize)과 같은 규칙이고, 예정 표시는 월 목록과 같다(markPlanned).
+     * 저장된 내역만 세므로 계산한 예정 회차는 들어가지 않고, 앞으로의 달은 예정이 빠져 0에 가깝다
+     */
+    async monthTotals(endMonth: YearMonth, count: number, today: IsoDate): Promise<MonthTotals[]> {
+      const state = await load()
+      const categories = new Map(state.categories.map((c) => [c.id, c]))
+      const planned = markPlanned(state, today)
+      const months = Array.from({ length: count }, (_, i) => addMonths(endMonth, i - count + 1))
+      const byMonth = new Map<YearMonth, Transaction[]>(months.map((m) => [m, []]))
+      for (const t of alive(state)) {
+        const list = byMonth.get(monthOf(t.date))
+        if (list && !planned(t).planned) list.push(t)
+      }
+      return months.map((month) => {
+        const { income, expense, excludedExpense } = summarize(byMonth.get(month)!, categories)
+        return { month, income, expense, excludedExpense }
+      })
     },
 
     /**

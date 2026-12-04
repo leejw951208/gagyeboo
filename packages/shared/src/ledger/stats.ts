@@ -1,0 +1,112 @@
+import { daysInMonth, monthOf, type IsoDate, type YearMonth } from './date.js'
+import { isExcluded, type CategoryMap } from './ledger.js'
+import type { MonthEntry, MonthTotals } from './types.js'
+
+// 통계 탭(docs/superpowers/specs/2026-12-04-stats-design.md).
+// 세는 지출은 월 요약과 같다: 합계 제외 분류는 빼고, 예정(날짜가 오기 전의 반복 회차)도 뺀다.
+// 최근 6개월은 서버가 장부 코어(monthTotals)로 세고, 고정·변동과 살림 습관은 화면이 이미 받은 그달 내역으로 센다
+
+/** 통계 탭의 최근 몇 개월. 서버(GET /api/stats/months)가 이만큼 준다 */
+export const STATS_MONTHS = 6
+
+/** 통계가 보는 내역의 모양. 월 목록 내역(MonthEntry)이 맞는다 */
+type StatEntry = Pick<MonthEntry, 'type' | 'amount' | 'date' | 'categoryId' | 'recurringRuleId' | 'planned'>
+
+/** 지출 합계에 드는 기록된 지출인지(수입·합계 제외 분류·예정은 아님) */
+const countedExpense = (e: StatEntry, categories: CategoryMap) =>
+  e.type === 'expense' && !e.planned && !isExcluded(e, categories)
+
+/** 여러 달 지출의 평균. 지출이 0인 달도 세고, 원 단위 내림 */
+export function averageExpense(months: readonly MonthTotals[]): number {
+  if (months.length === 0) return 0
+  return Math.floor(months.reduce((sum, m) => sum + m.expense, 0) / months.length)
+}
+
+export interface FixedVariable {
+  /** 지금 있는 반복 항목에서 온 기록된 지출 */
+  fixed: number
+  /** 그 밖의 기록된 지출. 반복 항목이 지워져 연결만 남은 내역도 여기 */
+  variable: number
+  /** 이 달에 남은 예정 반복 지출(아직 기록되지 않음) */
+  plannedFixed: number
+}
+
+/**
+ * 고정·변동 지출. 고정은 지금 있는 반복 항목(ruleIds)에서 온 기록된 지출이고, 변동은 그 밖의 지출이다.
+ * 반복 항목이 지워져 연결만 남은 내역은 변동으로 본다(목록의 '반복' 표시와 같은 기준).
+ * 합계 제외 분류와 수입은 넣지 않아, 고정 + 변동은 그달 지출 합계와 같다
+ */
+export function fixedVariable(
+  entries: readonly StatEntry[],
+  ruleIds: ReadonlySet<string>,
+  categories: CategoryMap,
+): FixedVariable {
+  let fixed = 0
+  let variable = 0
+  let plannedFixed = 0
+  for (const e of entries) {
+    if (e.type !== 'expense' || isExcluded(e, categories)) continue
+    // 예정은 지금 있는 반복의 회차만 붙는 표시다(markPlanned)
+    if (e.planned) plannedFixed += e.amount
+    else if (e.recurringRuleId !== null && ruleIds.has(e.recurringRuleId)) fixed += e.amount
+    else variable += e.amount
+  }
+  return { fixed, variable, plannedFixed }
+}
+
+export interface MonthHabits {
+  /** 센 날 수: 이번 달이면 1일~오늘, 지난달이면 그달 전체 */
+  days: number
+  /** 센 날 중 지출이 0인 날 수 */
+  noSpendDays: number
+  /** 지출 ÷ 센 날 수, 원 단위 내림 */
+  dailyAverage: number
+  /** 지출이 가장 많은 날(같으면 이른 날). 지출이 없으면 null */
+  topDay: { date: IsoDate; amount: number } | null
+  /** 센 날에 기록된 수입·지출 수(합계 제외 분류 포함, 예정 제외) */
+  recordCount: number
+}
+
+/**
+ * 살림 습관. 이번 달이면 1일~오늘, 지난달이면 그달 전체를 센다. 앞으로의 달이면 null(아직 오지 않은 달).
+ * 오늘 뒤 날짜로 적어 둔 내역과 예정은 세지 않는다
+ */
+export function monthHabits(
+  entries: readonly StatEntry[],
+  month: YearMonth,
+  today: IsoDate,
+  categories: CategoryMap,
+): MonthHabits | null {
+  const current = monthOf(today)
+  if (month > current) return null
+  const [y, m] = month.split('-').map(Number)
+  const days = month === current ? Number(today.slice(8, 10)) : daysInMonth(y, m)
+  const first = `${month}-01`
+  const last = `${month}-${String(days).padStart(2, '0')}`
+
+  const byDay = new Map<IsoDate, number>()
+  let expense = 0
+  let recordCount = 0
+  for (const e of entries) {
+    if (e.planned || e.date < first || e.date > last) continue
+    recordCount += 1
+    if (!countedExpense(e, categories)) continue
+    expense += e.amount
+    byDay.set(e.date, (byDay.get(e.date) ?? 0) + e.amount)
+  }
+
+  // 금액은 1원 이상이라 byDay에 있는 날은 모두 지출이 있는 날이다
+  let topDay: MonthHabits['topDay'] = null
+  for (const [date, amount] of byDay) {
+    if (topDay === null || amount > topDay.amount || (amount === topDay.amount && date < topDay.date)) {
+      topDay = { date, amount }
+    }
+  }
+  return {
+    days,
+    noSpendDays: days - byDay.size,
+    dailyAverage: Math.floor(expense / days),
+    topDay,
+    recordCount,
+  }
+}

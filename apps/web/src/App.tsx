@@ -1,6 +1,7 @@
 import {
   addMonths,
   excludedCategoryNames,
+  monthAlerts,
   monthOf,
   summarize,
   type CategoryMap,
@@ -10,6 +11,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
+import { AlertsSheet } from './components/AlertsSheet'
 import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -25,7 +27,8 @@ import { MoveLocalBanner } from './components/MoveLocalBanner'
 import { PickBar } from './components/PickBar'
 import { TrashNotice } from './components/TrashNotice'
 import { TrashSheet } from './components/TrashSheet'
-import { CalendarIcon, ListIcon } from './components/icons'
+import { BellIcon, CalendarIcon, ListIcon } from './components/icons'
+import { browserStorage } from './data/moveLocal'
 import {
   useAllocation,
   useCategories,
@@ -37,6 +40,7 @@ import {
   useServerEvents,
   useToday,
 } from './data/queries'
+import { newAlertCount, readSeenAt, seenAtOnOpen, writeSeenAt } from './lib/alerts'
 import { transactionsToCsv } from './lib/csv'
 import { canPick, pickedIds, togglePick } from './lib/picking'
 
@@ -81,6 +85,10 @@ export default function App() {
   const deleteMany = useDeleteTransactions()
   // 반복 항목 화면에서 항목을 고치러 갔으면, 기록 화면을 닫을 때 반복 항목 화면으로 돌아온다
   const [returnToRecurring, setReturnToRecurring] = useState(false)
+  // 이 기기에서 마지막으로 알림을 연 시각. 저장소를 못 쓰면 앱을 켜 둔 동안만 기억한다
+  const [alertsSeenAt, setAlertsSeenAt] = useState(() => readSeenAt(browserStorage()))
+  // 알림 시트. seenBefore는 이번에 열기 전 연 시각(그보다 늦은 알림을 굵게 보인다)
+  const [alertsOpen, setAlertsOpen] = useState<{ seenBefore: number | null } | null>(null)
 
   const categories = useCategories()
   const usage = useCategoryUsage()
@@ -93,8 +101,30 @@ export default function App() {
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
   const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
   const monthAllocation = useAllocation(month).data?.allocation ?? null
+  const currentAllocation = useAllocation(currentMonth).data?.allocation ?? null
   // 화면의 바탕(분류·이 달 내역·반복)을 못 불러오면 알린다. 서버가 꺼져 있으면 연결 안내가 나온다
   const loadError = [categories, entriesQuery, rulesQuery].find((q) => q.error)?.error ?? null
+
+  // 이번 달 알림. 다른 기기가 기록해 변경 알림(SSE)으로 다시 불러오면 목록·배지도 다시 계산된다
+  const alerts = useMemo(
+    () =>
+      monthAlerts({
+        entries: thisMonthEntries,
+        categories: categories.data ?? [],
+        rules,
+        allocation: currentAllocation,
+        today,
+      }),
+    [thisMonthEntries, categories.data, rules, currentAllocation, today],
+  )
+  const newAlerts = newAlertCount(alerts, alertsSeenAt)
+
+  /** 지금 보이는 알림을 모두 읽음으로 적는다. 열 때와, 연 동안 새로 온 알림까지 닫을 때 한 번 더 */
+  function markAlertsSeen() {
+    const at = seenAtOnOpen(alerts, Date.now())
+    writeSeenAt(browserStorage(), at)
+    setAlertsSeenAt(at)
+  }
 
   // 예정(날짜가 오기 전의 반복 회차)은 목록에만 보이고 합계·통계·CSV에서는 뺀다
   const txs = entries.filter((e) => !e.planned)
@@ -137,7 +167,25 @@ export default function App() {
       <aside className="sidebar">
         <MoveLocalBanner />
         <header className="masthead">
-          <p className="brand">가계부</p>
+          <div className="masthead-top">
+            <p className="brand">가계부</p>
+            <button
+              type="button"
+              className="alert-button"
+              aria-label={newAlerts > 0 ? `알림, 새 알림 ${newAlerts}개` : '알림'}
+              onClick={() => {
+                setAlertsOpen({ seenBefore: alertsSeenAt })
+                markAlertsSeen()
+              }}
+            >
+              <BellIcon />
+              {newAlerts > 0 && (
+                <span className="alert-count" aria-hidden="true">
+                  {newAlerts}
+                </span>
+              )}
+            </button>
+          </div>
           <MonthNav
             month={month}
             currentMonth={currentMonth}
@@ -398,6 +446,19 @@ export default function App() {
 
       {managing && (
         <CategoryManager categories={categories.data ?? []} onClose={() => setManaging(false)} />
+      )}
+
+      {alertsOpen && (
+        <AlertsSheet
+          alerts={alerts}
+          categories={categories.byId}
+          seenBefore={alertsOpen.seenBefore}
+          today={today}
+          onClose={() => {
+            markAlertsSeen()
+            setAlertsOpen(null)
+          }}
+        />
       )}
 
       {showingTrash && (

@@ -1,0 +1,90 @@
+import { dayLabel, formatWon, type CategoryMap, type MonthEntry } from '@gagyeboo/shared/ledger'
+import { amountKind } from '../lib/amountKind'
+import { fromLiveRule } from '../lib/occurrence'
+import { CategoryBadge } from './CategoryBadge'
+
+interface Props {
+  /** 예정(planned) 반복 회차면 흐리게 보인다 */
+  entry: MonthEntry
+  categories: CategoryMap
+  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
+  ruleIds: ReadonlySet<string>
+  onSelect: (entry: MonthEntry) => void
+  /** 줄 아래에 날짜('28일 토요일')도 보인다. 날짜별로 묶지 않은 목록(검색 결과)에서 쓴다 */
+  showDate?: boolean
+  /**
+   * 여러 건 지우기로 고르는 중이면 이 줄을 골랐는지. 체크 칸이 생기고, 줄을 누르면 고치기 대신 고르기가 바뀐다.
+   * 예정 내역은 고를 수 없다. undefined면 고르는 중이 아니다
+   */
+  picked?: boolean
+  onTogglePick?: (entry: MonthEntry) => void
+}
+
+/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·반복·합계 제외)·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
+export function TransactionRow({
+  entry: tx,
+  categories,
+  ruleIds,
+  onSelect,
+  showDate = false,
+  picked,
+  onTogglePick,
+}: Props) {
+  const category = categories.get(tx.categoryId)
+  const kind = amountKind(tx, categories)
+  const excluded = kind === 'excluded'
+  const isIncome = kind === 'income'
+  const rowClass = `row${tx.planned ? ' row-planned' : ''}`
+  const content = (
+    <>
+      <CategoryBadge category={category} />
+      <span className="row-main">
+        <span className="row-category">{category?.name ?? '분류 없음'}</span>
+        {tx.planned ? (
+          <span className="tag tag-planned">예정</span>
+        ) : (
+          fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
+        )}
+        {excluded && <span className="tag">합계 제외</span>}
+      </span>
+      {(showDate || tx.memo || tx.paymentMethod) && (
+        <span className="row-sub">
+          {showDate && <span>{dayLabel(tx.date)}</span>}
+          {tx.memo && <span className={showDate ? 'row-pay' : undefined}>{tx.memo}</span>}
+          {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
+        </span>
+      )}
+      <span className="row-amount amount" data-kind={kind}>
+        <span className="sr-only">
+          {tx.planned ? '예정 ' : ''}
+          {isIncome ? '수입' : '지출'}{' '}
+        </span>
+        {isIncome ? '+' : ''}
+        {formatWon(tx.amount)}
+      </span>
+    </>
+  )
+  if (picked !== undefined) {
+    return (
+      <li>
+        <label className={`${rowClass} row-pick`} data-picked={picked}>
+          <input
+            type="checkbox"
+            className="row-check"
+            checked={picked}
+            disabled={tx.planned}
+            onChange={() => onTogglePick?.(tx)}
+          />
+          {content}
+        </label>
+      </li>
+    )
+  }
+  return (
+    <li>
+      <button type="button" className={rowClass} onClick={() => onSelect(tx)}>
+        {content}
+      </button>
+    </li>
+  )
+}

@@ -27,6 +27,8 @@ interface Props {
   onSelect: (entry: MonthEntry) => void
   /** 그 날짜로 새 내역 기록 */
   onAdd: (date: IsoDate) => void
+  /** 필터로 거른 내역인지. 고른 날에 남은 내역이 없을 때 안내가 달라진다 */
+  filtered?: boolean
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -54,7 +56,7 @@ function describe(
 }
 
 /**
- * 내역 달력 보기. 칸마다 그날 수입(파랑)·지출(빨강)·합계 제외 지출(회색, 저축·투자 등)을
+ * 내역 달력 보기. 필터가 걸려 있으면 거른 내역만 받는다(칸 금액·그날 내역 모두). 칸마다 그날 수입(파랑)·지출(빨강)·합계 제외 지출(회색, 저축·투자 등)을
  * 줄여 적고, 예정 반복은 흐리게. 합계 규칙은 목록의 일별 합계와 같다. 날짜를 누르면 아래에 그날 내역과 '+ 이 날 기록'.
  */
 export function TransactionCalendar({
@@ -67,6 +69,7 @@ export function TransactionCalendar({
   onSelectDay,
   onSelect,
   onAdd,
+  filtered = false,
 }: Props) {
   const real = new Map(
     groupByDay(transactions, categories, (e) => !e.planned).map((d) => [d.date, d]),
@@ -133,7 +136,8 @@ export function TransactionCalendar({
           />
         ) : (
           <p className="calendar-empty">
-            <strong>{dayLabel(selected)}</strong> 내역이 없어요.
+            <strong>{dayLabel(selected)}</strong>{' '}
+            {filtered ? '조건에 맞는 내역이 없어요.' : '내역이 없어요.'}
           </p>
         )}
         <button type="button" className="category-add-open" onClick={() => onAdd(selected)}>

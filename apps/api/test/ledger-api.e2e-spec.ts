@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ArgumentsHost, INestApplication } from '@nestjs/common'
 import { categories, transactions } from '@gagyeboo/shared'
 import type {
@@ -288,6 +289,116 @@ describe('장부 API', () => {
       }
       await fails(http().get('/api/entries'), 400, '날짜를 확인하세요.')
       await fails(http().get('/api/entries?month=2026-11&month=2026-12'), 400, '날짜를 확인하세요.')
+    })
+  })
+
+  describe('검색', () => {
+    const search = (q: string) => http().get('/api/transactions/search').query({ q })
+    const found = async (q: string) =>
+      ((await search(q).expect(200)).body as { items: MonthEntry[] }).items.map((e) => e.id)
+
+    it('모든 달에서 메모·결제수단·분류 이름·금액(쉼표 허용)으로 찾아 { items, total }을 준다. 휴지통은 빼고', async () => {
+      const dining = await categoryId('외식')
+      const food = await categoryId('식비')
+      const base = { type: 'expense' as const, paymentMethod: null, memo: null }
+      const market = await addTransaction({
+        ...base,
+        amount: 12_000,
+        date: '2025-08-15',
+        categoryId: food,
+        paymentMethod: '현금',
+        memo: '마트 장보기',
+      })
+      const lunch = await addTransaction({
+        ...base,
+        amount: 12_000,
+        date: '2026-11-28',
+        categoryId: dining,
+        paymentMethod: '신한카드',
+        memo: '점심',
+      })
+      const groceries = await addTransaction({
+        ...base,
+        amount: 30_000,
+        date: '2026-10-03',
+        categoryId: food,
+        paymentMethod: '신한카드',
+      })
+      const trashed = await addTransaction({ ...base, amount: 8_000, date: '2026-11-20', categoryId: dining, memo: '점심' })
+      await http().delete(`/api/transactions/${trashed.id}`).expect(204)
+
+      expect((await search('점심').expect(200)).body).toEqual({
+        items: [{ ...lunch, planned: false }],
+        total: 1,
+      })
+      expect(await found('신한')).toEqual([lunch.id, groceries.id])
+      expect(await found('외식')).toEqual([lunch.id])
+      expect(await found('12,000')).toEqual([lunch.id, market.id])
+      expect(await found(' 장보기 ')).toEqual([market.id])
+      expect((await search('없는 말').expect(200)).body).toEqual({ items: [], total: 0 })
+    })
+
+    it('결과는 DB에서 읽어 최대 200건(거래일이 늦은 것부터)이고 total은 맞는 내역 전체 수', async () => {
+      const dining = await categoryId('외식')
+      const stamp = new Date(Date.UTC(2026, 10, 1))
+      await db.insert(transactions).values(
+        Array.from({ length: 201 }, (_, i) => ({
+          id: randomUUID(),
+          type: 'expense' as const,
+          amount: 1_000 + i,
+          date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+          categoryId: dining,
+          memo: '장보기',
+          createdAt: stamp,
+          updatedAt: stamp,
+        })),
+      )
+      const { items, total }: { items: MonthEntry[]; total: number } = (await search('장보기').expect(200)).body
+      expect(total).toBe(201)
+      expect(items).toHaveLength(200)
+      expect(items[0]).toMatchObject({ date: '2026-07-20', amount: 1_200, planned: false })
+      expect(items[199].date).toBe('2026-01-02')
+    })
+
+    it('예정 표시는 월 목록과 같고, 저장 안 된 예정 회차는 찾지 않는다', async () => {
+      const pay = await categoryId('급여', 'income')
+      const salary: TransactionInput = {
+        type: 'income',
+        amount: 3_500_000,
+        date: '2026-09-25',
+        categoryId: pay,
+        paymentMethod: null,
+        memo: '월급',
+      }
+      const rule: RecurringRule = (
+        await http()
+          .post('/api/recurring-rules')
+          .send({ frequency: 'monthly', endMonth: null, transaction: salary })
+          .expect(201)
+      ).body
+      // 12월 회차는 '이 내역만'으로 미리 고쳐 저장해 둔 예정 회차
+      await http()
+        .put(`/api/recurring-rules/${rule.id}/occurrences/2026-12-25`)
+        .send({ ...salary, date: '2026-12-25' })
+        .expect(200)
+      const { items, total }: { items: MonthEntry[]; total: number } = (await search('월급').expect(200)).body
+      expect(total).toBe(4)
+      expect(items.map((e) => [e.date, e.planned])).toEqual([
+        ['2026-12-25', true],
+        ['2026-11-25', false],
+        ['2026-10-25', false],
+        ['2026-09-25', false],
+      ])
+      expect(items.every((e) => UUID.test(e.id))).toBe(true)
+      expect(items[0]).toEqual((await entries('2026-12'))[0])
+    })
+
+    it('검색어가 없거나 비었거나(공백만) 여러 개면 400 검색어를 입력하세요, 50자를 넘으면 400', async () => {
+      await fails(http().get('/api/transactions/search'), 400, '검색어를 입력하세요.')
+      for (const q of ['', '   ']) await fails(search(q), 400, '검색어를 입력하세요.')
+      await fails(http().get('/api/transactions/search?q=a&q=b'), 400, '검색어를 입력하세요.')
+      await fails(search('가'.repeat(51)), 400, '검색어는 50자까지 쓸 수 있어요.')
+      expect((await search(` ${'가'.repeat(50)} `).expect(200)).body).toEqual({ items: [], total: 0 })
     })
   })
 

@@ -11,7 +11,13 @@ import {
   type TransactionInput,
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { createApiLedger } from './apiLedger'
 import { moveLocalRecords, type LocalRecords, type MoveStorage } from './moveLocal'
@@ -31,6 +37,7 @@ export const ledgerKeys = {
   paymentMethods: ['ledger', 'payment-methods'] as const,
   allocation: (month: YearMonth) => ['ledger', 'allocation', month] as const,
   trash: ['ledger', 'trash'] as const,
+  search: (query: string, today: IsoDate) => ['ledger', 'search', query, today] as const,
 }
 
 export function useCategories() {
@@ -245,6 +252,20 @@ export function useDeleteTransaction() {
 /** 휴지통(지운 내역, 지운 시각이 늦은 순서). 휴지통 화면이 열려 있을 때만 불러온다 */
 export function useTrash() {
   return useQuery({ queryKey: ledgerKeys.trash, queryFn: ledger.listTrash })
+}
+
+/**
+ * 모든 달 검색. query는 다듬은 검색어이고, 비었으면 부르지 않는다.
+ * 예정 판정은 서버가 서버의 오늘로 한다(today는 쿼리 키에만 넣어, 자정을 넘기면 다시 불러온다).
+ * 검색어를 바꾸는 동안에는 앞 결과를 그대로 두어 목록이 깜빡이지 않게 한다
+ */
+export function useSearchEntries(query: string, today: IsoDate) {
+  return useQuery({
+    queryKey: ledgerKeys.search(query, today),
+    queryFn: () => ledger.searchEntries(query, today),
+    enabled: query !== '',
+    placeholderData: keepPreviousData,
+  })
 }
 
 /** 고른 내역을 한 번에 휴지통으로 */

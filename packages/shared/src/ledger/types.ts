@@ -105,6 +105,12 @@ export interface MonthEntry extends Transaction {
   planned: boolean
 }
 
+/** 모든 달 검색 결과. items는 거래일이 늦은 순서로 최대 200건(SEARCH_LIMIT), total은 맞는 내역 전체 수 */
+export interface SearchResult {
+  items: MonthEntry[]
+  total: number
+}
+
 /** 분배 항목 하나(생활비, 저축 등). 달이 바뀌어도 같은 항목이면 id가 같다 */
 export interface AllocationGroup {
   id: string

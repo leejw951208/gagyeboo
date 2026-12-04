@@ -9,12 +9,14 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common'
 import {
   type NewRecurringRuleBody,
   type TransactionIdsBody,
   type TransactionInputBody,
   newRecurringRuleSchema,
+  searchQuerySchema,
   transactionIdsSchema,
   transactionInputSchema,
 } from '@gagyeboo/shared'
@@ -25,7 +27,7 @@ import { LedgerService } from './ledger.service.js'
 /** 여러 건 지우기·되살리기 본문 { ids } */
 const transactionIds = new ZodValidationPipe(transactionIdsSchema)
 
-/** 내역(수입·지출 1건) 추가·고치기·지우기, 휴지통 */
+/** 내역(수입·지출 1건) 추가·고치기·지우기, 휴지통, 모든 달 검색 */
 @Controller('transactions')
 export class TransactionsController {
   constructor(
@@ -38,7 +40,16 @@ export class TransactionsController {
     return this.ledger.run((l) => l.createTransaction(input))
   }
 
-  // 아래 고정 경로(trash·delete·restore)는 ':id' 경로보다 먼저 둔다
+  // 아래 고정 경로(search·trash·delete·restore)는 ':id' 경로보다 먼저 둔다
+
+  /**
+   * 모든 달 검색: 살아 있는 저장 내역 중 메모·결제수단·분류 이름에 검색어가 들어 있는 것(숫자면 금액이 같은 것도).
+   * { items(거래일이 늦은 순서로 최대 200건), total(맞는 내역 전체 수) }. 검색어는 앞뒤 공백을 뺀 1~50자, 아니면 400
+   */
+  @Get('search')
+  search(@Query('q', new ZodValidationPipe(searchQuerySchema)) q: string) {
+    return this.ledger.run((l) => l.searchEntries(q, this.clock.today()))
+  }
 
   /** 휴지통: 지운 내역을 지운 시각이 늦은 순서로(반복 회차 포함) */
   @Get('trash')

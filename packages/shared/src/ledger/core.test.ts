@@ -1904,3 +1904,169 @@ describe('옛 기록 가져오기', () => {
     expect(server.state!.allocations.map((a) => a.from)).toEqual(['2026-10', '2026-11'])
   })
 })
+
+describe('검색', () => {
+  const today = '2026-11-29'
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    // 부를 때마다 1초씩 간다(같은 날 내역의 적은 순서가 갈리게)
+    let clock = 0
+    ledger = createLedger(new MemoryStore(), {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const add = (input: Partial<TransactionInput>) =>
+    ledger.createTransaction({ ...lunch, paymentMethod: null, memo: null, ...input })
+  const found = async (query: string) => (await ledger.searchEntries(query, today)).items.map((e) => e.id)
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+
+  it('메모·결제수단·분류 이름에 검색어가 들어 있는 살아 있는 내역을 모든 달에서 찾는다', async () => {
+    const insurance = await ledger.createCategory({ type: 'expense', name: '보험료' })
+    const byMemo = await add({ date: '2025-03-02', memo: '자동차 보험 갱신' })
+    const byPayment = await add({ date: '2026-10-11', paymentMethod: '보험사 카드' })
+    const byCategory = await add({ date: '2026-06-30', categoryId: insurance.id })
+    await add({ date: '2026-11-28', memo: '점심' })
+    const result = await ledger.searchEntries('보험', today)
+    expect(result).toEqual({
+      items: [
+        { ...byPayment, planned: false },
+        { ...byCategory, planned: false },
+        { ...byMemo, planned: false },
+      ],
+      total: 3,
+    })
+  })
+
+  it('대소문자와 검색어 앞뒤 공백은 무시한다', async () => {
+    const netflix = await add({ memo: 'Netflix 구독' })
+    const kb = await add({ paymentMethod: 'KB국민카드' })
+    expect(await found('  NETFLIX ')).toEqual([netflix.id])
+    expect(await found('netflix 구독')).toEqual([netflix.id])
+    expect(await found('kb')).toEqual([kb.id])
+    // 가운데 공백은 그대로 본다
+    expect(await found('netflix  구독')).toEqual([])
+  })
+
+  it('검색어가 숫자(쉼표 허용)면 금액이 같은 내역도 찾는다', async () => {
+    const exact = await add({ date: '2026-11-01', amount: 12_000 })
+    await add({ date: '2026-11-02', amount: 120_000 })
+    const coupon = await add({ date: '2026-11-03', amount: 5_000, memo: '쿠폰 12000' })
+    const income = await add({
+      date: '2026-10-25',
+      type: 'income',
+      categoryId: 'income-1',
+      amount: 12_000,
+    })
+    expect(await found('12,000')).toEqual([exact.id, income.id])
+    expect(await found('12000')).toEqual([coupon.id, exact.id, income.id])
+    expect(await found(' 1,2,000 ')).toEqual([exact.id, income.id])
+    // 숫자가 아닌 글자가 섞이면 글자로만 찾는다
+    expect(await found('12000원')).toEqual([])
+    expect(await found(',')).toEqual([])
+  })
+
+  it('거래일이 늦은 순서, 같은 날은 나중에 적은 것이 위', async () => {
+    const early = await add({ date: '2026-11-20', memo: '커피' })
+    const lateFirst = await add({ date: '2026-11-28', memo: '커피' })
+    const old = await add({ date: '2025-12-31', memo: '커피' })
+    const lateSecond = await add({ date: '2026-11-28', memo: '커피' })
+    expect(await found('커피')).toEqual([lateSecond.id, lateFirst.id, early.id, old.id])
+  })
+
+  it('휴지통 내역은 찾지 않는다', async () => {
+    const kept = await add({ memo: '택시' })
+    const trashed = await add({ memo: '택시' })
+    await ledger.deleteTransaction(trashed.id)
+    expect(await ledger.searchEntries('택시', today)).toEqual({
+      items: [{ ...kept, planned: false }],
+      total: 1,
+    })
+  })
+
+  it('결과는 최대 200건(최근 것부터)이고 전체 건수를 따로 준다', async () => {
+    for (let day = 1; day <= 205; day++) {
+      const date = new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10)
+      await add({ date, memo: '장보기' })
+    }
+    const { items, total } = await ledger.searchEntries('장보기', today)
+    expect(total).toBe(205)
+    expect(items).toHaveLength(200)
+    expect(items[0].date).toBe('2026-07-24')
+    expect(items[199].date).toBe('2026-01-06')
+  })
+
+  it('예정 표시는 월 목록과 같은 규칙이고, 계산한 예정 회차(저장 안 된 것)는 찾지 않는다', async () => {
+    const salary: TransactionInput = {
+      type: 'income',
+      amount: 3_500_000,
+      date: '2026-09-25',
+      categoryId: 'income-1',
+      paymentMethod: null,
+      memo: '월급',
+    }
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    // 12월 회차는 '이 내역만'으로 미리 고쳐 저장해 둔 예정 회차
+    await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-12-25', memo: '월급(보너스)' })
+    const { items, total } = await ledger.searchEntries('월급', today)
+    expect(total).toBe(4)
+    expect(items.map((e) => [e.date, e.planned])).toEqual([
+      ['2026-12-25', true],
+      ['2026-11-25', false],
+      ['2026-10-25', false],
+      ['2026-09-25', false],
+    ])
+    expect(items.some((e) => isVirtualEntry(e))).toBe(false)
+    // 월 목록과 같은 판정
+    const [december] = await ledger.listMonthEntries('2026-12', today)
+    expect(items[0]).toEqual(december)
+  })
+
+  it('반복 항목이 지워져 연결만 남은 내역은 날짜가 미래여도 예정이 아니다', async () => {
+    const rule = await ledger.createRecurringRule(
+      {
+        frequency: 'monthly',
+        endMonth: '2026-12',
+        transaction: { ...lunch, date: '2026-11-10', memo: '학원비' },
+      },
+      today,
+    )
+    // 12월 회차를 미리 저장해 두고(예정), 반복을 끝낸 뒤 목록에서 지운다
+    await ledger.saveOccurrence(rule.id, '2026-12-10', { ...lunch, date: '2026-12-10', memo: '학원비' })
+    const plannedOf = async () =>
+      (await ledger.searchEntries('학원비', today)).items.map((e) => [e.date, e.planned])
+    expect(await plannedOf()).toEqual([
+      ['2026-12-10', true],
+      ['2026-11-10', false],
+    ])
+    await ledger.removeRule(rule.id, '2026-12-31')
+    expect(await plannedOf()).toEqual([
+      ['2026-12-10', false],
+      ['2026-11-10', false],
+    ])
+  })
+
+  it('검색어는 앞뒤 공백을 뺀 1~50자. 아니면 invalid', async () => {
+    const empty = { message: '검색어를 입력하세요.', kind: 'invalid' }
+    expect(await failure(ledger.searchEntries('', today))).toEqual(empty)
+    expect(await failure(ledger.searchEntries('   ', today))).toEqual(empty)
+    expect(await failure(ledger.searchEntries('가'.repeat(51), today))).toEqual({
+      message: '검색어는 50자까지 쓸 수 있어요.',
+      kind: 'invalid',
+    })
+    expect(await failure(ledger.searchEntries(` ${'가'.repeat(50)} `, today))).toBe('resolved')
+    // 글자 수는 코드 포인트로 센다(이모지 하나는 한 글자)
+    expect(await failure(ledger.searchEntries('🍜'.repeat(50), today))).toBe('resolved')
+  })
+})

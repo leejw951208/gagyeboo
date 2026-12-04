@@ -61,6 +61,12 @@ const reads: Case[] = [
   ],
   ['그 달 분배', (l) => l.allocationFor('2026-11'), 'GET', '/api/allocations/2026-11'],
   ['휴지통', (l) => l.listTrash(), 'GET', '/api/transactions/trash'],
+  [
+    '모든 달 검색(오늘은 보내지 않음, 검색어는 쿼리로)',
+    (l) => l.searchEntries('점심 12,000', today),
+    'GET',
+    '/api/transactions/search?q=%EC%A0%90%EC%8B%AC+12%2C000',
+  ],
 ]
 
 const writes: Case[] = [

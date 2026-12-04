@@ -5,9 +5,7 @@ import {
   type CategoryMap,
   type MonthEntry,
 } from '@gagyeboo/shared/ledger'
-import { amountKind } from '../lib/amountKind'
-import { fromLiveRule } from '../lib/occurrence'
-import { CategoryBadge } from './CategoryBadge'
+import { TransactionRow } from './TransactionRow'
 
 interface Props {
   /** 예정(planned) 반복 회차도 함께 온다. 흐리게 보이고 일별 합계에서 빠진다 */
@@ -22,6 +20,8 @@ interface Props {
    */
   picked?: ReadonlySet<string> | null
   onTogglePick?: (entry: MonthEntry) => void
+  /** 필터로 거른 목록인지. 남은 내역이 없을 때 안내가 달라진다 */
+  filtered?: boolean
 }
 
 export function TransactionList({
@@ -31,8 +31,17 @@ export function TransactionList({
   onSelect,
   picked = null,
   onTogglePick,
+  filtered = false,
 }: Props) {
   const days = groupByDay(transactions, categories, (e) => !e.planned)
+
+  if (days.length === 0 && filtered) {
+    return (
+      <div className="empty">
+        <p>조건에 맞는 내역이 없어요.</p>
+      </div>
+    )
+  }
 
   if (days.length === 0) {
     return (
@@ -57,65 +66,17 @@ export function TransactionList({
             </p>
           </div>
           <ul className="rows">
-            {day.items.map((tx) => {
-              const category = categories.get(tx.categoryId)
-              const kind = amountKind(tx, categories)
-              const excluded = kind === 'excluded'
-              const isIncome = kind === 'income'
-              const rowClass = `row${tx.planned ? ' row-planned' : ''}`
-              const content = (
-                <>
-                  <CategoryBadge category={category} />
-                  <span className="row-main">
-                    <span className="row-category">{category?.name ?? '분류 없음'}</span>
-                    {tx.planned ? (
-                      <span className="tag tag-planned">예정</span>
-                    ) : (
-                      fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
-                    )}
-                    {excluded && <span className="tag">합계 제외</span>}
-                  </span>
-                  {(tx.memo || tx.paymentMethod) && (
-                    <span className="row-sub">
-                      {tx.memo && <span>{tx.memo}</span>}
-                      {tx.paymentMethod && <span className="row-pay">{tx.paymentMethod}</span>}
-                    </span>
-                  )}
-                  <span className="row-amount amount" data-kind={kind}>
-                    <span className="sr-only">
-                      {tx.planned ? '예정 ' : ''}
-                      {isIncome ? '수입' : '지출'}{' '}
-                    </span>
-                    {isIncome ? '+' : ''}
-                    {formatWon(tx.amount)}
-                  </span>
-                </>
-              )
-              if (picked) {
-                const checked = picked.has(tx.id)
-                return (
-                  <li key={tx.id}>
-                    <label className={`${rowClass} row-pick`} data-picked={checked}>
-                      <input
-                        type="checkbox"
-                        className="row-check"
-                        checked={checked}
-                        disabled={tx.planned}
-                        onChange={() => onTogglePick?.(tx)}
-                      />
-                      {content}
-                    </label>
-                  </li>
-                )
-              }
-              return (
-                <li key={tx.id}>
-                  <button type="button" className={rowClass} onClick={() => onSelect(tx)}>
-                    {content}
-                  </button>
-                </li>
-              )
-            })}
+            {day.items.map((tx) => (
+              <TransactionRow
+                key={tx.id}
+                entry={tx}
+                categories={categories}
+                ruleIds={ruleIds}
+                onSelect={onSelect}
+                picked={picked ? picked.has(tx.id) : undefined}
+                onTogglePick={onTogglePick}
+              />
+            ))}
           </ul>
         </li>
       ))}

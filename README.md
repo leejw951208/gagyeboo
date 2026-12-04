@@ -95,6 +95,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 분류 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
 | 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 반복 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
 | 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id`, `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
+| 검색 | `GET /api/transactions/search?q=검색어`(모든 달의 살아 있는 내역 중 메모·분류·결제수단 이름에 검색어가 든 것, 숫자면 같은 금액도. `{ items, total }`로 거래일이 늦은 순서 최대 200건과 전체 건수. 검색어는 앞뒤 공백을 뺀 1~50자) |
 | 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `POST .../occurrences/:date/skip`(그 회차만 건너뜀: 휴지통으로 보내고 반복은 이어 감, 200으로 건너뛴 내역), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
@@ -113,6 +114,8 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 여러 건 지우기: 목록 보기의 '선택'으로 여러 건을 골라 한 번에 휴지통으로, 지운 뒤 6초 동안 '되돌리기'
 - 휴지통: 왼쪽 '휴지통'에서 지운 내역을 보고 줄마다 되살리기(휴지통 비우기는 없음)
 - 월별 내역: 날짜별로 묶고 일별 합계 표시, 지난달·다음 달 이동
+- 필터: 내역 위 '필터'로 보는 달의 내역을 유형·분류·결제수단·반복만으로 거름(목록·달력 모두, 달을 바꿔도 유지, 앱을 다시 열면 풀림)
+- 검색: 내역 위 돋보기로 모든 달의 메모·분류·결제수단·금액을 찾아 달별로 보고, 누르면 바로 고치기
 - 이번 달 합계: 수입 / 지출 / 남은 돈, 지난달 대비 지출 증감
 - 분류별 지출 비중
 - `지출 합계에서 제외` 분류(기본값: 저축)는 기록은 남기고 지출 합계에서 뺌
@@ -146,7 +149,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 
 ```
 apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
-  src/lib                CSV 내보내기
+  src/lib                CSV 내보내기, 내역 필터·검색 결과 묶기 같은 화면 계산
   src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기, TanStack Query 훅
   src/components         화면 조각
 packages/shared

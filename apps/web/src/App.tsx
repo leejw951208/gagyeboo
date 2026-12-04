@@ -15,11 +15,11 @@ import { useCallback, useMemo, useState } from 'react'
 import { AlertsSheet } from './components/AlertsSheet'
 import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
-import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
 import { EntryFilterBar } from './components/EntryFilterBar'
 import { RecurringManager } from './components/RecurringManager'
 import { SearchSheet } from './components/SearchSheet'
+import { StatsPanel } from './components/StatsPanel'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MagicSparkles } from './components/MagicSparkles'
 import { MonthNav } from './components/MonthNav'
@@ -48,7 +48,7 @@ import { transactionsToCsv } from './lib/csv'
 import { NO_FILTER, filterEntries, filterSummary, isFiltering, type EntryFilter } from './lib/entryFilter'
 import { canPick, pickedIds, togglePick } from './lib/picking'
 
-type Panel = 'list' | 'allocation' | 'categories'
+type Panel = 'list' | 'allocation' | 'stats'
 
 
 function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: CategoryMap) {
@@ -148,7 +148,7 @@ export default function App() {
   const previousTotals =
     txs.length > 0 && previousTxs.length > 0 ? summarize(previousTxs, categories.byId) : null
 
-  // 내역 칸(목록·달력)에 보이는 내역. 왼쪽 월 요약·분배·분류별 지출은 거르지 않은 entries를 쓴다
+  // 내역 칸(목록·달력)에 보이는 내역. 왼쪽 월 요약·분배·통계는 거르지 않은 entries를 쓴다
   const filtering = isFiltering(filter)
   const shown = filtering ? filterEntries(entries, filter, ruleIds) : entries
   const shownSummary = filtering ? filterSummary(shown, categories.byId) : null
@@ -271,10 +271,10 @@ export default function App() {
           </button>
           <button
             type="button"
-            aria-pressed={panel === 'categories'}
-            onClick={() => switchPanel('categories')}
+            aria-pressed={panel === 'stats'}
+            onClick={() => switchPanel('stats')}
           >
-            분류별 지출
+            통계
           </button>
         </div>
 
@@ -388,7 +388,7 @@ export default function App() {
           )}
         </section>
 
-        {/* 넓은 화면에서는 오른쪽 열에 분배 → 분류별 지출 순으로 쌓는다 */}
+        {/* 넓은 화면에서는 오른쪽 열에 분배 → 통계 순으로 쌓는다 */}
         <div className="side-panels">
           <section
             className="panel panel-allocation"
@@ -407,14 +407,20 @@ export default function App() {
             />
           </section>
           <section
-            className="panel panel-categories"
-            data-active={panel === 'categories'}
-            aria-labelledby="h-categories"
+            className="panel panel-stats"
+            data-active={panel === 'stats'}
+            aria-labelledby="h-stats"
           >
-            <h2 id="h-categories" className="panel-title">
-              분류별 지출
+            <h2 id="h-stats" className="panel-title">
+              통계
             </h2>
-            <CategoryBreakdown month={month} transactions={txs} categories={categories.byId} />
+            <StatsPanel
+              month={month}
+              today={today}
+              entries={entries}
+              categories={categories.byId}
+              ruleIds={ruleIds}
+            />
           </section>
         </div>
       </main>

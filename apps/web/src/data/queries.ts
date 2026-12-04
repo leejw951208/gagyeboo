@@ -38,6 +38,7 @@ export const ledgerKeys = {
   allocation: (month: YearMonth) => ['ledger', 'allocation', month] as const,
   trash: ['ledger', 'trash'] as const,
   search: (query: string, today: IsoDate) => ['ledger', 'search', query, today] as const,
+  monthTotals: (end: YearMonth, today: IsoDate) => ['ledger', 'stats', 'months', end, today] as const,
 }
 
 export function useCategories() {
@@ -264,6 +265,18 @@ export function useSearchEntries(query: string, today: IsoDate) {
     queryKey: ledgerKeys.search(query, today),
     queryFn: () => ledger.searchEntries(query, today),
     enabled: query !== '',
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * 통계 탭의 최근 6개월(end와 그 앞 5개월) 수입·지출 합계. 예정 판정은 서버가 서버의 오늘로 한다
+ * (today는 쿼리 키에만 넣어, 자정을 넘기면 다시 불러온다). 달을 바꾸는 동안에는 앞 그래프를 그대로 둔다
+ */
+export function useMonthTotals(end: YearMonth, today: IsoDate) {
+  return useQuery({
+    queryKey: ledgerKeys.monthTotals(end, today),
+    queryFn: () => ledger.monthTotals(end),
     placeholderData: keepPreviousData,
   })
 }

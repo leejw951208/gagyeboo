@@ -2341,6 +2341,18 @@ button:disabled {
     padding: 22px 26px 26px;
   }
 
+  .search-sheet {
+    height: min(760px, 88dvh);
+  }
+
+  .search-body {
+    padding-top: 0;
+  }
+
+  .search-top {
+    padding-top: 22px;
+  }
+
   .record-button {
     right: 44px;
     bottom: 40px;
@@ -2709,6 +2721,82 @@ button:disabled {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ── 검색 ───────────────────────────────────── */
+
+/* 결과에 따라 시트 높이가 출렁이지 않게 높이를 고정한다 */
+.search-sheet {
+  height: 92dvh;
+}
+
+.search-body {
+  padding-top: 0;
+}
+
+/* 결과를 내려도 제목과 검색 칸은 위에 남는다 */
+.search-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 14px;
+  padding: 18px 0 8px;
+  background: var(--bg);
+}
+
+.search-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+  background: var(--field);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+.search-input:focus-visible {
+  outline: none;
+}
+
+/* 검색어를 바꾸는 동안 앞 결과는 흐리게 */
+.search-results[data-stale='true'] {
+  opacity: 0.55;
+}
+
+.search-empty {
+  padding: 24px 4px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.search-more {
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.search-months {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 달 머리글: 내역 목록의 날짜 머리글과 같은 모양 */
+.search-month {
+  padding: 18px 0 6px;
+  border-bottom: 1px solid var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.search-months > li:first-child .search-month {
+  padding-top: 6px;
 }
 
 /* ── 알림 ───────────────────────────────────── */

@@ -19,6 +19,7 @@ import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManager } from './components/CategoryManager'
 import { EntryFilterBar } from './components/EntryFilterBar'
 import { RecurringManager } from './components/RecurringManager'
+import { SearchSheet } from './components/SearchSheet'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { MagicSparkles } from './components/MagicSparkles'
 import { MonthNav } from './components/MonthNav'
@@ -29,7 +30,7 @@ import { MoveLocalBanner } from './components/MoveLocalBanner'
 import { PickBar } from './components/PickBar'
 import { TrashNotice } from './components/TrashNotice'
 import { TrashSheet } from './components/TrashSheet'
-import { BellIcon, CalendarIcon, ListIcon } from './components/icons'
+import { BellIcon, CalendarIcon, ListIcon, SearchIcon } from './components/icons'
 import { browserStorage } from './data/moveLocal'
 import {
   useAllocation,
@@ -77,6 +78,8 @@ export default function App() {
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
   const [showingTrash, setShowingTrash] = useState(false)
+  // 모든 달 검색 시트. 결과를 눌러 고치는 동안에도 열어 둔다(기록 시트가 그 위에 뜬다)
+  const [searching, setSearching] = useState(false)
   // 내역 칸의 필터. 달을 바꿔도 그대로 두고, 저장하지 않아 앱을 다시 열면 풀린다
   const [filter, setFilter] = useState<EntryFilter>(NO_FILTER)
   // 필터 줄을 펼쳤는지. 접어도 걸린 필터는 그대로다(버튼의 점과 목록 위 요약 줄로 보인다)
@@ -311,6 +314,14 @@ export default function App() {
               <button
                 type="button"
                 className="row-icon"
+                aria-label="검색"
+                onClick={() => setSearching(true)}
+              >
+                <SearchIcon />
+              </button>
+              <button
+                type="button"
+                className="row-icon"
                 aria-label={listView === 'list' ? '달력으로 보기' : '목록으로 보기'}
                 onClick={() => {
                   stopPicking()
@@ -512,6 +523,16 @@ export default function App() {
             markAlertsSeen()
             setAlertsOpen(null)
           }}
+        />
+      )}
+
+      {searching && (
+        <SearchSheet
+          categories={categories.byId}
+          ruleIds={ruleIds}
+          today={today}
+          onSelect={(entry) => setEditing({ kind: 'entry', entry })}
+          onClose={() => setSearching(false)}
         />
       )}
 

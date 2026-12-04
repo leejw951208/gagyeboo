@@ -75,3 +75,12 @@ export function ListIcon() {
     </LineIcon>
   )
 }
+
+export function SearchIcon() {
+  return (
+    <LineIcon>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </LineIcon>
+  )
+}

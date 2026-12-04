@@ -9,6 +9,7 @@ import {
   type CategoryColor,
 } from './categoryStyle.js'
 import {
+  addDays,
   addMonths,
   daysInMonth,
   isInMonth,
@@ -20,7 +21,7 @@ import {
 } from './date.js'
 import { summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
-import { MERCHANT_MAX } from './merchant.js'
+import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
 import {
   endMonthBefore,
@@ -39,6 +40,9 @@ import type {
   CategoryPatch,
   CategoryReferences,
   DeletePreview,
+  DraftLookup,
+  DraftQuery,
+  DraftsApply,
   Frequency,
   ImportCounts,
   LedgerState,
@@ -97,6 +101,7 @@ const IMPORT_CONFLICT = '서버 장부에 이미 기록이 있어 옮길 수 없
 /** 옛 기록 가져오기에서 옛 장부가 규칙에 맞지 않을 때. 뒤에 어디가 틀렸는지 붙인다 */
 const IMPORT_BROKEN = '옮길 수 없는 기록이 있어요.'
 const DUPLICATE_ID = '같은 id가 여러 번 있어요.'
+const TOO_MANY_DRAFTS = `한 번에 ${DRAFTS_MAX}건까지 할 수 있어요.`
 const STAMP_ERROR = '기록 시각을 확인하세요.'
 
 /** 분배를 시작할 때 만드는 기본 항목과, 이름으로 찾아 묶을 지출 분류 */
@@ -181,6 +186,11 @@ const VIRTUAL_ID_PREFIX = 'rule:'
 
 /** 저장하지 않고 계산한 예정 회차인지. 이런 내역은 id로 고치거나 지울 수 없다 */
 export const isVirtualEntry = (tx: Pick<Transaction, 'id'>) => tx.id.startsWith(VIRTUAL_ID_PREFIX)
+
+/** 거래일이 늦은 것이 앞, 같은 날은 나중에 적은 것이 앞 */
+const latestFirst = (a: Transaction, b: Transaction) =>
+  (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
+  (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
 
 /** 검증한 거래 입력. 가맹점까지 정해져 있다(null이면 없음) */
 type ValidInput = TransactionInput & { merchant: string | null }
@@ -308,6 +318,22 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
     const merchant = input.merchant === undefined ? current : cleanText(input.merchant, MERCHANT_MAX)
     return { ...content, date: input.date, merchant }
+  }
+
+  /** 맞춰 볼 초안 하나 검증. 거래 입력과 같은 문구이고, 가맹점은 거래처럼 다듬는다 */
+  function validateDraft(draft: DraftQuery): DraftQuery {
+    if (draft.type !== 'income' && draft.type !== 'expense') {
+      throw new LedgerError('수입인지 지출인지 고르세요.')
+    }
+    if (!isValidAmount(draft.amount)) throw new LedgerError('금액을 1원 이상 정수로 입력하세요.')
+    if (!isValidIsoDate(draft.date)) throw new LedgerError('날짜를 확인하세요.')
+    return {
+      type: draft.type,
+      amount: draft.amount,
+      date: draft.date,
+      merchant: cleanText(draft.merchant ?? null, MERCHANT_MAX),
+      cancel: draft.cancel === true,
+    }
   }
 
   /** 날짜가 오늘 이하인 회차 중 아직 없는 것을 저장한다. 지운 회차도 '있는 것'으로 본다 */
@@ -1287,6 +1313,93 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (targets.length === 0) return
       for (const t of targets) t.deletedAt = null
       await save(state)
+    },
+
+    /**
+     * 붙여넣기 초안 맞춰 보기(읽기만 한다). 초안마다 순서대로:
+     * - suggestedCategoryId: 같은 가맹점(앞뒤·여러 칸 공백, 대소문자 무시)·같은 유형의 살아 있는 내역 중
+     *   가장 최근(거래일, 같으면 적은 시각) 것의 분류. 가맹점이 없으면 null
+     * - duplicates: 같은 날짜·금액·유형·가맹점의 살아 있는 내역(가맹점이 없으면 가맹점이 없는 내역과 견준다).
+     *   취소 문자면 보지 않는다
+     * - original: 취소 문자면 같은 가맹점 지출 중 거래일이 취소일과 그 전 31일 사이인 것에서
+     *   금액이 같은 가장 최근 것(휴지통 제안), 없으면 금액이 더 큰 가장 최근 것(줄이기 제안). 가맹점이 없으면 null
+     */
+    async lookupDrafts(items: readonly DraftQuery[]): Promise<DraftLookup[]> {
+      if (items.length === 0) throw new LedgerError('맞춰 볼 내역이 없어요.')
+      if (items.length > DRAFTS_MAX) throw new LedgerError(TOO_MANY_DRAFTS)
+      const drafts = items.map(validateDraft)
+      const live = alive(await load()).sort(latestFirst)
+      return drafts.map((draft) => {
+        const key = merchantKey(draft.merchant)
+        const same = live.filter((t) => merchantKey(t.merchant) === key)
+        const suggested = key === null ? undefined : same.find((t) => t.type === draft.type)
+        const duplicates = draft.cancel
+          ? []
+          : same.filter((t) => t.type === draft.type && t.date === draft.date && t.amount === draft.amount)
+        let original: DraftLookup['original'] = null
+        if (draft.cancel && key !== null) {
+          const from = addDays(draft.date, -CANCEL_LOOKBACK_DAYS)
+          const candidates = same.filter((t) => t.type === 'expense' && t.date <= draft.date && t.date >= from)
+          const exact = candidates.find((t) => t.amount === draft.amount)
+          const bigger = candidates.find((t) => t.amount > draft.amount)
+          if (exact) original = { action: 'trash', transaction: exact }
+          else if (bigger) {
+            original = { action: 'reduce', transaction: bigger, newAmount: bigger.amount - draft.amount }
+          }
+        }
+        return { suggestedCategoryId: suggested?.categoryId ?? null, duplicates, original }
+      })
+    },
+
+    /**
+     * 붙여넣기 초안을 한 번에 저장한다: 새 내역 만들기, 원래 내역 휴지통, 원래 내역 금액 줄이기(같은 시각).
+     * 하나라도 틀리면 아무것도 바꾸지 않는다. 만든 내역을 만든 순서로 돌려준다.
+     * 휴지통은 deleteTransactions처럼 이미 휴지통이면 그대로 둔다(두 기기가 같은 취소 문자를 붙여넣어도).
+     * 줄이기는 줄인 뒤 금액(newAmount)을 받는다: 같은 금액이면 그대로, 지금 금액보다 크면 그 사이 바뀐 것이라 막는다.
+     * 같은 내역을 두 번(휴지통과 줄이기, 줄이기 두 번) 고를 수 없다
+     */
+    async applyDrafts(input: DraftsApply): Promise<Transaction[]> {
+      const { create, trash, reduce } = input
+      if (create.length + trash.length + reduce.length === 0) {
+        throw new LedgerError('저장할 내역을 고르세요.')
+      }
+      if ([create, trash, reduce].some((list) => list.length > DRAFTS_MAX)) {
+        throw new LedgerError(TOO_MANY_DRAFTS)
+      }
+      const state = await load()
+      const values = create.map((c) => validate(state, c))
+      const trashed = storedByIds(state, trash, false)
+      const picked = new Set(trashed.map((t) => t.id))
+      const byId = new Map(state.transactions.map((t) => [t.id, t]))
+      const reduced = reduce.map(({ id, newAmount }) => {
+        const tx = byId.get(id)
+        if (!tx) throw new LedgerError('없는 내역입니다.', 'not_found')
+        if (picked.has(id)) throw new LedgerError('같은 내역을 두 번 고를 수 없어요.')
+        picked.add(id)
+        if (tx.deletedAt !== null) throw new LedgerError('이미 지워진 내역입니다.')
+        if (!isValidAmount(newAmount)) throw new LedgerError('금액을 1원 이상 정수로 입력하세요.')
+        if (newAmount > tx.amount) throw new LedgerError('원래 내역이 바뀌었어요. 다시 해석해 주세요.')
+        return { tx, newAmount }
+      })
+      const stamp = now().toISOString()
+      const created: Transaction[] = values.map((v) => ({
+        ...v,
+        id: newId(),
+        recurringRuleId: null,
+        occurrenceDate: null,
+        createdAt: stamp,
+        updatedAt: stamp,
+        deletedAt: null,
+      }))
+      state.transactions.push(...created)
+      for (const t of trashed) if (t.deletedAt === null) t.deletedAt = stamp
+      for (const { tx, newAmount } of reduced) {
+        if (tx.amount === newAmount) continue
+        tx.amount = newAmount
+        tx.updatedAt = stamp
+      }
+      await save(state)
+      return created
     },
 
     /**

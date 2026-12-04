@@ -318,6 +318,124 @@ describe('장부 API', () => {
     })
   })
 
+  describe('붙여넣기 초안', () => {
+    const lookup = (items: object[]) => http().post('/api/transactions/lookup').send({ items })
+    const apply = (body: object) => http().post('/api/transactions/apply').send(body)
+    const trash = async (): Promise<Transaction[]> =>
+      (await http().get('/api/transactions/trash').expect(200)).body
+    const draft = (over: object = {}) => ({
+      type: 'expense',
+      amount: 12_000,
+      date: '2026-11-28',
+      merchant: '스타벅스',
+      cancel: false,
+      ...over,
+    })
+    const coffee = (categoryId: string, over: Partial<TransactionInput> = {}): TransactionInput => ({
+      type: 'expense',
+      amount: 12_000,
+      date: '2026-11-28',
+      categoryId,
+      paymentMethod: null,
+      memo: null,
+      merchant: '스타벅스',
+      ...over,
+    })
+
+    it('맞춰 보기: 200으로 초안 순서대로 추천 분류·중복·취소 원래 내역을 DB에서 찾아 주고, 아무것도 바꾸지 않는다', async () => {
+      const dining = await categoryId('외식')
+      const food = await categoryId('식비')
+      await addTransaction(coffee(food, { date: '2026-11-01', amount: 4_500 }))
+      const latest = await addTransaction(coffee(dining, { date: '2026-11-20', amount: 15_000, merchant: ' STARBUCKS  ' }))
+      const twin = await addTransaction(coffee(dining, { merchant: '스타벅스' }))
+      const count = await db.$count(transactions)
+      const res = await lookup([
+        draft({ merchant: 'starbucks' }),
+        draft(),
+        draft({ amount: 12_000, cancel: true }),
+        draft({ amount: 5_000, date: '2026-11-21', merchant: 'Starbucks', cancel: true }),
+        draft({ amount: 99_000, cancel: true }),
+        draft({ merchant: null }),
+      ]).expect(200)
+      const [byName, duplicate, cancelSame, cancelPartial, cancelNone, noMerchant] = res.body
+      expect(byName).toEqual({ suggestedCategoryId: dining, duplicates: [], original: null })
+      expect(duplicate).toEqual({ suggestedCategoryId: dining, duplicates: [twin], original: null })
+      expect(cancelSame).toEqual({
+        suggestedCategoryId: dining,
+        duplicates: [],
+        original: { action: 'trash', transaction: twin },
+      })
+      expect(cancelPartial.original).toEqual({ action: 'reduce', transaction: latest, newAmount: 10_000 })
+      expect(cancelNone.original).toBeNull()
+      expect(noMerchant).toEqual({ suggestedCategoryId: null, duplicates: [], original: null })
+      expect(await db.$count(transactions)).toBe(count)
+    })
+
+    it('맞춰 보기의 잘못된 본문은 400과 문구. 원문 같은 모르는 칸도 받지 않는다', async () => {
+      await fails(lookup([]), 400, '맞춰 볼 내역이 없어요.')
+      await fails(http().post('/api/transactions/lookup').send({}), 400, '맞춰 볼 내역이 없어요.')
+      await fails(lookup(Array.from({ length: 51 }, () => draft())), 400, '한 번에 50건까지 할 수 있어요.')
+      await fails(lookup([draft(), draft({ amount: 0 })]), 400, '금액을 1원 이상 정수로 입력하세요.')
+      await fails(lookup([draft({ date: '2026-02-30' })]), 400, '날짜를 확인하세요.')
+      await fails(lookup([draft({ type: 'transfer' })]), 400, '수입인지 지출인지 고르세요.')
+      await lookup([draft({ raw: '[Web발신] 신한카드 승인' })]).expect(400)
+      await lookup(Array.from({ length: 50 }, () => draft())).expect(200)
+    })
+
+    it('한 번에 저장: 201로 만든 내역을 주고, 원래 내역 휴지통·금액 줄이기가 DB에 한 번에 들어간다', async () => {
+      const dining = await categoryId('외식')
+      const pay = await categoryId('급여', 'income')
+      const toTrash = await addTransaction(coffee(dining, { date: '2026-11-20' }))
+      const toReduce = await addTransaction(coffee(dining, { date: '2026-11-21', amount: 15_000 }))
+      const res = await apply({
+        create: [
+          coffee(dining, { amount: 4_500, merchant: ' 스타벅스 강남 ', paymentMethod: '신한카드' }),
+          coffee(pay, { type: 'income', amount: 3_000_000, merchant: '회사' }),
+        ],
+        trash: [toTrash.id],
+        reduce: [{ id: toReduce.id, newAmount: 11_000 }],
+      }).expect(201)
+      const created: Transaction[] = res.body
+      expect(created).toHaveLength(2)
+      expect(created[0]).toMatchObject({ id: expect.stringMatching(UUID), amount: 4_500, merchant: '스타벅스 강남' })
+      expect(created[1]).toMatchObject({ type: 'income', merchant: '회사' })
+
+      const rows = await db.select().from(transactions)
+      const row = (id: string) => rows.find((r) => r.id === id)!
+      expect(row(created[0].id)).toMatchObject({ amount: 4_500, merchant: '스타벅스 강남', paymentMethod: '신한카드' })
+      expect(row(toTrash.id).deletedAt).not.toBeNull()
+      expect(row(toReduce.id)).toMatchObject({ amount: 11_000, deletedAt: null })
+      expect((await trash()).map((t) => t.id)).toEqual([toTrash.id])
+      expect((await entries('2026-11')).map((e) => e.id).sort()).toEqual(
+        [created[0].id, created[1].id, toReduce.id].sort(),
+      )
+    })
+
+    it('하나라도 틀리면 아무것도 바꾸지 않고 400·404와 문구', async () => {
+      const dining = await categoryId('외식')
+      const original = await addTransaction(coffee(dining))
+      const snapshot = async () =>
+        (await db.select().from(transactions)).map((r) => ({ ...r })).sort((a, b) => (a.id < b.id ? -1 : 1))
+      const before = await snapshot()
+      const cases: [object, number, string][] = [
+        [{ create: [coffee(dining), coffee('nope')], trash: [original.id] }, 400, '분류를 고르세요.'],
+        [{ create: [coffee(dining)], trash: [MISSING_ID] }, 404, '없는 내역입니다.'],
+        [{ create: [coffee(dining)], trash: ['nope'] }, 404, '없는 내역입니다.'],
+        [{ create: [coffee(dining)], reduce: [{ id: original.id, newAmount: 0 }] }, 400, '금액을 1원 이상 정수로 입력하세요.'],
+        [{ create: [coffee(dining)], reduce: [{ id: original.id, newAmount: 20_000 }] }, 400, '원래 내역이 바뀌었어요. 다시 해석해 주세요.'],
+        [{ trash: [original.id], reduce: [{ id: original.id, newAmount: 1 }] }, 400, '같은 내역을 두 번 고를 수 없어요.'],
+        [{ create: [{ ...coffee(dining), merchant: 1 }] }, 400, '가맹점을 확인하세요.'],
+        [{}, 400, '저장할 내역을 고르세요.'],
+        [{ create: Array.from({ length: 51 }, () => coffee(dining)) }, 400, '한 번에 50건까지 할 수 있어요.'],
+      ]
+      for (const [body, status, message] of cases) {
+        await fails(apply(body), status, message)
+        expect(await snapshot()).toEqual(before)
+      }
+      await http().post('/api/transactions/apply').set('content-type', 'text/plain').send('{}').expect(415)
+    })
+  })
+
   describe('월 내역의 달', () => {
     it('형식이 틀리거나 없는 달은 400 날짜를 확인하세요', async () => {
       for (const month of ['2026-13', '2026-00', '2026-1', '26-11', 'abc', '2026-11-01']) {

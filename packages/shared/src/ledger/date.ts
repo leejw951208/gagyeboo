@@ -54,6 +54,12 @@ export function addMonths(month: YearMonth, delta: number): YearMonth {
   return `${Math.floor(index / 12)}-${pad2((index % 12) + 1)}`
 }
 
+/** 날짜에 날 수를 더한다(빼려면 음수). 달·해를 넘긴다 */
+export function addDays(date: IsoDate, days: number): IsoDate {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
 /** '2026-11' → '2026년 11월' */
 export function monthLabel(month: YearMonth): string {
   const [y, m] = month.split('-').map(Number)

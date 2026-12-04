@@ -13,6 +13,7 @@ import type {
   AllocationGroupInput,
   Category,
   CategoryPatch,
+  DraftQuery,
   LedgerState,
   RecurringRule,
   RuleContent,
@@ -2038,6 +2039,254 @@ describe('가맹점', () => {
       today,
     )
     expect(store.state!.transactions.find((t) => t.id === other.id)?.merchant).toBeNull()
+  })
+})
+
+describe('붙여넣기 초안 맞춰 보기(lookupDrafts)', () => {
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    let clock = 0
+    store = new MemoryStore()
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 11, 4, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const add = (input: Partial<TransactionInput>) =>
+    ledger.createTransaction({ ...lunch, paymentMethod: null, memo: null, ...input })
+  const draft = (over: Partial<DraftQuery> = {}): DraftQuery => ({
+    type: 'expense',
+    amount: 12_000,
+    date: '2026-12-03',
+    merchant: '스타벅스',
+    cancel: false,
+    ...over,
+  })
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+
+  it('같은 가맹점(앞뒤·여러 칸 공백, 대소문자 무시)·같은 유형의 살아 있는 내역 중 가장 최근 것의 분류를 추천한다', async () => {
+    await add({ date: '2026-11-01', merchant: '스타벅스', categoryId: 'expense-1' })
+    // 거래일이 같으면 나중에 저장한 것
+    await add({ date: '2026-11-20', merchant: ' 스타벅스 ', categoryId: 'expense-3' })
+    await add({ date: '2026-11-20', merchant: 'STARBUCKS  강남', categoryId: 'expense-4' })
+    await add({ date: '2026-11-20', merchant: '스타벅스', categoryId: 'expense-2' })
+    // 더 최근이지만 휴지통·다른 유형·다른 가맹점·가맹점 없음은 보지 않는다
+    const trashed = await add({ date: '2026-11-30', merchant: '스타벅스', categoryId: 'expense-5' })
+    await ledger.deleteTransaction(trashed.id)
+    await add({ date: '2026-12-01', merchant: '스타벅스', type: 'income', categoryId: 'income-2' })
+    await add({ date: '2026-12-01', merchant: '스타벅스 역삼', categoryId: 'expense-6' })
+    await add({ date: '2026-12-02', merchant: null, categoryId: 'expense-7' })
+    const [same, spaced, income, unknown, none] = await ledger.lookupDrafts([
+      draft(),
+      draft({ merchant: 'starbucks 강남' }),
+      draft({ type: 'income' }),
+      draft({ merchant: '처음 가는 곳' }),
+      draft({ merchant: null }),
+    ])
+    expect(same.suggestedCategoryId).toBe('expense-2')
+    expect(spaced.suggestedCategoryId).toBe('expense-4')
+    expect(income.suggestedCategoryId).toBe('income-2')
+    expect(unknown.suggestedCategoryId).toBeNull()
+    // 가맹점이 없으면 추천하지 않는다
+    expect(none.suggestedCategoryId).toBeNull()
+  })
+
+  it('같은 날짜·금액·유형·가맹점의 살아 있는 내역을 중복으로 알려 준다(취소 문자는 보지 않는다)', async () => {
+    const twin = await add({ date: '2026-12-03', amount: 12_000, merchant: ' 스타벅스' })
+    await add({ date: '2026-12-02', amount: 12_000, merchant: '스타벅스' })
+    await add({ date: '2026-12-03', amount: 12_500, merchant: '스타벅스' })
+    await add({ date: '2026-12-03', amount: 12_000, merchant: '이디야' })
+    const trashed = await add({ date: '2026-12-03', amount: 12_000, merchant: '스타벅스' })
+    await ledger.deleteTransaction(trashed.id)
+    const manual = await add({ date: '2026-12-03', amount: 4_500, merchant: null })
+    const [dup, cancel, other, noMerchant] = await ledger.lookupDrafts([
+      draft(),
+      draft({ cancel: true }),
+      draft({ type: 'income' }),
+      draft({ amount: 4_500, merchant: null }),
+    ])
+    expect(dup.duplicates).toEqual([twin])
+    expect(cancel.duplicates).toEqual([])
+    expect(other.duplicates).toEqual([])
+    // 가맹점을 못 찾은 초안은 가맹점이 없는 내역과 견준다
+    expect(noMerchant.duplicates).toEqual([manual])
+    expect(dup.original).toBeNull()
+  })
+
+  it('취소 문자: 같은 가맹점 지출 중 취소일 이하·31일 안에서 금액이 같은 가장 최근 것을 휴지통으로 제안한다', async () => {
+    await add({ date: '2026-11-25', amount: 12_000, merchant: '스타벅스' })
+    const latest = await add({ date: '2026-12-01', amount: 12_000, merchant: '스타벅스' })
+    // 취소일보다 뒤, 휴지통, 수입, 다른 가맹점은 보지 않는다
+    await add({ date: '2026-12-04', amount: 12_000, merchant: '스타벅스' })
+    const trashed = await add({ date: '2026-12-02', amount: 12_000, merchant: '스타벅스' })
+    await ledger.deleteTransaction(trashed.id)
+    await add({ date: '2026-12-02', amount: 12_000, merchant: '스타벅스', type: 'income', categoryId: 'income-1' })
+    await add({ date: '2026-12-02', amount: 12_000, merchant: '이디야' })
+    const [result] = await ledger.lookupDrafts([draft({ cancel: true })])
+    expect(result.original).toEqual({ action: 'trash', transaction: latest })
+    expect(result.duplicates).toEqual([])
+  })
+
+  it('금액이 같은 것이 없으면 금액이 더 큰 가장 최근 것을 줄이자고(부분 취소), 둘 다 없으면 null', async () => {
+    await add({ date: '2026-11-20', amount: 20_000, merchant: '스타벅스' })
+    const bigger = await add({ date: '2026-11-28', amount: 15_000, merchant: '스타벅스' })
+    await add({ date: '2026-11-30', amount: 3_000, merchant: '스타벅스' })
+    const [partial, none, noMerchant] = await ledger.lookupDrafts([
+      draft({ amount: 4_000, cancel: true }),
+      draft({ amount: 30_000, cancel: true }),
+      draft({ amount: 4_000, merchant: null, cancel: true }),
+    ])
+    expect(partial.original).toEqual({ action: 'reduce', transaction: bigger, newAmount: 11_000 })
+    expect(none.original).toBeNull()
+    // 가맹점이 없는 취소 문자는 원래 내역을 찾지 않는다(엉뚱한 내역을 지우지 않게)
+    expect(noMerchant.original).toBeNull()
+  })
+
+  it('원래 내역은 취소일과 그 전 31일 사이에서만 찾는다', async () => {
+    await add({ date: '2026-11-01', amount: 12_000, merchant: '스타벅스' })
+    const [tooOld] = await ledger.lookupDrafts([draft({ date: '2026-12-03', cancel: true })])
+    expect(tooOld.original).toBeNull()
+    const edge = await add({ date: '2026-11-02', amount: 12_000, merchant: '스타벅스' })
+    const [inRange] = await ledger.lookupDrafts([draft({ date: '2026-12-03', cancel: true })])
+    expect(inRange.original).toEqual({ action: 'trash', transaction: edge })
+  })
+
+  it('초안 순서대로 답하고 장부는 바꾸지 않는다', async () => {
+    await add({ merchant: '스타벅스', categoryId: 'expense-2' })
+    const before = copy(store.state)
+    const result = await ledger.lookupDrafts([draft({ merchant: '없는 곳' }), draft()])
+    expect(result.map((r) => r.suggestedCategoryId)).toEqual([null, 'expense-2'])
+    expect(store.state).toEqual(before)
+  })
+
+  it('초안이 없거나 50건을 넘거나 모양이 틀리면 invalid(거래 입력과 같은 문구)', async () => {
+    expect(await failure(ledger.lookupDrafts([]))).toEqual({ message: '맞춰 볼 내역이 없어요.', kind: 'invalid' })
+    expect(await failure(ledger.lookupDrafts(Array.from({ length: 51 }, () => draft())))).toEqual({
+      message: '한 번에 50건까지 할 수 있어요.',
+      kind: 'invalid',
+    })
+    expect(await failure(ledger.lookupDrafts(Array.from({ length: 50 }, () => draft())))).toBe('resolved')
+    for (const [bad, message] of [
+      [{ amount: 0 }, '금액을 1원 이상 정수로 입력하세요.'],
+      [{ amount: 1.5 }, '금액을 1원 이상 정수로 입력하세요.'],
+      [{ date: '2026-02-30' }, '날짜를 확인하세요.'],
+      [{ type: 'transfer' }, '수입인지 지출인지 고르세요.'],
+    ] as const) {
+      expect(await failure(ledger.lookupDrafts([draft(), draft(bad as Partial<DraftQuery>)]))).toEqual({
+        message,
+        kind: 'invalid',
+      })
+    }
+  })
+})
+
+describe('붙여넣기 초안 한 번에 저장(applyDrafts)', () => {
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    let clock = 0
+    store = new MemoryStore()
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 11, 4, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const coffee: TransactionInput = {
+    type: 'expense',
+    amount: 4_500,
+    date: '2026-12-03',
+    categoryId: 'expense-2',
+    paymentMethod: ' 신한카드 ',
+    memo: null,
+    merchant: ' 스타벅스 ',
+  }
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+
+  it('새 내역 만들기·원래 내역 휴지통·금액 줄이기를 한 번에 하고 만든 내역을 돌려준다', async () => {
+    const toTrash = await ledger.createTransaction({ ...coffee, amount: 12_000, date: '2026-12-01' })
+    const toReduce = await ledger.createTransaction({ ...coffee, amount: 15_000, date: '2026-11-28' })
+    const created = await ledger.applyDrafts({
+      create: [coffee, { ...coffee, type: 'income', categoryId: 'income-1', amount: 3_000_000, merchant: null }],
+      trash: [toTrash.id],
+      reduce: [{ id: toReduce.id, newAmount: 11_000 }],
+    })
+    expect(created).toHaveLength(2)
+    expect(created[0]).toMatchObject({
+      id: 'id-3',
+      amount: 4_500,
+      merchant: '스타벅스',
+      paymentMethod: '신한카드',
+      recurringRuleId: null,
+      deletedAt: null,
+    })
+    expect(created[1]).toMatchObject({ type: 'income', merchant: null })
+    const all = store.state!.transactions
+    const byId = (id: string) => all.find((t) => t.id === id)!
+    expect(byId(toTrash.id).deletedAt).toBe(created[0].createdAt)
+    expect(byId(toTrash.id).amount).toBe(12_000)
+    expect(byId(toReduce.id)).toMatchObject({ amount: 11_000, deletedAt: null, updatedAt: created[0].createdAt })
+    expect(byId(toReduce.id).createdAt).toBe(toReduce.createdAt)
+    expect(await ledger.listTrash()).toEqual([byId(toTrash.id)])
+  })
+
+  it('하나라도 틀리면 아무것도 바꾸지 않는다', async () => {
+    const original = await ledger.createTransaction({ ...coffee, amount: 12_000 })
+    const trashed = await ledger.createTransaction(coffee)
+    await ledger.deleteTransaction(trashed.id)
+    const before = copy(store.state)
+    const cases: [Parameters<typeof ledger.applyDrafts>[0], { message: string; kind: string }][] = [
+      [{ create: [coffee, { ...coffee, categoryId: 'income-1' }], trash: [original.id], reduce: [] }, { message: '분류를 고르세요.', kind: 'invalid' }],
+      [{ create: [{ ...coffee, amount: 0 }], trash: [], reduce: [] }, { message: '금액을 1원 이상 정수로 입력하세요.', kind: 'invalid' }],
+      [{ create: [coffee], trash: ['nope'], reduce: [] }, { message: '없는 내역입니다.', kind: 'not_found' }],
+      [{ create: [coffee], trash: [], reduce: [{ id: 'nope', newAmount: 1 }] }, { message: '없는 내역입니다.', kind: 'not_found' }],
+      [{ create: [coffee], trash: [], reduce: [{ id: trashed.id, newAmount: 1 }] }, { message: '이미 지워진 내역입니다.', kind: 'invalid' }],
+      [{ create: [coffee], trash: [], reduce: [{ id: original.id, newAmount: 0 }] }, { message: '금액을 1원 이상 정수로 입력하세요.', kind: 'invalid' }],
+      [{ create: [coffee], trash: [], reduce: [{ id: original.id, newAmount: 12_001 }] }, { message: '원래 내역이 바뀌었어요. 다시 해석해 주세요.', kind: 'invalid' }],
+      [{ create: [], trash: [original.id], reduce: [{ id: original.id, newAmount: 1 }] }, { message: '같은 내역을 두 번 고를 수 없어요.', kind: 'invalid' }],
+      [{ create: [], trash: [], reduce: [{ id: original.id, newAmount: 2 }, { id: original.id, newAmount: 1 }] }, { message: '같은 내역을 두 번 고를 수 없어요.', kind: 'invalid' }],
+      [{ create: [], trash: [], reduce: [] }, { message: '저장할 내역을 고르세요.', kind: 'invalid' }],
+      [{ create: Array.from({ length: 51 }, () => coffee), trash: [], reduce: [] }, { message: '한 번에 50건까지 할 수 있어요.', kind: 'invalid' }],
+    ]
+    for (const [input, expected] of cases) {
+      expect(await failure(ledger.applyDrafts(input)), expected.message).toEqual(expected)
+      expect(store.state).toEqual(before)
+    }
+  })
+
+  it('이미 휴지통인 원래 내역은 그대로 두고, 같은 금액으로 줄이기는 아무것도 바꾸지 않는다(두 기기가 같은 취소 문자를 붙여넣어도)', async () => {
+    const original = await ledger.createTransaction({ ...coffee, amount: 12_000 })
+    const reduced = await ledger.createTransaction({ ...coffee, amount: 8_000 })
+    await ledger.deleteTransaction(original.id)
+    const before = copy(store.state!.transactions)
+    await ledger.applyDrafts({
+      create: [],
+      trash: [original.id, original.id],
+      reduce: [{ id: reduced.id, newAmount: 8_000 }],
+    })
+    expect(store.state!.transactions).toEqual(before)
+  })
+
+  it('계산한 예정 회차 id는 휴지통으로 보낼 수 없다(not_found)', async () => {
+    expect(
+      await failure(ledger.applyDrafts({ create: [], trash: ['rule:id-9:2026-12-25'], reduce: [] })),
+    ).toEqual({ message: '없는 내역입니다.', kind: 'not_found' })
   })
 })
 

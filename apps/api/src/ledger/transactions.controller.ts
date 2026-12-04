@@ -12,22 +12,27 @@ import {
   Query,
 } from '@nestjs/common'
 import {
+  type ApplyDraftsBody,
+  type LookupDraftsBody,
   type NewRecurringRuleBody,
   type TransactionIdsBody,
   type TransactionInputBody,
+  applyDraftsSchema,
+  lookupDraftsSchema,
   newRecurringRuleSchema,
   searchQuerySchema,
   transactionIdsSchema,
   transactionInputSchema,
 } from '@gagyeboo/shared'
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js'
+import { ReadOnly } from '../events/read-only.decorator.js'
 import { CLOCK, type Clock } from './clock.js'
 import { LedgerService } from './ledger.service.js'
 
 /** 여러 건 지우기·되살리기 본문 { ids } */
 const transactionIds = new ZodValidationPipe(transactionIdsSchema)
 
-/** 내역(수입·지출 1건) 추가·고치기·지우기, 휴지통, 모든 달 검색 */
+/** 내역(수입·지출 1건) 추가·고치기·지우기, 휴지통, 모든 달 검색, 붙여넣기 초안 맞춰 보기·한 번에 저장 */
 @Controller('transactions')
 export class TransactionsController {
   constructor(
@@ -40,7 +45,7 @@ export class TransactionsController {
     return this.ledger.run((l) => l.createTransaction(input))
   }
 
-  // 아래 고정 경로(search·trash·delete·restore)는 ':id' 경로보다 먼저 둔다
+  // 아래 고정 경로(search·trash·delete·restore·lookup·apply)는 ':id' 경로보다 먼저 둔다
 
   /**
    * 모든 달 검색: 살아 있는 저장 내역 중 메모·결제수단·분류 이름에 검색어가 들어 있는 것(숫자면 금액이 같은 것도).
@@ -72,6 +77,26 @@ export class TransactionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async restore(@Body(transactionIds) { ids }: TransactionIdsBody): Promise<void> {
     await this.ledger.run((l) => l.restoreTransactions(ids))
+  }
+
+  /**
+   * 붙여넣기 초안 맞춰 보기: 초안(해석 결과만, 문자 원문은 받지 않는다)마다 추천 분류·중복 내역·취소 문자의 원래 내역을
+   * 초안 순서대로 준다. 읽기만 하므로 200이고 변경 알림을 보내지 않는다. 본문 { items }는 1~50건
+   */
+  @Post('lookup')
+  @HttpCode(HttpStatus.OK)
+  @ReadOnly()
+  lookup(@Body(new ZodValidationPipe(lookupDraftsSchema)) { items }: LookupDraftsBody) {
+    return this.ledger.run((l) => l.lookupDrafts(items))
+  }
+
+  /**
+   * 붙여넣기 초안 한 번에 저장: 새 내역 만들기·원래 내역 휴지통·원래 내역 금액 줄이기를 한 트랜잭션으로.
+   * 201로 만든 내역 목록을 준다. 하나라도 틀리면 아무것도 바꾸지 않는다(없는 id는 404, 나머지는 400). 변경 알림은 한 번
+   */
+  @Post('apply')
+  apply(@Body(new ZodValidationPipe(applyDraftsSchema)) body: ApplyDraftsBody) {
+    return this.ledger.run((l) => l.applyDrafts(body))
   }
 
   /** 내용 전체를 바꾼다. 없는 내역은 404, 휴지통에 간 내역은 400 '이미 지워진 내역입니다.'(장부 코어) */

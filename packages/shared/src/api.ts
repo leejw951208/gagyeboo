@@ -6,6 +6,7 @@ import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
 import { transactions } from './db/schema/transactions.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
+import { DRAFTS_MAX } from './ledger/merchant.js'
 import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
 // 장부 API 요청 검증. 모양(타입·필수 여부·정수 여부)만 본다.
@@ -80,6 +81,73 @@ export const transactionIdsSchema = z
   )
   .strict()
 export type TransactionIdsBody = z.infer<typeof transactionIdsSchema>
+
+const TOO_MANY_DRAFTS = `한 번에 ${DRAFTS_MAX}건까지 할 수 있어요.`
+const LOOKUP_ERROR = '맞춰 볼 내역이 없어요.'
+const APPLY_ERROR = '저장할 내역을 고르세요.'
+
+/**
+ * 붙여넣기 초안 하나의 해석 결과(유형·금액·날짜·가맹점·취소 여부). 문자 원문은 받지 않는다(모르는 칸은 막는다).
+ * 가맹점은 빠지면 null, 취소 여부는 빠지면 false. 금액 범위·날짜가 달력에 있는지는 장부 코어가 본다
+ */
+const draftQuerySchema = transactionInputSchema
+  .pick({ type: true, amount: true, date: true })
+  .extend({
+    merchant: z.string({ error: MERCHANT_ERROR }).nullable().default(null),
+    cancel: z.boolean({ error: '취소 여부를 확인하세요.' }).default(false),
+  })
+  .strict()
+
+/** 붙여넣기 초안 맞춰 보기 본문 { items }(1~50건) */
+export const lookupDraftsSchema = z
+  .object(
+    {
+      items: z
+        .array(draftQuerySchema, { error: LOOKUP_ERROR })
+        .min(1, { error: LOOKUP_ERROR })
+        .max(DRAFTS_MAX, { error: TOO_MANY_DRAFTS }),
+    },
+    { error: LOOKUP_ERROR },
+  )
+  .strict()
+export type LookupDraftsBody = z.infer<typeof lookupDraftsSchema>
+
+/** 원래 내역 금액 줄이기(부분 취소). newAmount는 줄인 뒤 금액이고, 범위는 장부 코어가 본다 */
+const reduceDraftSchema = z
+  .object({
+    id: z.string({ error: PICK_ERROR }),
+    newAmount: z.number({ error: AMOUNT_ERROR }).int({ error: AMOUNT_ERROR }),
+  })
+  .strict()
+
+/**
+ * 붙여넣기 초안 한 번에 저장 본문 { create, trash, reduce }. 목록마다 0~50건이고 빠지면 빈 목록,
+ * 모두 비면 막는다. 만들기는 거래 입력과 같고, 같은 휴지통 id는 한 번으로 줄인다
+ */
+export const applyDraftsSchema = z
+  .object(
+    {
+      create: z
+        .array(transactionInputSchema, { error: APPLY_ERROR })
+        .max(DRAFTS_MAX, { error: TOO_MANY_DRAFTS })
+        .default([]),
+      trash: z
+        .array(z.string({ error: PICK_ERROR }), { error: APPLY_ERROR })
+        .max(DRAFTS_MAX, { error: TOO_MANY_DRAFTS })
+        .transform((ids) => [...new Set(ids)])
+        .default([]),
+      reduce: z
+        .array(reduceDraftSchema, { error: APPLY_ERROR })
+        .max(DRAFTS_MAX, { error: TOO_MANY_DRAFTS })
+        .default([]),
+    },
+    { error: APPLY_ERROR },
+  )
+  .strict()
+  .refine((body) => body.create.length + body.trash.length + body.reduce.length > 0, {
+    error: APPLY_ERROR,
+  })
+export type ApplyDraftsBody = z.infer<typeof applyDraftsSchema>
 
 /** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기. 가맹점은 반복 항목 내용에 두지 않는다 */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true, merchant: true })

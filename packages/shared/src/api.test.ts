@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyDraftsSchema,
   importLedgerSchema,
+  lookupDraftsSchema,
   isoDateSchema,
   newRecurringRuleSchema,
   ruleContentSchema,
@@ -109,6 +111,72 @@ describe('여러 건 지우기·되살리기의 id 목록', () => {
       '한 번에 500건까지 할 수 있어요.',
     )
     expect(transactionIdsSchema.safeParse({ ids: ['a'], all: true }).success).toBe(false)
+  })
+})
+
+describe('붙여넣기 초안 맞춰 보기', () => {
+  const draft = { type: 'expense', amount: 12_000, date: '2026-12-03', merchant: '스타벅스', cancel: false }
+
+  it('해석 결과(유형·금액·날짜·가맹점·취소 여부)만 1~50건 받는다. 가맹점은 빠지면 null, 취소 여부는 false', () => {
+    expect(lookupDraftsSchema.parse({ items: [draft] })).toEqual({ items: [draft] })
+    const { merchant: _m, cancel: _c, ...bare } = draft
+    expect(lookupDraftsSchema.parse({ items: [bare] })).toEqual({ items: [{ ...bare, merchant: null, cancel: false }] })
+    expect(lookupDraftsSchema.parse({ items: Array.from({ length: 50 }, () => draft) }).items).toHaveLength(50)
+  })
+
+  it('비었거나 50건을 넘거나 모양이 틀리면 막는다. 원문 같은 모르는 칸도 막는다', () => {
+    for (const bad of [{ items: [] }, {}, { items: 'x' }, null]) {
+      expect(firstMessage(lookupDraftsSchema.safeParse(bad))).toBe('맞춰 볼 내역이 없어요.')
+    }
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: Array.from({ length: 51 }, () => draft) }))).toBe(
+      '한 번에 50건까지 할 수 있어요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, amount: 1.5 }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, type: 'transfer' }] }))).toBe(
+      '수입인지 지출인지 고르세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, cancel: 'yes' }] }))).toBe(
+      '취소 여부를 확인하세요.',
+    )
+    expect(firstMessage(lookupDraftsSchema.safeParse({ items: [{ ...draft, merchant: 1 }] }))).toBe(
+      '가맹점을 확인하세요.',
+    )
+    expect(lookupDraftsSchema.safeParse({ items: [{ ...draft, raw: '[Web발신] ...' }] }).success).toBe(false)
+    expect(lookupDraftsSchema.safeParse({ items: [draft], text: '...' }).success).toBe(false)
+  })
+})
+
+describe('붙여넣기 초안 한 번에 저장', () => {
+  it('만들기(거래 입력)·휴지통 id·줄이기를 받는다. 빠진 목록은 빈 목록, 같은 휴지통 id는 한 번', () => {
+    expect(applyDraftsSchema.parse({ create: [lunch] })).toEqual({ create: [lunch], trash: [], reduce: [] })
+    expect(applyDraftsSchema.parse({ trash: ['a', 'a'], reduce: [{ id: 'b', newAmount: 8_000 }] })).toEqual({
+      create: [],
+      trash: ['a'],
+      reduce: [{ id: 'b', newAmount: 8_000 }],
+    })
+    expect(applyDraftsSchema.parse({ create: [{ ...lunch, merchant: '스타벅스' }] }).create[0].merchant).toBe(
+      '스타벅스',
+    )
+  })
+
+  it('저장할 것이 없거나 목록마다 50건을 넘거나 모양이 틀리면 막는다', () => {
+    for (const bad of [{}, { create: [], trash: [], reduce: [] }, null, { create: 'x' }]) {
+      expect(firstMessage(applyDraftsSchema.safeParse(bad))).toBe('저장할 내역을 고르세요.')
+    }
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: Array.from({ length: 51 }, () => lunch) }))).toBe(
+      '한 번에 50건까지 할 수 있어요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: [{ ...lunch, amount: '1' }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ reduce: [{ id: 'b', newAmount: 1.5 }] }))).toBe(
+      '금액을 1원 이상 정수로 입력하세요.',
+    )
+    expect(firstMessage(applyDraftsSchema.safeParse({ trash: [1] }))).toBe('내역을 고르세요.')
+    expect(applyDraftsSchema.safeParse({ create: [lunch], memo: '원문' }).success).toBe(false)
+    expect(applyDraftsSchema.safeParse({ reduce: [{ id: 'b', newAmount: 1, amount: 2 }] }).success).toBe(false)
   })
 })
 

@@ -38,6 +38,29 @@ export const transactionInputSchema = createInsertSchema(transactions, {
   .strict()
 export type TransactionInputBody = z.infer<typeof transactionInputSchema>
 
+/** 여러 건 지우기·되살리기에서 한 번에 보낼 수 있는 내역 수 */
+const TRANSACTION_IDS_MAX = 500
+const PICK_ERROR = '내역을 고르세요.'
+
+/**
+ * 여러 건 지우기·되살리기 본문 { ids }. id 목록은 DB 열이 아니라 여기서 모양을 정한다.
+ * 내역 id는 경로의 id처럼 문자열만 본다(없는 id는 장부 코어가 '없는 내역입니다.'로 막는다).
+ * 1~500개, 같은 id는 한 번으로 줄인다
+ */
+export const transactionIdsSchema = z
+  .object(
+    {
+      ids: z
+        .array(z.string({ error: PICK_ERROR }), { error: PICK_ERROR })
+        .min(1, { error: PICK_ERROR })
+        .max(TRANSACTION_IDS_MAX, { error: `한 번에 ${TRANSACTION_IDS_MAX}건까지 할 수 있어요.` })
+        .transform((ids) => [...new Set(ids)]),
+    },
+    { error: PICK_ERROR },
+  )
+  .strict()
+export type TransactionIdsBody = z.infer<typeof transactionIdsSchema>
+
 /** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기 */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true })
 

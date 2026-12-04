@@ -141,6 +141,19 @@ describe('변경 알림(SSE)와 반복 채우기', () => {
     await sse.waitChanged(3)
   })
 
+  it('여러 건 지우기와 되살리기는 한 번씩 알리고, 휴지통 보기는 알리지 않는다', async () => {
+    const add = async () => (await api().post('/api/transactions').send(lunch(await expenseId())).expect(201)).body.id
+    const ids = [await add(), await add()]
+    await sse.waitChanged(2)
+    await api().post('/api/transactions/delete').send({ ids }).expect(204)
+    await sse.waitChanged(3)
+    await api().get('/api/transactions/trash').expect(200)
+    await api().post('/api/transactions/restore').send({ ids }).expect(204)
+    await sse.waitChanged(4)
+    await sse.expectQuiet()
+    expect(sse.changedCount).toBe(4)
+  })
+
   it('실패한 요청(400)과 읽기만 하는 요청은 알리지 않는다', async () => {
     await api().post('/api/transactions').send({ ...lunch(await expenseId()), amount: -1 }).expect(400)
     await api().get('/api/categories').expect(200)

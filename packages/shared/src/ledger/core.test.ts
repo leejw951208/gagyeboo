@@ -954,6 +954,183 @@ describe('분류 삭제', () => {
   })
 })
 
+describe('휴지통과 여러 건 지우기', () => {
+  const today = '2026-11-29'
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    store = new MemoryStore()
+    ids = 0
+    // 부를 때마다 1초씩 간다(지운 시각 순서가 갈리게)
+    let clock = 0
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+  const missing = { message: '없는 내역입니다.', kind: 'not_found' }
+  const trashIds = async () => (await ledger.listTrash()).map((t) => t.id)
+  const monthIds = async (month: string) =>
+    (await ledger.listMonthEntries(month, today)).map((e) => e.id).sort()
+
+  it('휴지통은 지운 내역을 지운 시각이 늦은 순서로 준다. 내용은 지울 때 그대로', async () => {
+    const a = await ledger.createTransaction(lunch)
+    const b = await ledger.createTransaction({ ...lunch, amount: 5000 })
+    await ledger.createTransaction({ ...lunch, amount: 7000 })
+    expect(await ledger.listTrash()).toEqual([])
+    await ledger.deleteTransaction(b.id)
+    await ledger.deleteTransaction(a.id)
+    const trash = await ledger.listTrash()
+    expect(trash.map((t) => t.id)).toEqual([a.id, b.id])
+    expect(trash[0]).toEqual({ ...a, deletedAt: expect.any(String) })
+    expect(trash[0].deletedAt! > trash[1].deletedAt!).toBe(true)
+  })
+
+  it('여러 건을 한 번에 같은 시각으로 휴지통에 보낸다. 같은 시각이면 거래일이 늦은 것부터', async () => {
+    const early = await ledger.createTransaction({ ...lunch, date: '2026-11-02' })
+    const late = await ledger.createTransaction({ ...lunch, date: '2026-11-20' })
+    const kept = await ledger.createTransaction(lunch)
+    await ledger.deleteTransactions([early.id, late.id])
+    expect(await monthIds('2026-11')).toEqual([kept.id])
+    const trash = await ledger.listTrash()
+    expect(trash.map((t) => t.id)).toEqual([late.id, early.id])
+    expect(trash[0].deletedAt).toBe(trash[1].deletedAt)
+  })
+
+  it('여러 건 지우기: 같은 id가 여러 번 와도 한 번으로 보고, 이미 휴지통인 내역은 지운 시각 그대로', async () => {
+    const a = await ledger.createTransaction(lunch)
+    const b = await ledger.createTransaction(lunch)
+    await ledger.deleteTransaction(a.id)
+    const before = (await ledger.listTrash())[0].deletedAt
+    await ledger.deleteTransactions([a.id, b.id, b.id])
+    const trash = await ledger.listTrash()
+    expect(trash.map((t) => t.id)).toEqual([b.id, a.id])
+    expect(trash.find((t) => t.id === a.id)!.deletedAt).toBe(before)
+  })
+
+  it('여러 건 지우기: 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 not_found', async () => {
+    const a = await ledger.createTransaction(lunch)
+    expect(await failure(ledger.deleteTransactions([a.id, 'nope']))).toEqual(missing)
+    expect(await ledger.listTrash()).toEqual([])
+    expect(await monthIds('2026-11')).toEqual([a.id])
+  })
+
+  it('여러 건 지우기: 계산한 예정 회차 id는 건너뛴다(단건 지우기와 같다)', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    const a = await ledger.createTransaction(lunch)
+    const virtualId = `rule:${rule.id}:2026-12-25`
+    await ledger.deleteTransactions([virtualId, a.id])
+    expect(await trashIds()).toEqual([a.id])
+    expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
+      expect.objectContaining({ id: virtualId, planned: true }),
+    ])
+  })
+
+  it('저장된 반복 회차를 지우면 그 회차만 휴지통으로 가고 반복은 계속된다. 그 회차는 다시 채우지 않는다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    const [oct] = await ledger.listMonthEntries('2026-10', today)
+    const [nov] = await ledger.listMonthEntries('2026-11', today)
+    await ledger.deleteTransactions([oct.id, nov.id])
+    expect(await ledger.listTrash()).toEqual([
+      expect.objectContaining({ id: nov.id, recurringRuleId: rule.id, occurrenceDate: '2026-11-25' }),
+      expect.objectContaining({ id: oct.id, recurringRuleId: rule.id, occurrenceDate: '2026-10-25' }),
+    ])
+    expect(await ledger.runRecurring(today)).toBe(0)
+    expect(await ledger.listMonthEntries('2026-11', today)).toEqual([])
+    expect((await ledger.listRecurringRules()).map((r) => r.id)).toEqual([rule.id])
+    expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
+      expect.objectContaining({ planned: true, date: '2026-12-25' }),
+    ])
+  })
+
+  it('되살리면 목록과 사용 횟수로 돌아오고 휴지통에서 빠진다. 이미 살아 있는 내역은 그대로', async () => {
+    const a = await ledger.createTransaction(lunch)
+    const b = await ledger.createTransaction(lunch)
+    const alive = await ledger.createTransaction(lunch)
+    await ledger.deleteTransactions([a.id, b.id])
+    await ledger.restoreTransactions([a.id, alive.id, a.id])
+    expect(await trashIds()).toEqual([b.id])
+    expect(await monthIds('2026-11')).toEqual([a.id, alive.id].sort())
+    expect(await ledger.categoryUsage()).toEqual({ 'expense-2': 2 })
+    // 되살린 내역은 지우기 전 그대로다(수정 시각도)
+    expect(store.state!.transactions.find((t) => t.id === a.id)).toEqual(a)
+  })
+
+  it('되살리기: 없는 id(계산한 예정 회차 id 포함)가 하나라도 있으면 아무것도 바꾸지 않고 not_found', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    const a = await ledger.createTransaction(lunch)
+    await ledger.deleteTransaction(a.id)
+    for (const bad of ['nope', `rule:${rule.id}:2026-12-25`]) {
+      expect(await failure(ledger.restoreTransactions([a.id, bad]))).toEqual(missing)
+      expect(await trashIds()).toEqual([a.id])
+    }
+  })
+
+  it('반복 회차를 되살리면 그 회차가 다시 보이고, 채우기는 같은 회차를 두 번 만들지 않는다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    const [nov] = await ledger.listMonthEntries('2026-11', today)
+    await ledger.deleteTransactions([nov.id])
+    await ledger.restoreTransactions([nov.id])
+    expect(await ledger.runRecurring(today)).toBe(0)
+    expect(await ledger.listMonthEntries('2026-11', today)).toEqual([
+      expect.objectContaining({ id: nov.id, recurringRuleId: rule.id, planned: false }),
+    ])
+  })
+
+  it('반복 항목이 지워진 뒤 되살린 회차는 일반 내역으로 보인다(미래 날짜여도 예정이 아니다)', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: salary },
+      today,
+    )
+    // 12월 회차를 미리 고쳐 둔 뒤, 반복을 끝내 그 회차가 휴지통으로 가고 반복 항목을 목록에서 지운 경우
+    const dec = await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-12-25' })
+    await ledger.endRule(rule.id, today)
+    await ledger.removeRule(rule.id, today)
+    expect(await trashIds()).toEqual([dec.id])
+    await ledger.restoreTransactions([dec.id])
+    expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
+      expect.objectContaining({ id: dec.id, recurringRuleId: rule.id, planned: false }),
+    ])
+  })
+
+  it('분류를 지우면 휴지통 내역도 옮겨지므로 되살린 내역의 분류는 늘 있다', async () => {
+    const a = await ledger.createTransaction(lunch)
+    await ledger.deleteTransaction(a.id)
+    await ledger.deleteCategory('expense-2', 'expense-13')
+    expect((await ledger.listTrash())[0].categoryId).toBe('expense-13')
+    await ledger.restoreTransactions([a.id])
+    expect((await ledger.listMonthEntries('2026-11', today))[0].categoryId).toBe('expense-13')
+  })
+})
+
 describe('분배', () => {
   const today = '2026-11-29'
   let store: MemoryStore

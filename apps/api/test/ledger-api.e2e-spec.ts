@@ -197,6 +197,90 @@ describe('장부 API', () => {
     })
   })
 
+  describe('휴지통과 여러 건 지우기', () => {
+    let dining: string
+    const lunch = (date = '2026-11-28'): TransactionInput => ({
+      type: 'expense',
+      amount: 12_000,
+      date,
+      categoryId: dining,
+      paymentMethod: null,
+      memo: '점심',
+    })
+    const trash = async (): Promise<Transaction[]> =>
+      (await http().get('/api/transactions/trash').expect(200)).body
+    const removeMany = (ids: unknown) => http().post('/api/transactions/delete').send({ ids })
+    const restore = (ids: unknown) => http().post('/api/transactions/restore').send({ ids })
+
+    beforeEach(async () => {
+      dining = await categoryId('외식')
+    })
+
+    it('휴지통은 지운 내역을 지운 시각이 늦은 순서로 준다', async () => {
+      expect(await trash()).toEqual([])
+      const a = await addTransaction(lunch())
+      const b = await addTransaction(lunch())
+      await addTransaction(lunch())
+      await http().delete(`/api/transactions/${b.id}`).expect(204)
+      await http().delete(`/api/transactions/${a.id}`).expect(204)
+      const list = await trash()
+      expect(list).toEqual([
+        { ...a, deletedAt: expect.any(String) },
+        { ...b, deletedAt: expect.any(String) },
+      ])
+      expect(list[0].deletedAt! > list[1].deletedAt!).toBe(true)
+    })
+
+    it('여러 건 지우기는 204로 한 번에 휴지통으로 보내고, 되살리기는 204로 지우기 전 그대로 돌려놓는다', async () => {
+      const early = await addTransaction(lunch('2026-11-02'))
+      const late = await addTransaction(lunch('2026-11-20'))
+      const kept = await addTransaction(lunch())
+      const removed = await removeMany([early.id, late.id, early.id]).expect(204)
+      expect(removed.text).toBe('')
+      expect(await entries('2026-11')).toEqual([{ ...kept, planned: false }])
+      // 같은 시각에 지웠으니 거래일이 늦은 것부터
+      const list = await trash()
+      expect(list.map((t) => t.id)).toEqual([late.id, early.id])
+      expect(list[0].deletedAt).toBe(list[1].deletedAt)
+
+      // 이미 살아 있는 내역이 섞여도 그대로 둔다
+      const restored = await restore([early.id, kept.id]).expect(204)
+      expect(restored.text).toBe('')
+      expect((await entries('2026-11')).map((e) => e.id).sort()).toEqual([early.id, kept.id].sort())
+      expect((await entries('2026-11')).find((e) => e.id === early.id)).toEqual({ ...early, planned: false })
+      expect((await trash()).map((t) => t.id)).toEqual([late.id])
+      // 이미 휴지통인 내역을 다시 지워도 204, 지운 시각은 그대로
+      await removeMany([late.id]).expect(204)
+      expect((await trash())[0].deletedAt).toBe(list[0].deletedAt)
+    })
+
+    it('없는 id가 하나라도 있으면 404 없는 내역입니다, 아무것도 바꾸지 않는다', async () => {
+      const a = await addTransaction(lunch())
+      for (const bad of [MISSING_ID, 'nope']) {
+        await fails(removeMany([a.id, bad]), 404, '없는 내역입니다.')
+      }
+      expect(await entries('2026-11')).toEqual([{ ...a, planned: false }])
+      await removeMany([a.id]).expect(204)
+      for (const bad of [MISSING_ID, 'nope', `rule:${MISSING_ID}:2026-12-25`]) {
+        await fails(restore([a.id, bad]), 404, '없는 내역입니다.')
+      }
+      expect((await trash()).map((t) => t.id)).toEqual([a.id])
+    })
+
+    it('id 목록이 비었거나 모양이 틀리면 400 내역을 고르세요, 500건을 넘으면 400', async () => {
+      const a = await addTransaction(lunch())
+      for (const path of ['/api/transactions/delete', '/api/transactions/restore']) {
+        for (const body of [{ ids: [] }, {}, { ids: a.id }, { ids: [1] }]) {
+          await fails(http().post(path).send(body), 400, '내역을 고르세요.')
+        }
+        const tooMany = Array.from({ length: 501 }, () => a.id)
+        await fails(http().post(path).send({ ids: tooMany }), 400, '한 번에 500건까지 할 수 있어요.')
+        await http().post(path).set('content-type', 'text/plain').send(JSON.stringify({ ids: [a.id] })).expect(415)
+      }
+      expect(await entries('2026-11')).toEqual([{ ...a, planned: false }])
+    })
+  })
+
   describe('월 내역의 달', () => {
     it('형식이 틀리거나 없는 달은 400 날짜를 확인하세요', async () => {
       for (const month of ['2026-13', '2026-00', '2026-1', '26-11', 'abc', '2026-11-01']) {
@@ -422,6 +506,30 @@ describe('장부 API', () => {
       )
       expect(await entries('2026-11')).toEqual([])
       expect(await db.$count(transactions)).toBe(3)
+    })
+
+    it('여러 건 지우기: 저장된 회차는 그 회차만 휴지통으로 가고 다시 채우지 않는다. 예정 회차 id는 건너뛴다. 되살리면 다시 보인다', async () => {
+      const [nov] = await entries('2026-11')
+      await http()
+        .post('/api/transactions/delete')
+        .send({ ids: [nov.id, `rule:${rule.id}:2026-12-25`] })
+        .expect(204)
+      expect(await entries('2026-11')).toEqual([])
+      const { planned: _planned, ...stored } = nov
+      expect((await http().get('/api/transactions/trash').expect(200)).body).toEqual([
+        { ...stored, deletedAt: expect.any(String) },
+      ])
+      // 반복은 계속된다. 날짜가 된 12월 회차는 채우고, 지운 11월 회차는 다시 만들지 않는다
+      today = '2026-12-26'
+      expect(await entries('2026-12')).toEqual([
+        expect.objectContaining({ date: '2026-12-25', recurringRuleId: rule.id, planned: false }),
+      ])
+      expect(await entries('2026-11')).toEqual([])
+      expect(await db.$count(transactions)).toBe(4)
+
+      await http().post('/api/transactions/restore').send({ ids: [nov.id] }).expect(204)
+      expect(await entries('2026-11')).toEqual([nov])
+      expect(await db.$count(transactions)).toBe(4)
     })
 
     it('회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요', async () => {

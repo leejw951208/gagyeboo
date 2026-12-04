@@ -60,6 +60,7 @@ const reads: Case[] = [
     '/api/recurring-rules/r-1/occurrences/2026-12-25/delete-preview',
   ],
   ['그 달 분배', (l) => l.allocationFor('2026-11'), 'GET', '/api/allocations/2026-11'],
+  ['휴지통', (l) => l.listTrash(), 'GET', '/api/transactions/trash'],
 ]
 
 const writes: Case[] = [
@@ -114,6 +115,20 @@ const writes: Case[] = [
 
 const noContent: Case[] = [
   ['내역 지우기', (l) => l.deleteTransaction('t-1'), 'DELETE', '/api/transactions/t-1'],
+  [
+    '여러 건 지우기',
+    (l) => l.deleteTransactions(['t-1', 't-2']),
+    'POST',
+    '/api/transactions/delete',
+    { ids: ['t-1', 't-2'] },
+  ],
+  [
+    '휴지통에서 되살리기',
+    (l) => l.restoreTransactions(['t-1']),
+    'POST',
+    '/api/transactions/restore',
+    { ids: ['t-1'] },
+  ],
   ['분류 지우기(옮길 곳 없음)', (l) => l.deleteCategory('c-1', null), 'DELETE', '/api/categories/c-1'],
   ['분류 지우기(옮기기)', (l) => l.deleteCategory('c-1', 'c 2'), 'DELETE', '/api/categories/c-1?moveTo=c+2'],
   ['반복 끝내기(본문 없음)', (l) => l.endRule('r-1', today), 'POST', '/api/recurring-rules/r-1/end', {}],

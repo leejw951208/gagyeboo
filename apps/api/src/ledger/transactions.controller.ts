@@ -1,15 +1,31 @@
-import { Body, Controller, Delete, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common'
 import {
   type NewRecurringRuleBody,
+  type TransactionIdsBody,
   type TransactionInputBody,
   newRecurringRuleSchema,
+  transactionIdsSchema,
   transactionInputSchema,
 } from '@gagyeboo/shared'
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js'
 import { CLOCK, type Clock } from './clock.js'
 import { LedgerService } from './ledger.service.js'
 
-/** 내역(수입·지출 1건) 추가·고치기·지우기 */
+/** 여러 건 지우기·되살리기 본문 { ids } */
+const transactionIds = new ZodValidationPipe(transactionIdsSchema)
+
+/** 내역(수입·지출 1건) 추가·고치기·지우기, 휴지통 */
 @Controller('transactions')
 export class TransactionsController {
   constructor(
@@ -20,6 +36,31 @@ export class TransactionsController {
   @Post()
   create(@Body(new ZodValidationPipe(transactionInputSchema)) input: TransactionInputBody) {
     return this.ledger.run((l) => l.createTransaction(input))
+  }
+
+  // 아래 고정 경로(trash·delete·restore)는 ':id' 경로보다 먼저 둔다
+
+  /** 휴지통: 지운 내역을 지운 시각이 늦은 순서로(반복 회차 포함) */
+  @Get('trash')
+  trash() {
+    return this.ledger.run((l) => l.listTrash())
+  }
+
+  /**
+   * 여러 건을 한 번에 휴지통으로. 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404.
+   * 이미 휴지통인 내역과 계산한 예정 회차 id는 건너뛴다
+   */
+  @Post('delete')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeMany(@Body(transactionIds) { ids }: TransactionIdsBody): Promise<void> {
+    await this.ledger.run((l) => l.deleteTransactions(ids))
+  }
+
+  /** 휴지통에서 되살린다. 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404, 이미 살아 있는 내역은 그대로 */
+  @Post('restore')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async restore(@Body(transactionIds) { ids }: TransactionIdsBody): Promise<void> {
+    await this.ledger.run((l) => l.restoreTransactions(ids))
   }
 
   /** 내용 전체를 바꾼다. 없는 내역은 404, 휴지통에 간 내역은 400 '이미 지워진 내역입니다.'(장부 코어) */

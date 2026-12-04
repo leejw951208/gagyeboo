@@ -95,6 +95,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 분류 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
 | 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 반복 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
 | 거래 | `POST /api/transactions`, `PATCH·DELETE /api/transactions/:id`, `POST /api/transactions/:id/recurring`(일반 내역을 반복으로, 본문은 반복 만들기와 같음) |
+| 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
 | 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |

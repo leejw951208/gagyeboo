@@ -1,4 +1,4 @@
-import type { TransactionInput } from '@gagyeboo/shared/ledger'
+import { isOwner, type TransactionInput } from '@gagyeboo/shared/ledger'
 import { ApiError, isConnectionError } from './apiLedger'
 import type { StorageLike } from './localLedger'
 import type { PageLike } from './serverEvents'
@@ -43,7 +43,9 @@ function isInput(value: unknown): value is TransactionInput {
     isText(v.categoryId) &&
     isTextOrNull(v.paymentMethod) &&
     isTextOrNull(v.memo) &&
-    (v.merchant === undefined || isTextOrNull(v.merchant))
+    (v.merchant === undefined || isTextOrNull(v.merchant)) &&
+    // 몫 칸이 생기기 전에 넣은 내역은 몫이 없다(서버가 공용으로 만든다)
+    (v.owner === undefined || isOwner(v.owner))
   )
 }
 

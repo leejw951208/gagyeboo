@@ -3,6 +3,7 @@ import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
 import { isPendingEntry } from '../lib/pending'
 import { CategoryBadge } from './CategoryBadge'
+import { OwnerTag } from './OwnerTag'
 
 interface Props {
   /** 예정(planned) 반복 회차면 흐리게, 보내기 전 내역(보낼 줄)이면 '보내기 전' 표시로 보인다 */
@@ -21,7 +22,10 @@ interface Props {
   onTogglePick?: (entry: MonthEntry) => void
 }
 
-/** 내역 한 줄: 분류 뱃지·분류 이름·표시(예정·보내기 전·반복·합계 제외)·가맹점·메모·결제수단·금액. 내역 목록과 검색 결과가 같이 쓴다 */
+/**
+ * 내역 한 줄: 분류 뱃지·분류 이름·표시(몫·예정·보내기 전·반복·합계 제외)·가맹점·메모·결제수단·금액.
+ * 내역 목록(달력 날짜 내역 포함)과 검색 결과가 같이 쓴다. 몫은 진우·이서만 보인다
+ */
 export function TransactionRow({
   entry: tx,
   categories,
@@ -42,6 +46,7 @@ export function TransactionRow({
       <CategoryBadge category={category} />
       <span className="row-main">
         <span className="row-category">{category?.name ?? '분류 없음'}</span>
+        <OwnerTag owner={tx.owner} />
         {tx.planned ? (
           <span className="tag tag-planned">예정</span>
         ) : pending ? (

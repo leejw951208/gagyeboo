@@ -10,6 +10,8 @@ import {
   type TransactionType,
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { readLastOwner, writeLastOwner } from '../data/lastOwner'
+import { browserStorage } from '../data/moveLocal'
 import { useApplyDrafts, useLookupDrafts } from '../data/queries'
 import {
   buildCards,
@@ -26,6 +28,7 @@ import {
   type UnrecognizedCard,
 } from '../lib/pasteDrafts'
 import { parsePaste } from '../lib/smsParse'
+import { OwnerPicker } from './OwnerPicker'
 
 interface Props {
   categories: readonly Category[]
@@ -61,6 +64,8 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
   const lookup = useLookupDrafts()
   const apply = useApplyDrafts()
   const [clipboard] = useState(canReadClipboard)
+  // 저장 카드의 몫 처음 값: 이 기기에서 마지막으로 고른 몫(기록 시트와 같다)
+  const [initialOwner] = useState(() => readLastOwner(browserStorage()))
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -114,11 +119,11 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
     }
     setError(null)
     if (queries.length === 0) {
-      setCards(buildCards(messages, []))
+      setCards(buildCards(messages, [], initialOwner))
       return
     }
     lookup.mutate(queries, {
-      onSuccess: (lookups) => setCards(buildCards(messages, lookups)),
+      onSuccess: (lookups) => setCards(buildCards(messages, lookups, initialOwner)),
       onError: (err) => setError(err.message),
     })
   }
@@ -150,8 +155,12 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
       return
     }
     setError(null)
-    apply.mutate(toApply(cards), {
+    const body = toApply(cards)
+    apply.mutate(body, {
       onSuccess: (created) => {
+        // 새 내역을 만들었으면 마지막 카드에서 고른 몫을 이 기기의 다음 새 내역 처음 값으로 기억한다
+        const lastOwner = body.create.at(-1)?.owner
+        if (lastOwner) writeLastOwner(browserStorage(), lastOwner)
         onSaved(created.map((t) => t.date).sort().at(-1) ?? null)
         close()
       },
@@ -188,6 +197,7 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
           </div>
         </div>
         {card.duplicate && <p className="draft-warning">같은 날 같은 금액·가맹점 내역이 이미 있어요</p>}
+        <OwnerPicker name={fieldId('owner')} value={card.owner} onChange={(owner) => update(card.key, { owner })} />
         <div className="draft-fields">
           <label className="field">
             <span className="field-label">금액</span>

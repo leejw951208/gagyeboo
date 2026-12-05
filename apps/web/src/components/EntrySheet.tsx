@@ -1,5 +1,6 @@
 import {
   CATEGORY_NAME_MAX,
+  DEFAULT_OWNER,
   MAX_AMOUNT,
   MERCHANT_MAX,
   addAmount,
@@ -26,6 +27,7 @@ import {
   type Frequency,
   type IsoDate,
   type MonthEntry,
+  type Owner,
   type RecurringRule,
   type TransactionInput,
   type TransactionType,
@@ -33,6 +35,8 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { isConnectionError } from '../data/apiLedger'
+import { readLastOwner, writeLastOwner } from '../data/lastOwner'
+import { browserStorage } from '../data/moveLocal'
 import type { OutboxItem } from '../data/outbox'
 import {
   useCreateCategory,
@@ -52,6 +56,7 @@ import {
 import { entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
 import { recurringDate } from '../lib/recurringDate'
+import { OwnerPicker } from './OwnerPicker'
 import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
 /** 인식하지 못한 문자에서 '직접 입력'으로 열 때 미리 채울 값(문자에서 찾은 것만. 원문은 넘기지 않는다) */
@@ -127,9 +132,11 @@ interface Draft {
   paymentMethod: string
   memo: string
   merchant: string
+  owner: Owner
 }
 
-function initialDraft(target: EntryTarget, today: IsoDate): Draft {
+/** lastOwner: 새 내역의 몫 처음 값(이 기기에서 마지막으로 고른 몫). 고치기는 그 내역·반복의 몫으로 시작한다 */
+function initialDraft(target: EntryTarget, today: IsoDate, lastOwner: () => Owner): Draft {
   if (target.kind === 'pending') {
     const { input } = target.item
     return {
@@ -140,6 +147,8 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       paymentMethod: input.paymentMethod ?? '',
       memo: input.memo ?? '',
       merchant: input.merchant ?? '',
+      // 몫 칸이 생기기 전에 줄에 넣은 내역은 서버가 만들 때처럼 공용
+      owner: input.owner ?? DEFAULT_OWNER,
     }
   }
   if (target.kind === 'entry') {
@@ -152,6 +161,7 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       paymentMethod: entry.paymentMethod ?? '',
       memo: entry.memo ?? '',
       merchant: entry.merchant ?? '',
+      owner: entry.owner,
     }
   }
   if (target.kind === 'rule') {
@@ -167,6 +177,7 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
       paymentMethod: values.paymentMethod ?? '',
       memo: values.memo ?? '',
       merchant: '',
+      owner: values.owner,
     }
   }
   // 달력에서 '이 날 기록'으로 열면 그 날짜로, 인식하지 못한 문자의 '직접 입력'이면 문자에서 찾은 값으로 시작한다
@@ -180,6 +191,7 @@ function initialDraft(target: EntryTarget, today: IsoDate): Draft {
     paymentMethod: prefill?.paymentMethod ?? '',
     memo: '',
     merchant: prefill?.merchant ?? '',
+    owner: lastOwner(),
   }
 }
 
@@ -236,7 +248,7 @@ export function EntrySheet({
       )
     : null
 
-  const [draft] = useState(() => initialDraft(target, today))
+  const [draft] = useState(() => initialDraft(target, today, () => readLastOwner(browserStorage())))
   const [type, setType] = useState<TransactionType>(draft.type)
   const [amount, setAmount] = useState<number | null>(draft.amount)
   // 보내기 전 내역의 분류가 그 사이 지워졌으면(서버가 거절한 까닭) 다시 고르게 비운다
@@ -250,6 +262,7 @@ export function EntrySheet({
   // 가맹점(문자 붙여넣기에서 저장한 것) 칸은 가맹점이 있는 내역을 고칠 때와, 찾은 가맹점으로 '직접 입력'을 열 때만 보인다
   const showsMerchant = draft.merchant !== ''
   const [merchant, setMerchant] = useState(draft.merchant)
+  const [owner, setOwner] = useState<Owner>(draft.owner)
   const [error, setError] = useState<string | null>(null)
   // 최대 금액을 넘게 붙여 넣으면 입력을 받지 않으므로, 왜 안 들어가는지 알려 준다
   const [amountError, setAmountError] = useState<string | null>(null)
@@ -394,13 +407,23 @@ export function EntrySheet({
       return null
     }
     setError(null)
-    const input: TransactionInput = { type, amount: amount!, date, categoryId: categoryId!, paymentMethod, memo }
+    const input: TransactionInput = {
+      type,
+      amount: amount!,
+      date,
+      categoryId: categoryId!,
+      paymentMethod,
+      memo,
+      owner,
+    }
     // 가맹점 칸이 없으면 보내지 않는다(서버가 그대로 둔다). 칸을 비우면 지운다(null)
     if (showsMerchant) input.merchant = merchant.trim() === '' ? null : merchant
     return input
   }
 
   const done = (savedDate: IsoDate) => {
+    // 새 내역(반복 등록·보낼 줄에 넣음 포함)을 저장하면 고른 몫을 이 기기의 다음 새 내역 처음 값으로 기억한다
+    if (isNew) writeLastOwner(browserStorage(), owner)
     onSaved?.(savedDate)
     close()
   }
@@ -431,6 +454,7 @@ export function EntrySheet({
         type !== draft.type ||
         amount !== draft.amount ||
         categoryId !== draft.categoryId ||
+        owner !== draft.owner ||
         paymentMethod.trim() !== draft.paymentMethod.trim() ||
         memo.trim() !== draft.memo.trim()
       updateRule.mutate(
@@ -686,6 +710,8 @@ export function EntrySheet({
             </label>
           ))}
         </div>
+
+        <OwnerPicker name={`${ids}-owner`} value={owner} onChange={setOwner} />
 
         <label className="amount-field" htmlFor={`${ids}-amount`}>
           <span className="field-label">금액</span>

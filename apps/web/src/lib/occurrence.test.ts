@@ -16,6 +16,7 @@ const rule = (endMonth: string | null): RecurringRule => ({
       categoryId: 'income-1',
       paymentMethod: null,
       memo: null,
+      owner: 'shared',
     },
   ],
   createdAt: '',

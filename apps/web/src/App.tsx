@@ -51,6 +51,7 @@ import {
 import { newAlertCount, readSeenAt, seenAtOnOpen, writeSeenAt } from './lib/alerts'
 import { transactionsToCsv } from './lib/csv'
 import { NO_FILTER, filterEntries, filterSummary, isFiltering, type EntryFilter } from './lib/entryFilter'
+import { ownerTotals } from './lib/ownerTotals'
 import { isPendingEntry, pendingEntries } from './lib/pending'
 import { canPick, pickedIds, togglePick } from './lib/picking'
 
@@ -245,6 +246,7 @@ export default function App() {
           previous={previousTotals}
           planned={plannedTotals}
           excludedNames={excludedCategoryNames(txs, categories.byId)}
+          ownerTotals={ownerTotals(txs, categories.byId)}
         />
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>

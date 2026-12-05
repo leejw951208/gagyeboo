@@ -1,4 +1,4 @@
-import type { Category, LedgerState, TransactionType } from '@gagyeboo/shared/ledger'
+import { DEFAULT_OWNER, type Category, type LedgerState, type TransactionType } from '@gagyeboo/shared/ledger'
 
 // 서버에 붙기 전에 장부를 두던 브라우저 저장소(localStorage). 이제 장부는 서버에 있고,
 // 여기는 이 기기에 남은 옛 장부를 읽는 일만 한다(옛 기록 옮기기, moveLocal.ts).
@@ -31,6 +31,7 @@ function isLedgerState(value: unknown): value is LedgerState {
  * 예전 데이터를 지금 모양으로 맞춘다. 반복 기능 이전 데이터에는 없는 필드를 채우고,
  * 없앤 숨기기 칸(hidden)은 걷어 낸다. 숨긴 분류는 되살릴 방법이 없으니 모두 보이게 된다.
  * 브라우저 저장소 시절에는 분류 아이콘·색·한도와 내역의 가맹점이 없었다(= 기본 모양·한도 없음·가맹점 없음, null).
+ * 내역과 반복 이력의 누구 몫도 없었다(= 공용).
  * 분배 항목의 하루 금액 보기(daily)도 없었다. 값 없이 두면 서버·화면이 예전 분배처럼 읽는다.
  */
 function normalize(state: LedgerState): LedgerState {
@@ -44,13 +45,17 @@ function normalize(state: LedgerState): LedgerState {
         monthlyLimit: c.monthlyLimit ?? null,
       }),
     ),
-    recurringRules: state.recurringRules ?? [],
+    recurringRules: (state.recurringRules ?? []).map((r) => ({
+      ...r,
+      values: r.values.map((v) => ({ ...v, owner: v.owner ?? DEFAULT_OWNER })),
+    })),
     allocations: state.allocations ?? [],
     transactions: state.transactions.map((t) => ({
       ...t,
       recurringRuleId: t.recurringRuleId ?? null,
       occurrenceDate: t.occurrenceDate ?? null,
       merchant: t.merchant ?? null,
+      owner: t.owner ?? DEFAULT_OWNER,
     })),
   }
 }

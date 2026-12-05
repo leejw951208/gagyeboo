@@ -43,6 +43,31 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
       occurrenceDate: null,
       merchant: null,
     })
+    // 누구 몫도 없었다(= 공용)
+    expect(state?.transactions[0].owner).toBe('shared')
+  })
+
+  it('몫 칸이 없던 반복 이력은 공용으로, 둔 몫은 그대로 읽는다', () => {
+    const value = { from: '2026-10-25', type: 'income', amount: 1, categoryId: 'income-1', paymentMethod: null, memo: null }
+    const state = readLocalLedger(
+      JSON.stringify({
+        version: 1,
+        categories: defaultCategories(),
+        transactions: [],
+        recurringRules: [
+          {
+            id: 'r',
+            frequency: 'monthly',
+            anchorDate: '2026-10-25',
+            endMonth: null,
+            values: [value, { ...value, from: '2026-11-25', owner: 'iseo' }],
+            createdAt: 'x',
+            updatedAt: 'x',
+          },
+        ],
+      }),
+    )
+    expect(state?.recurringRules[0].values.map((v) => v.owner)).toEqual(['shared', 'iseo'])
   })
 
   it('아이콘·색 칸이 없던 분류는 기본 모양(null)으로 읽는다', () => {

@@ -38,6 +38,7 @@ function entry(date: string, amount: number, over: Partial<MonthEntry> = {}): Mo
     paymentMethod: null,
     memo: null,
     merchant: null,
+    owner: 'shared',
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: '2026-11-01T00:00:00.000Z',

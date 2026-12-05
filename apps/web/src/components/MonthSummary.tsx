@@ -1,4 +1,5 @@
 import { formatWon, type Totals } from '@gagyeboo/shared/ledger'
+import type { OwnerTotal } from '../lib/ownerTotals'
 
 interface Props {
   totals: Totals
@@ -8,6 +9,8 @@ interface Props {
   planned: Totals
   /** 지출 합계에서 뺀 분류 이름(금액이 큰 순서) */
   excludedNames: readonly string[]
+  /** 사람별 지출(진우 · 이서 · 공용, lib/ownerTotals). 그달 지출이 없으면 null(보이지 않는다) */
+  ownerTotals: readonly OwnerTotal[] | null
 }
 
 function signedWon(amount: number) {
@@ -29,7 +32,7 @@ function plannedNote(planned: Totals): string | null {
   return parts.length > 0 ? `예정 반복 ${parts.join(' · ')}` : null
 }
 
-export function MonthSummary({ totals, previous, planned, excludedNames }: Props) {
+export function MonthSummary({ totals, previous, planned, excludedNames, ownerTotals }: Props) {
   const note = plannedNote(planned)
   return (
     <section className="summary" aria-label="이번 달 합계">
@@ -49,6 +52,17 @@ export function MonthSummary({ totals, previous, planned, excludedNames }: Props
           </dd>
         </div>
       </dl>
+      {ownerTotals && (
+        // 사람별 지출(그달). 사이드바가 좁아도 줄이 꺾이지 않게 한 사람에 한 줄
+        <dl className="sum-owners" aria-label="사람별 지출">
+          {ownerTotals.map((row) => (
+            <div key={row.owner}>
+              <dt>{row.label}</dt>
+              <dd className="amount">{formatWon(row.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="sum-notes">
         {previous && <p>{comparison(totals.expense, previous.expense)}</p>}
         {totals.excludedExpense > 0 && (

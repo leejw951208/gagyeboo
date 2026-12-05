@@ -27,6 +27,7 @@ const saved = (id: string, patch: Partial<MonthEntry> = {}): MonthEntry => ({
   categoryId: dining.id,
   paymentMethod: null,
   merchant: null,
+  owner: 'shared',
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,
@@ -72,6 +73,8 @@ describe('보내기 전 내역', () => {
         paymentMethod: '현금',
         memo: null,
         merchant: '스타벅스',
+        // 몫을 담지 않은 줄(몫 칸이 생기기 전에 넣은 것)은 서버처럼 공용으로 보인다
+        owner: 'shared',
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: '2026-12-04T09:00:00.000Z',
@@ -84,6 +87,11 @@ describe('보내기 전 내역', () => {
     ])
     expect(rows.every(isPendingEntry)).toBe(true)
     expect(isPendingEntry(saved('a'))).toBe(false)
+  })
+
+  it('줄에 담은 몫을 그대로 보인다', () => {
+    const rows = pendingEntries([item('p-1', { owner: 'iseo' }), item('p-2', { owner: 'jinwoo' })], '2026-12', [])
+    expect(rows.map((e) => e.owner)).toEqual(['iseo', 'jinwoo'])
   })
 
   it('서버 목록에 같은 id가 이미 있으면(보냈는데 아직 줄에서 빼지 못함) 두 번 보이지 않게 뺀다', () => {

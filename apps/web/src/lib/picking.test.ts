@@ -10,6 +10,7 @@ const entry = (id: string, planned = false): MonthEntry => ({
   categoryId: 'c-1',
   paymentMethod: null,
   merchant: null,
+  owner: 'shared',
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,

@@ -60,6 +60,7 @@ const valueRow = (ruleId: string, v: RuleValues): typeof recurringRuleValues.$in
   categoryId: v.categoryId,
   paymentMethod: v.paymentMethod,
   memo: v.memo,
+  owner: v.owner,
 })
 
 const transactionRow = (t: Transaction): typeof transactions.$inferInsert => ({
@@ -71,6 +72,7 @@ const transactionRow = (t: Transaction): typeof transactions.$inferInsert => ({
   paymentMethod: t.paymentMethod,
   memo: t.memo,
   merchant: t.merchant,
+  owner: t.owner,
   recurringRuleId: t.recurringRuleId,
   occurrenceDate: t.occurrenceDate,
   createdAt: at(t.createdAt),
@@ -260,6 +262,7 @@ export class DbLedgerStore implements LedgerStore {
         categoryId: v.categoryId,
         paymentMethod: v.paymentMethod,
         memo: v.memo,
+        owner: v.owner,
       })
       valuesByRule.set(v.ruleId, list)
     }
@@ -276,6 +279,7 @@ export class DbLedgerStore implements LedgerStore {
         paymentMethod: t.paymentMethod,
         memo: t.memo,
         merchant: t.merchant,
+        owner: t.owner,
         recurringRuleId: t.recurringRuleId,
         occurrenceDate: t.occurrenceDate,
         createdAt: iso(t.createdAt),

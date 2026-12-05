@@ -85,6 +85,28 @@ describe('시작 시 마이그레이션', () => {
          where table_name = 'transactions' and column_name = 'merchant'`,
       )
       expect(merchant.rows).toEqual([{ data_type: 'text', is_nullable: 'YES', column_default: null }])
+      // 누구 몫(0006): 진우·이서·공용 enum, null 없이 기본은 공용(이미 있던 줄도 공용으로 채워진다)
+      const owner = await fresh.query<{
+        table_name: string
+        udt_name: string
+        is_nullable: string
+        column_default: string | null
+      }>(
+        `select table_name, udt_name, is_nullable, column_default from information_schema.columns
+         where table_schema = 'public' and column_name = 'owner' order by table_name`,
+      )
+      expect(owner.rows).toEqual(
+        ['recurring_rule_values', 'transactions'].map((table_name) => ({
+          table_name,
+          udt_name: 'transaction_owner',
+          is_nullable: 'NO',
+          column_default: "'shared'::transaction_owner",
+        })),
+      )
+      const ownerValues = await fresh.query<{ value: string }>(
+        `select unnest(enum_range(null::transaction_owner))::text as value`,
+      )
+      expect(ownerValues.rows.map((r) => r.value)).toEqual(['jinwoo', 'iseo', 'shared'])
     } finally {
       await fresh.end()
     }

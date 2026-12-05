@@ -1,4 +1,4 @@
-import { isInMonth, type MonthEntry, type YearMonth } from '@gagyeboo/shared/ledger'
+import { DEFAULT_OWNER, isInMonth, type MonthEntry, type YearMonth } from '@gagyeboo/shared/ledger'
 import type { OutboxItem } from '../data/outbox'
 
 // 보내기 전 내역: 보낼 줄(data/outbox.ts)에 있는 새 내역을 그 날짜의 달 목록·달력에 보이게 하는 표시용 내역.
@@ -32,6 +32,8 @@ export function toPendingEntry(item: OutboxItem): PendingEntry {
     paymentMethod: trimmed(input.paymentMethod),
     memo: trimmed(input.memo),
     merchant: trimmed(input.merchant),
+    // 몫을 담지 않은 줄(몫 칸이 생기기 전에 넣은 것)은 서버가 만들 때처럼 공용
+    owner: input.owner ?? DEFAULT_OWNER,
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: item.queuedAt,

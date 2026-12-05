@@ -3,12 +3,13 @@ import {
   type Category,
   type CategoryMap,
   type MonthEntry,
+  type Owner,
   type TransactionType,
 } from '@gagyeboo/shared/ledger'
 import { fromLiveRule } from './occurrence'
 import { countsInTotals } from './pending'
 
-// 내역 칸의 필터: 이번에 보는 달 안에서(이미 받은 그 달 내역을) 유형·분류·결제수단·반복으로 거른다.
+// 내역 칸의 필터: 이번에 보는 달 안에서(이미 받은 그 달 내역을) 유형·분류·결제수단·반복·사람(누구 몫)으로 거른다.
 // 목록과 달력이 같이 쓰고, 왼쪽 월 요약·분배·분류별 지출은 거르지 않는다.
 // 달을 바꿔도 그대로 두고, 저장하지 않는다(앱을 다시 열면 풀린다). 휴지통은 왼쪽 '휴지통'이 맡는다
 
@@ -23,6 +24,8 @@ export interface EntryFilter {
   payment: PaymentFilter
   /** 지금 있는 반복 항목에서 나온 내역만(예정 회차 포함). 연결만 남은 내역은 일반 내역으로 본다 */
   recurringOnly: boolean
+  /** 그 몫(진우·이서·공용)만. null이면 전체 */
+  owner: Owner | null
 }
 
 /** 아무것도 거르지 않는 필터. 앱을 열면 이것으로 시작한다 */
@@ -31,6 +34,7 @@ export const NO_FILTER: EntryFilter = {
   categoryId: null,
   payment: { kind: 'all' },
   recurringOnly: false,
+  owner: null,
 }
 
 /** 무엇이든 하나라도 걸려 있는지(필터 버튼의 점, 목록 위 요약 줄) */
@@ -39,7 +43,8 @@ export function isFiltering(filter: EntryFilter): boolean {
     filter.type !== null ||
     filter.categoryId !== null ||
     filter.payment.kind !== 'all' ||
-    filter.recurringOnly
+    filter.recurringOnly ||
+    filter.owner !== null
   )
 }
 
@@ -49,6 +54,7 @@ function matches(entry: MonthEntry, filter: EntryFilter, ruleIds: ReadonlySet<st
   if (filter.payment.kind === 'none' && entry.paymentMethod !== null) return false
   if (filter.payment.kind === 'label' && entry.paymentMethod !== filter.payment.label) return false
   if (filter.recurringOnly && !fromLiveRule(entry, ruleIds)) return false
+  if (filter.owner !== null && entry.owner !== filter.owner) return false
   return true
 }
 

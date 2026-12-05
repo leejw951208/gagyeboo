@@ -5,6 +5,7 @@ import {
   type DraftQuery,
   type DraftsApply,
   type IsoDate,
+  type Owner,
   type Transaction,
   type TransactionInput,
   type TransactionType,
@@ -30,6 +31,8 @@ export interface CreateCard {
   categoryId: string | null
   paymentMethod: string
   memo: string
+  /** 누구 몫. 이 기기에서 마지막으로 고른 몫으로 시작한다 */
+  owner: Owner
   /** 저장하려 할 때 빠진 것 */
   error: string | null
 }
@@ -69,8 +72,12 @@ export function draftQueries(messages: readonly ParsedMessage[]): DraftQuery[] {
   )
 }
 
-/** 해석 결과와 맞춰 본 결과(인식한 문자 순서대로)로 카드를 만든다 */
-export function buildCards(messages: readonly ParsedMessage[], lookups: readonly DraftLookup[]): DraftCard[] {
+/** 해석 결과와 맞춰 본 결과(인식한 문자 순서대로)로 카드를 만든다. 저장 카드의 몫은 owner로 시작한다 */
+export function buildCards(
+  messages: readonly ParsedMessage[],
+  lookups: readonly DraftLookup[],
+  owner: Owner,
+): DraftCard[] {
   let next = 0
   return messages.map((m, i): DraftCard => {
     const key = `m-${i}`
@@ -110,6 +117,7 @@ export function buildCards(messages: readonly ParsedMessage[], lookups: readonly
       categoryId: found.suggestedCategoryId,
       paymentMethod: m.paymentMethod ?? '',
       memo: '',
+      owner,
       error: null,
     }
   })
@@ -150,6 +158,7 @@ export function toApply(cards: readonly DraftCard[]): DraftsApply {
         paymentMethod: textOrNull(card.paymentMethod),
         memo: textOrNull(card.memo),
         merchant: textOrNull(card.merchant),
+        owner: card.owner,
       }
       body.create.push(input)
     } else if (card.kind === 'cancel' && card.original) {

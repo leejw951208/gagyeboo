@@ -10,6 +10,7 @@ const base: Omit<Transaction, 'id' | 'amount' | 'date' | 'memo'> = {
   categoryId: 'expense-1',
   paymentMethod: null,
   merchant: null,
+  owner: 'shared',
   createdAt: '',
   updatedAt: '',
   recurringRuleId: null,
@@ -26,8 +27,8 @@ describe('transactionsToCsv', () => {
       ],
       categories,
     )
-    expect(csv.startsWith('﻿날짜,구분,분류,금액,결제수단,가맹점,메모,지출 합계 제외\r\n')).toBe(true)
-    expect(csv).toContain('2026-11-02,지출,식비,3000,현금,,,\r\n2026-11-28,지출,식비,12000,,,"점심, 김밥",')
+    expect(csv.startsWith('﻿날짜,구분,분류,금액,사람,결제수단,가맹점,메모,지출 합계 제외\r\n')).toBe(true)
+    expect(csv).toContain('2026-11-02,지출,식비,3000,공용,현금,,,\r\n2026-11-28,지출,식비,12000,공용,,,"점심, 김밥",')
   })
 
   it('가맹점은 메모 앞 칸에 적는다(없으면 빈칸)', () => {
@@ -35,7 +36,21 @@ describe('transactionsToCsv', () => {
       [{ ...base, id: 'c', amount: 4500, date: '2026-12-03', memo: '라테', merchant: '스타벅스, 강남점' }],
       categories,
     )
-    expect(csv).toContain('2026-12-03,지출,식비,4500,,"스타벅스, 강남점",라테,\r\n')
+    expect(csv).toContain('2026-12-03,지출,식비,4500,공용,,"스타벅스, 강남점",라테,\r\n')
+  })
+
+  it('사람 칸에 몫의 이름표(진우·이서·공용)를 적는다', () => {
+    const csv = transactionsToCsv(
+      [
+        { ...base, id: 'j', amount: 1000, date: '2026-12-01', memo: null, owner: 'jinwoo' },
+        { ...base, id: 'i', amount: 2000, date: '2026-12-02', memo: null, owner: 'iseo' },
+        { ...base, id: 's', amount: 3000, date: '2026-12-03', memo: null, owner: 'shared' },
+      ],
+      categories,
+    )
+    expect(csv).toContain(
+      '2026-12-01,지출,식비,1000,진우,,,,\r\n2026-12-02,지출,식비,2000,이서,,,,\r\n2026-12-03,지출,식비,3000,공용,,,,\r\n',
+    )
   })
 
   it('수식으로 시작하는 메모는 무력화하고 따옴표는 이중으로 쓴다', () => {

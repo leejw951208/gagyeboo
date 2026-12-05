@@ -36,6 +36,7 @@ const entry = (id: string, patch: Partial<MonthEntry> = {}): MonthEntry => ({
   categoryId: dining.id,
   paymentMethod: null,
   merchant: null,
+  owner: 'shared',
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,
@@ -47,8 +48,8 @@ const entry = (id: string, patch: Partial<MonthEntry> = {}): MonthEntry => ({
 })
 
 const ruleIds = new Set(['r-live'])
-const lunch = entry('lunch', { amount: 12_000, paymentMethod: '신한카드' })
-const groceries = entry('groceries', { categoryId: food.id, amount: 30_000, paymentMethod: '현금' })
+const lunch = entry('lunch', { amount: 12_000, paymentMethod: '신한카드', owner: 'jinwoo' })
+const groceries = entry('groceries', { categoryId: food.id, amount: 30_000, paymentMethod: '현금', owner: 'iseo' })
 const cash = entry('cash', { amount: 8_000 })
 const savings = entry('savings', {
   categoryId: saving.id,
@@ -60,6 +61,7 @@ const savings = entry('savings', {
 const salary = entry('salary', {
   type: 'income',
   categoryId: pay.id,
+  owner: 'jinwoo',
   amount: 3_500_000,
   recurringRuleId: 'r-live',
   occurrenceDate: '2026-11-25',
@@ -88,6 +90,15 @@ describe('내역 필터', () => {
     expect(isFiltering({ ...NO_FILTER, payment: { kind: 'none' } })).toBe(true)
     expect(isFiltering({ ...NO_FILTER, payment: { kind: 'label', label: '현금' } })).toBe(true)
     expect(isFiltering({ ...NO_FILTER, recurringOnly: true })).toBe(true)
+    expect(isFiltering({ ...NO_FILTER, owner: 'shared' })).toBe(true)
+    expect(NO_FILTER.owner).toBeNull()
+  })
+
+  it('사람: 그 몫만(공용도 하나의 몫)', () => {
+    expect(ids({ owner: 'jinwoo' })).toEqual(['lunch', 'salary'])
+    expect(ids({ owner: 'iseo' })).toEqual(['groceries'])
+    expect(ids({ owner: 'shared' })).toEqual(['cash', 'savings', 'rule:r-live:2026-11-30', 'orphan'])
+    expect(ids({ owner: 'jinwoo', type: 'expense' })).toEqual(['lunch'])
   })
 
   it('유형: 지출 또는 수입만', () => {
@@ -140,6 +151,9 @@ describe('거른 내역 요약', () => {
       income: 3_500_000,
     })
     expect(filterSummary([], categories)).toEqual({ count: 0, expense: 0, income: 0 })
+    // 사람으로 거른 요약도 같은 규칙이다
+    const jinwoo = filterEntries(month, { ...NO_FILTER, owner: 'jinwoo' }, ruleIds)
+    expect(filterSummary(jinwoo, categories)).toEqual({ count: 2, expense: 12_000, income: 3_500_000 })
   })
 })
 

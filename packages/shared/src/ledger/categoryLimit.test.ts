@@ -30,6 +30,7 @@ function entry(
     paymentMethod: null,
     memo: null,
     merchant: null,
+    owner: 'shared',
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt,

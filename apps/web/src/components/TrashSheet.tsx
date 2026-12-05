@@ -4,6 +4,7 @@ import { useRestoreTransactions, useTrash } from '../data/queries'
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
 import { CategoryBadge } from './CategoryBadge'
+import { OwnerTag } from './OwnerTag'
 
 interface Props {
   categories: CategoryMap
@@ -70,6 +71,7 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
                     <CategoryBadge category={category} />
                     <span className="row-main">
                       <span className="row-category">{category?.name ?? '분류 없음'}</span>
+                      <OwnerTag owner={tx.owner} />
                       {fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>}
                     </span>
                     <span className="row-sub">

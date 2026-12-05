@@ -1,4 +1,11 @@
-import type { Category, CategoryMap, TransactionType } from '@gagyeboo/shared/ledger'
+import {
+  OWNERS,
+  OWNER_LABELS,
+  type Category,
+  type CategoryMap,
+  type Owner,
+  type TransactionType,
+} from '@gagyeboo/shared/ledger'
 import { useId } from 'react'
 import {
   categoryChoices,
@@ -24,6 +31,12 @@ const TYPES: { value: TransactionType | null; label: string }[] = [
   { value: 'income', label: '수입' },
 ]
 
+/** 사람(누구 몫) 고르기: 전체 다음 진우·이서·공용 */
+const OWNER_CHOICES: { value: Owner | null; label: string }[] = [
+  { value: null, label: '전체' },
+  ...OWNERS.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
+]
+
 // 결제수단 고르기 값. 라벨은 사용자가 적은 글이라 앞에 머리를 붙여 '모두'·'없음'과 겹치지 않게 한다
 const PAY_ALL = 'all'
 const PAY_NONE = 'none'
@@ -42,7 +55,7 @@ function paymentOf(value: string): PaymentFilter {
 }
 
 /**
- * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 반복만, 분류, 결제수단.
+ * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 반복만, 사람(전체·진우·이서·공용), 분류, 결제수단.
  * 고르는 즉시 목록·달력에 걸린다
  */
 export function EntryFilterBar({
@@ -95,6 +108,24 @@ export function EntryFilterBar({
           />
           <span>반복만</span>
         </label>
+      </div>
+      <div className="filter-line filter-owner-line">
+        <span id={`${name}-owner`} className="filter-label">
+          사람
+        </span>
+        <div className="filter-types filter-owners" role="radiogroup" aria-labelledby={`${name}-owner`}>
+          {OWNER_CHOICES.map((o) => (
+            <label key={o.label} className="filter-type">
+              <input
+                type="radio"
+                name={`${name}-owner-choice`}
+                checked={filter.owner === o.value}
+                onChange={() => onChange({ ...filter, owner: o.value })}
+              />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
       <div className="filter-line filter-selects">
         <select

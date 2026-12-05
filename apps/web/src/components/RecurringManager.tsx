@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useRemoveRule } from '../data/queries'
 import { fromLiveRule } from '../lib/occurrence'
 import { CategoryBadge } from './CategoryBadge'
+import { OwnerTag } from './OwnerTag'
 
 interface Props {
   rules: readonly RecurringRule[]
@@ -174,6 +175,7 @@ export function RecurringManager({
                           <CategoryBadge category={category} />
                           <span className="recurring-row-main">
                             <span className="recurring-name">{name}</span>
+                            <OwnerTag owner={values.owner} />
                             {ended && <span className="tag">끝남</span>}
                           </span>
                           <span className="recurring-row-sub">

@@ -23,6 +23,7 @@ import { summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
 import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
+import { DEFAULT_OWNER, OWNER_ERROR, isOwner, type Owner } from './owner.js'
 import {
   endMonthBefore,
   firstDateError,
@@ -196,12 +197,30 @@ const latestFirst = (a: Transaction, b: Transaction) =>
   (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
   (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
 
-/** 검증한 거래 입력. 가맹점까지 정해져 있다(null이면 없음) */
-type ValidInput = TransactionInput & { merchant: string | null }
+/** 검증한 반복 회차 내용. 몫까지 정해져 있다 */
+type ValidContent = RuleContent & { owner: Owner }
+
+/** 검증한 거래 입력. 가맹점(null이면 없음)과 몫까지 정해져 있다 */
+type ValidInput = TransactionInput & { merchant: string | null; owner: Owner }
+
+/** 입력에 빠진 칸(가맹점·몫)을 채울 지금 값. 새로 만들 때는 가맹점 없음·공용 */
+interface CurrentValues {
+  merchant: string | null
+  owner: Owner
+}
+
+const NEW_VALUES: CurrentValues = { merchant: null, owner: DEFAULT_OWNER }
 
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
   return trimmed === '' ? null : trimmed.slice(0, max)
+}
+
+/** 몫: 빠지면(undefined) current를 그대로 쓰고, 있으면 목록(OWNERS) 안의 값만 */
+function checkOwner(owner: unknown, current: Owner): Owner {
+  if (owner === undefined) return current
+  if (!isOwner(owner)) throw new LedgerError(OWNER_ERROR)
+  return owner
 }
 
 /** 매월 말일 반복은 매월만, 첫 날짜는 그달 말일 */
@@ -292,8 +311,15 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
   const load = () => store.load()
   const save = (state: LedgerState) => store.save(state)
 
-  /** 날짜를 뺀 내용 검증. 거래와 반복 회차가 같이 쓴다 */
-  function validateContent(state: LedgerState, input: RuleContent): RuleContent {
+  /**
+   * 날짜를 뺀 내용 검증. 거래와 반복 회차가 같이 쓴다.
+   * 몫은 입력에 없으면(몫 칸이 없는 예전 화면) currentOwner를 그대로 쓴다. 새로 만들 때는 공용
+   */
+  function validateContent(
+    state: LedgerState,
+    input: RuleContent,
+    currentOwner: Owner = DEFAULT_OWNER,
+  ): ValidContent {
     if (input.type !== 'income' && input.type !== 'expense') {
       throw new LedgerError('수입인지 지출인지 고르세요.')
     }
@@ -306,21 +332,23 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       categoryId: input.categoryId,
       paymentMethod: cleanText(input.paymentMethod, PAYMENT_MAX),
       memo: cleanText(input.memo, MEMO_MAX),
+      owner: checkOwner(input.owner, currentOwner),
     }
   }
 
   /**
-   * 거래 입력 검증. 가맹점은 입력에 없으면(undefined) current를 그대로 쓰고, 있으면 다듬는다(빈칸이면 null).
-   * 새로 만들 때는 current가 null이라 빠지면 null이 된다
+   * 거래 입력 검증. 가맹점·몫은 입력에 없으면(undefined) current의 값을 그대로 쓴다.
+   * 가맹점은 있으면 다듬는다(빈칸이면 null). 새로 만들 때는 current가 가맹점 없음·공용이라 빠지면 그 값이 된다
    */
   function validate(
     state: LedgerState,
     input: TransactionInput,
-    current: string | null = null,
+    current: CurrentValues = NEW_VALUES,
   ): ValidInput {
-    const content = validateContent(state, input)
+    const content = validateContent(state, input, current.owner)
     if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
-    const merchant = input.merchant === undefined ? current : cleanText(input.merchant, MERCHANT_MAX)
+    const merchant =
+      input.merchant === undefined ? current.merchant : cleanText(input.merchant, MERCHANT_MAX)
     return { ...content, date: input.date, merchant }
   }
 
@@ -428,13 +456,24 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     return orders.length > 0 ? Math.max(...orders) + 1 : 0
   }
 
-  /** 반복 항목 만들기 입력을 검증해 새 반복 항목을 만든다(상태에는 넣지 않는다) */
-  function newRule(state: LedgerState, input: NewRecurringInput, today: IsoDate): RecurringRule {
+  /**
+   * 반복 항목 만들기 입력을 검증해 새 반복 항목을 만든다(상태에는 넣지 않는다).
+   * 몫이 빠지면 currentOwner(새 반복은 공용, 반복으로 바꾸는 내역은 그 내역의 몫)
+   */
+  function newRule(
+    state: LedgerState,
+    input: NewRecurringInput,
+    today: IsoDate,
+    currentOwner: Owner = DEFAULT_OWNER,
+  ): RecurringRule {
     if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
       throw new LedgerError('반복 주기를 고르세요.')
     }
     // 가맹점은 반복 항목 내용에 두지 않는다
-    const { date: anchorDate, merchant: _merchant, ...content } = validate(state, input.transaction)
+    const { date: anchorDate, merchant: _merchant, ...content } = validate(state, input.transaction, {
+      merchant: null,
+      owner: currentOwner,
+    })
     const tooOld = firstDateError(anchorDate, today)
     if (tooOld) throw new LedgerError(tooOld)
     const monthEnd = input.monthEnd === true
@@ -489,7 +528,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     state: LedgerState,
     rule: RecurringRule,
     from: IsoDate,
-    content: RuleContent,
+    content: ValidContent,
     keepRecordedBy: IsoDate | null = null,
   ) {
     const stamp = now().toISOString()
@@ -870,10 +909,11 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (tx.recurringRuleId !== null && state.recurringRules.some((r) => r.id === tx.recurringRuleId)) {
         throw new LedgerError('이미 반복 내역이에요.')
       }
-      const rule = newRule(state, input, today)
+      // 몫이 빠지면(예전 화면) 그 내역의 몫을 그대로 반복 내용으로 쓴다
+      const rule = newRule(state, input, today, tx.owner)
       const { from: _from, ...content } = rule.values[0]
       // 그 내역의 가맹점은 고치기와 같은 규칙(빠지면 그대로, null이면 지움). 반복 내용에는 들어가지 않는다
-      const { merchant } = validate(state, input.transaction, tx.merchant)
+      const { merchant } = validate(state, input.transaction, tx)
       Object.assign(tx, content, {
         date: rule.anchorDate,
         merchant,
@@ -1006,7 +1046,12 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         )
         if (trashed) throw new LedgerError('이미 지워진 내역입니다.')
       }
-      const values = validate(state, input, stored?.merchant ?? null)
+      // 가맹점·몫이 빠지면 저장된 회차는 그 값, 예정 회차는 가맹점 없음·그 회차의 반복 몫(valuesAt)
+      const values = validate(
+        state,
+        input,
+        stored ?? { merchant: null, owner: valuesAt(rule, occurrenceDate).owner },
+      )
       const stamp = now().toISOString()
       if (stored) {
         Object.assign(stored, values, { updatedAt: stamp })
@@ -1036,7 +1081,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const rule = findRule(state, ruleId)
       assertOccurrence(rule, occurrenceDate)
-      applyFrom(state, rule, occurrenceDate, validateContent(state, content))
+      // 몫이 빠지면(예전 화면) 그 회차에 쓰던 몫을 그대로 둔다
+      const valid = validateContent(state, content, valuesAt(rule, occurrenceDate).owner)
+      applyFrom(state, rule, occurrenceDate, valid)
       await save(state)
       return rule
     },
@@ -1130,7 +1177,9 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         }
       }
       if (change.content) {
-        applyFrom(state, rule, next, validateContent(state, change.content), today)
+        // 몫이 빠지면(예전 화면) 다음 회차에 쓰던 몫을 그대로 둔다
+        const valid = validateContent(state, change.content, valuesAt(rule, next).owner)
+        applyFrom(state, rule, next, valid, today)
       }
       const previousEnd = rule.endMonth
       rule.endMonth = endMonth
@@ -1252,7 +1301,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
     /**
      * 내용을 고친다. 없는 내역은 not_found, 휴지통에 간 내역(과 계산한 예정 내역)은 고칠 수 없다.
-     * 가맹점이 빠진 입력(가맹점 칸이 없는 화면)은 가맹점을 그대로 두고, null이면 지운다
+     * 가맹점이 빠진 입력(가맹점 칸이 없는 화면)은 가맹점을 그대로 두고, null이면 지운다.
+     * 몫이 빠진 입력(몫 칸이 없는 예전 화면)도 몫을 그대로 둔다
      */
     async updateTransaction(id: string, input: TransactionInput): Promise<Transaction> {
       const state = await load()
@@ -1264,7 +1314,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const current = state.transactions[index]
       const tx: Transaction = {
         ...current,
-        ...validate(state, input, current.merchant),
+        ...validate(state, input, current),
         updatedAt: now().toISOString(),
       }
       state.transactions[index] = tx

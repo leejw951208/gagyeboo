@@ -32,6 +32,7 @@ const tx = (over: Partial<Transaction> = {}): Transaction => ({
   paymentMethod: null,
   memo: null,
   merchant: '스타벅스',
+  owner: 'shared',
   recurringRuleId: null,
   occurrenceDate: null,
   createdAt: 'x',
@@ -63,6 +64,7 @@ describe('초안 카드 만들기', () => {
     const cards = buildCards(
       [message(), message({ amount: 4_500, merchant: '이디야' })],
       [lookup({ suggestedCategoryId: 'c-dining', duplicates: [tx()] }), lookup()],
+      'shared',
     )
     expect(cards).toEqual([
       {
@@ -77,10 +79,18 @@ describe('초안 카드 만들기', () => {
         categoryId: 'c-dining',
         paymentMethod: '신한카드',
         memo: '',
+        owner: 'shared',
         error: null,
       },
       expect.objectContaining({ kind: 'create', checked: true, duplicate: false, categoryId: null, merchant: '이디야' }),
     ])
+  })
+
+  it('저장 카드의 누구 몫은 넘긴 처음 값(이 기기에서 마지막으로 고른 몫)으로 시작한다', () => {
+    const cards = buildCards([message(), message({ cancel: true })], [lookup(), lookup()], 'iseo')
+    expect(cards[0]).toMatchObject({ kind: 'create', owner: 'iseo' })
+    // 취소 카드는 새 내역을 만들지 않으므로 몫이 없다
+    expect(cards[1]).not.toHaveProperty('owner')
   })
 
   it('취소 문자는 새 내역을 만들지 않는 카드: 원래 내역을 찾았으면 체크해 두고, 못 찾았으면 저장할 것이 없다', () => {
@@ -88,6 +98,7 @@ describe('초안 카드 만들기', () => {
     const cards = buildCards(
       [message({ cancel: true }), message({ cancel: true, amount: 99_000 })],
       [lookup({ original: { action: 'trash', transaction: original } }), lookup()],
+      'shared',
     )
     expect(cards).toEqual([
       {
@@ -108,6 +119,7 @@ describe('초안 카드 만들기', () => {
     const cards = buildCards(
       [message({ amount: null, raw, merchant: null }), message({ merchant: '이디야' })],
       [lookup({ suggestedCategoryId: 'c-cafe' })],
+      'shared',
     )
     expect(cards[0]).toEqual({
       kind: 'unrecognized',
@@ -137,6 +149,7 @@ describe('저장', () => {
     categoryId: 'c-dining',
     paymentMethod: ' 신한카드 ',
     memo: '  ',
+    owner: 'shared',
     error: null,
     ...over,
   })
@@ -187,6 +200,7 @@ describe('저장', () => {
           paymentMethod: '신한카드',
           memo: null,
           merchant: '스타벅스',
+          owner: 'shared',
         },
       ],
       trash: ['t-trash'],
@@ -197,6 +211,10 @@ describe('저장', () => {
       paymentMethod: null,
       memo: '커피',
     })
+    // 카드마다 고른 몫을 담는다
+    expect(
+      toApply([create({ owner: 'jinwoo' }), create({ key: 'y', owner: 'iseo' })]).create.map((c) => c.owner),
+    ).toEqual(['jinwoo', 'iseo'])
   })
 
   it('체크한 저장 카드에 빠진 것이 있으면 그 카드에 알린다(금액 → 분류 → 날짜)', () => {

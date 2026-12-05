@@ -1,5 +1,6 @@
 import type { CategoryColor } from './categoryStyle.js'
 import type { IsoDate, YearMonth } from './date.js'
+import type { Owner } from './owner.js'
 
 // docs/features.md 5장 데이터 모델 초안을 따른다.
 // 화면과 서버가 함께 쓰는 장부 모양이다. API 응답도 이 모양으로 준다.
@@ -58,11 +59,18 @@ export interface TransactionInput {
    * 고칠 때 빠지면 그대로 두고(가맹점 칸이 없는 화면) null이면 지운다. 반복 항목 내용에는 들어가지 않는다
    */
   merchant?: string | null
+  /**
+   * 누구 몫(진우·이서·공용, owner.ts). 새로 만들 때 빠지면 공용,
+   * 고칠 때 빠지면 그대로 둔다(몫 칸이 없는 예전 화면). 반복 항목 내용에도 들어간다
+   */
+  owner?: Owner
 }
 
 export interface Transaction extends TransactionInput {
   /** 가맹점. 없으면 null(직접 적은 내역, 반복 회차, 옛 기록) */
   merchant: string | null
+  /** 누구 몫. 이미 있던 내역·옛 기록은 공용 */
+  owner: Owner
   id: string
   /** 반복 항목에서 만들어졌으면 그 반복 항목 id */
   recurringRuleId: string | null
@@ -120,6 +128,8 @@ export type RuleContent = Omit<TransactionInput, 'date' | 'merchant'>
 /** from 날짜의 회차부터 쓰는 내용. '이후 내역도 모두 바꾸기'를 하면 하나씩 늘어난다 */
 export interface RuleValues extends RuleContent {
   from: IsoDate
+  /** 이 내용으로 만드는 회차의 몫. 이미 있던 반복은 공용 */
+  owner: Owner
 }
 
 export interface RecurringRule {

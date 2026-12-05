@@ -1,7 +1,7 @@
-import type { CategoryMap, Transaction } from '@gagyeboo/shared/ledger'
+import { DEFAULT_OWNER, OWNER_LABELS, type CategoryMap, type Transaction } from '@gagyeboo/shared/ledger'
 
 const BOM = '﻿'
-const HEADER = ['날짜', '구분', '분류', '금액', '결제수단', '가맹점', '메모', '지출 합계 제외']
+const HEADER = ['날짜', '구분', '분류', '금액', '사람', '결제수단', '가맹점', '메모', '지출 합계 제외']
 
 /** 엑셀이 수식으로 읽지 않게 하고, 쉼표·따옴표·줄바꿈을 감싼다 */
 function cell(value: string | number): string {
@@ -21,6 +21,7 @@ export function transactionsToCsv(txs: readonly Transaction[], categories: Categ
         tx.type === 'income' ? '수입' : '지출',
         category?.name ?? '분류 없음',
         tx.amount,
+        OWNER_LABELS[tx.owner ?? DEFAULT_OWNER],
         tx.paymentMethod ?? '',
         tx.merchant ?? '',
         tx.memo ?? '',

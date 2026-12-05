@@ -1,5 +1,9 @@
-import { date, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { date, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { DEFAULT_OWNER, OWNERS } from '../../ledger/owner.js'
 import { categories, transactionType } from './categories.js'
+
+/** 누구 몫(진우·이서·공용). 값과 이름표는 ledger/owner.ts 한곳에 둔다. 내역과 반복 항목 내용이 같이 쓴다 */
+export const transactionOwner = pgEnum('transaction_owner', OWNERS)
 
 /**
  * 거래(수입·지출 1건). id와 시각은 장부 코어가 만든다. deleted_at이 있으면 휴지통이다.
@@ -22,6 +26,8 @@ export const transactions = pgTable(
     memo: text(),
     /** 가맹점(문자 붙여넣기 인식에서 찾은 것, 고칠 수 있음). 반복 항목 내용에는 두지 않는다 */
     merchant: text(),
+    /** 누구 몫. 이미 있던 내역은 공용으로 채워진다 */
+    owner: transactionOwner().notNull().default(DEFAULT_OWNER),
     recurringRuleId: uuid('recurring_rule_id'),
     /** 몇 번째 회차인지를 그 회차의 원래 날짜로 적는다 */
     occurrenceDate: date('occurrence_date', { mode: 'string' }),

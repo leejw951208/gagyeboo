@@ -40,6 +40,7 @@ function entry(createdAt: string, over: Partial<MonthEntry> = {}): MonthEntry {
     paymentMethod: null,
     memo: null,
     merchant: null,
+    owner: 'shared',
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt,

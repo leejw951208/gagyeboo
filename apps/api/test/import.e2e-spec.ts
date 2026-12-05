@@ -40,6 +40,7 @@ function oldLedger(): LedgerState {
   ): Transaction => ({
     paymentMethod: null,
     merchant: null,
+    owner: 'shared',
     memo: null,
     recurringRuleId: null,
     occurrenceDate: null,
@@ -50,7 +51,7 @@ function oldLedger(): LedgerState {
     id,
   })
   // 월세: 9·10월 두 회차로 끝난 반복. 10월부터 금액·분류가 바뀐 이력이 있다.
-  // 옛 브라우저 저장소에는 말일 여부(monthEnd) 칸이 없어 일부러 빼 둔다
+  // 옛 브라우저 저장소에는 말일 여부(monthEnd)·이력의 몫(owner) 칸이 없어 일부러 빼 둔다
   state.recurringRules.push({
     id: 'rule-rent',
     frequency: 'monthly',
@@ -78,7 +79,7 @@ function oldLedger(): LedgerState {
     updatedAt: stamp(3),
   } as RecurringRule)
   state.transactions.push(
-    // 서버에 붙기 전에는 가맹점이 없었지만, 있으면 그대로 옮긴다
+    // 서버에 붙기 전에는 가맹점·몫이 없었지만, 있으면 그대로 옮긴다
     tx('tx-lunch', {
       type: 'expense',
       amount: 12_000,
@@ -86,6 +87,7 @@ function oldLedger(): LedgerState {
       categoryId: 'expense-2',
       paymentMethod: '신한카드',
       merchant: '스타벅스',
+      owner: 'iseo',
     }),
     tx('tx-trashed', {
       type: 'expense',
@@ -188,9 +190,10 @@ describe('옛 기록 가져오기 API', () => {
       id: expect.stringMatching(UUID),
       // 옛 브라우저 저장소에는 말일 여부 칸이 없다. 말일 반복이 아닌 것으로 옮긴다
       monthEnd: false,
+      // 이력의 몫 칸도 없다. 공용으로 옮긴다
       values: [
-        { ...local.recurringRules[0].values[0], categoryId: id('주거·관리비') },
-        { ...local.recurringRules[0].values[1], categoryId: id('반려동물') },
+        { ...local.recurringRules[0].values[0], categoryId: id('주거·관리비'), owner: 'shared' },
+        { ...local.recurringRules[0].values[1], categoryId: id('반려동물'), owner: 'shared' },
       ],
     })
 
@@ -306,7 +309,7 @@ describe('옛 기록 가져오기 API', () => {
     }
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색·한도 칸 없음, 내역의 가맹점 칸 없음)도 옮긴다', async () => {
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden·아이콘·색·한도 칸 없음, 내역의 가맹점·몫 칸 없음)도 옮긴다', async () => {
     const { recurringRules: _r, allocations: _a, ...local } = oldLedger()
     const legacy = {
       ...local,
@@ -316,13 +319,14 @@ describe('옛 기록 가져오기 API', () => {
       })),
       transactions: local.transactions
         .filter((t) => t.recurringRuleId === null)
-        .map(({ recurringRuleId: _rid, occurrenceDate: _o, merchant: _m, ...t }) => t),
+        .map(({ recurringRuleId: _rid, occurrenceDate: _o, merchant: _m, owner: _w, ...t }) => t),
     }
     const res = await http().post('/api/import').send(legacy).expect(201)
     expect(res.body).toEqual({ categories: 18, transactions: 3, recurringRules: 0, allocations: 0 })
     expect((await entries('2026-11')).map((t) => t.amount)).toEqual([12_000, 3_000_000])
-    // 가맹점 칸이 없던 내역은 가맹점 없음(null)
+    // 가맹점 칸이 없던 내역은 가맹점 없음(null), 몫 칸이 없던 내역은 공용
     expect((await db.select().from(transactions)).every((t) => t.merchant === null)).toBe(true)
+    expect((await db.select().from(transactions)).every((t) => t.owner === 'shared')).toBe(true)
     // 아이콘·색 칸이 없던 분류는 기본 모양(null), 한도 칸이 없던 분류는 한도 없음(null)
     expect((await categories()).every((c) => c.icon === null && c.color === null)).toBe(true)
     expect((await categories()).every((c) => c.monthlyLimit === null)).toBe(true)

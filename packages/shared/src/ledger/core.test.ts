@@ -17,9 +17,11 @@ import type {
   LedgerState,
   RecurringRule,
   RuleContent,
+  RuleValues,
   Transaction,
   TransactionInput,
 } from './types.js'
+import type { Owner } from './owner.js'
 
 // 화면 저장소(apps/web/src/data/localLedger.ts)와 같은 기본 분류 id. 아래 테스트가 'expense-2' 같은 id를 쓴다
 const categoryId = (type: 'income' | 'expense', index: number) => `${type}-${index + 1}`
@@ -1377,6 +1379,7 @@ describe('이 회차만 건너뛰기', () => {
       paymentMethod: null,
       memo: '월급',
       merchant: null,
+      owner: 'shared',
       recurringRuleId: rule.id,
       occurrenceDate: '2027-02-25',
       createdAt: skipped.deletedAt,
@@ -1794,6 +1797,19 @@ describe('옛 기록 가져오기', () => {
     expect(saved.slice(1).every((t) => t.merchant === null)).toBe(true)
   })
 
+  it('몫 칸이 없는 옛 내역·반복 이력은 공용으로, 고른 몫은 그대로 가져온다', async () => {
+    const local = await oldLedger()
+    for (const t of local.transactions) delete (t as Partial<Transaction>).owner
+    for (const r of local.recurringRules) for (const v of r.values) delete (v as Partial<RuleValues>).owner
+    local.transactions[0] = { ...local.transactions[0], owner: 'iseo' }
+    local.recurringRules[0].values[1] = { ...local.recurringRules[0].values[1], owner: 'jinwoo' }
+    await serverLedger().importState(local)
+    const saved = server.state!
+    expect(saved.transactions[0].owner).toBe('iseo')
+    expect(saved.transactions.slice(1).every((t) => t.owner === 'shared')).toBe(true)
+    expect(saved.recurringRules[0].values.map((v) => v.owner)).toEqual(['shared', 'jinwoo'])
+  })
+
   it('말일 여부(monthEnd)가 없는 옛 반복은 말일 반복이 아닌 것으로 가져온다', async () => {
     const local = await oldLedger()
     for (const rule of local.recurringRules) delete (rule as Partial<RecurringRule>).monthEnd
@@ -1937,6 +1953,8 @@ describe('옛 기록 가져오기', () => {
       ['반복 이력을 확인하세요.', (s) => s.recurringRules[0].values.reverse()],
       ['반복 이력을 확인하세요.', (s) => (s.recurringRules[0].values[0].from = '2026-09-26')],
       ['금액을 1원 이상 정수로 입력하세요.', (s) => (s.recurringRules[0].values[1].amount = 0)],
+      ['누구 몫인지 고르세요.', (s) => (s.transactions[0].owner = 'mom' as Owner)],
+      ['누구 몫인지 고르세요.', (s) => (s.recurringRules[0].values[1].owner = '진우' as Owner)],
       ['같은 id가 여러 번 있어요.', (s) => s.recurringRules.push(copy(s.recurringRules[0]))],
       ['기록 시각을 확인하세요.', (s) => (s.recurringRules[0].updatedAt = 'nope')],
       ['분배 달을 확인하세요.', (s) => (s.allocations[0].from = '2026-13')],
@@ -2097,6 +2115,211 @@ describe('가맹점', () => {
       today,
     )
     expect(store.state!.transactions.find((t) => t.id === other.id)?.merchant).toBeNull()
+  })
+})
+
+describe('누구 몫', () => {
+  const today = '2026-11-29'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    let clock = 0
+    store = new MemoryStore()
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-09-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  const content = (patch: Partial<RuleContent> = {}): RuleContent => ({
+    type: 'income',
+    amount: 3_500_000,
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+    ...patch,
+  })
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+  const OWNER_ERROR = { message: '누구 몫인지 고르세요.', kind: 'invalid' }
+  const ownersOf = (ruleId: string) =>
+    store
+      .state!.transactions.filter((t) => t.recurringRuleId === ruleId)
+      .map((t) => [t.occurrenceDate, t.owner])
+
+  it('새 내역은 고른 몫으로 만들고, 빠지면 공용이다. 목록 밖 값은 막는다', async () => {
+    expect((await ledger.createTransaction(lunch)).owner).toBe('shared')
+    expect((await ledger.createTransaction({ ...lunch, owner: 'jinwoo' })).owner).toBe('jinwoo')
+    expect((await ledger.createTransaction({ ...lunch, owner: 'iseo' })).owner).toBe('iseo')
+    const before = copy(store.state)
+    for (const bad of ['mom', '진우', '', null]) {
+      expect(await failure(ledger.createTransaction({ ...lunch, owner: bad as Owner }))).toEqual(OWNER_ERROR)
+    }
+    expect(store.state).toEqual(before)
+  })
+
+  it('고칠 때 몫이 빠지면(예전 화면) 그대로 두고, 있으면 바꾼다', async () => {
+    const tx = await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    const kept = await ledger.updateTransaction(tx.id, { ...lunch, amount: 15_000 })
+    expect(kept).toMatchObject({ amount: 15_000, owner: 'iseo' })
+    const changed = await ledger.updateTransaction(tx.id, { ...lunch, owner: 'shared' })
+    expect(changed.owner).toBe('shared')
+    expect(await failure(ledger.updateTransaction(tx.id, { ...lunch, owner: 'x' as Owner }))).toEqual(OWNER_ERROR)
+    expect((await ledger.listTransactions('2026-11'))[0].owner).toBe('shared')
+  })
+
+  it('반복 항목도 몫을 갖고, 채운 회차·예정 회차·건너뛴 회차는 그 몫을 따른다', async () => {
+    const shared = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, memo: '생활비' } },
+      today,
+    )
+    expect(shared.values[0].owner).toBe('shared')
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, owner: 'jinwoo' } },
+      today,
+    )
+    expect(rule.values[0]).toMatchObject({ from: '2026-09-25', owner: 'jinwoo' })
+    expect(store.state!.recurringRules[1].values[0].owner).toBe('jinwoo')
+    // 날짜가 지난 회차(9·10·11월)는 바로 채워진다
+    expect(ownersOf(rule.id)).toEqual([
+      ['2026-09-25', 'jinwoo'],
+      ['2026-10-25', 'jinwoo'],
+      ['2026-11-25', 'jinwoo'],
+    ])
+    expect(ownersOf(shared.id).every(([, owner]) => owner === 'shared')).toBe(true)
+    const december = await ledger.listMonthEntries('2026-12', today)
+    expect(december.find((e) => e.recurringRuleId === rule.id)).toMatchObject({ planned: true, owner: 'jinwoo' })
+    expect((await ledger.skipOccurrence(rule.id, '2027-01-25')).owner).toBe('jinwoo')
+    // 서버가 다음 날 채우는 회차(runRecurring)도 같다
+    await ledger.runRecurring('2026-12-25')
+    expect(ownersOf(rule.id).at(-1)).toEqual(['2026-12-25', 'jinwoo'])
+    expect(
+      await failure(
+        ledger.createRecurringRule(
+          { frequency: 'monthly', endMonth: null, transaction: { ...salary, owner: 'mom' as Owner } },
+          today,
+        ),
+      ),
+    ).toEqual(OWNER_ERROR)
+  })
+
+  it("'이후 모두'로 그 회차부터 몫을 바꾼다. 지난 회차는 그대로, 몫이 빠지면 그 회차의 몫을 그대로 둔다", async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, owner: 'jinwoo' } },
+      today,
+    )
+    const changed = await ledger.updateFromOccurrence(rule.id, '2026-10-25', content({ owner: 'iseo' }))
+    expect(changed.values.map((v) => [v.from, v.owner])).toEqual([
+      ['2026-09-25', 'jinwoo'],
+      ['2026-10-25', 'iseo'],
+    ])
+    expect(ownersOf(rule.id)).toEqual([
+      ['2026-09-25', 'jinwoo'],
+      ['2026-10-25', 'iseo'],
+      ['2026-11-25', 'iseo'],
+    ])
+    expect((await ledger.listMonthEntries('2026-12', today))[0]).toMatchObject({ planned: true, owner: 'iseo' })
+    // 몫 칸이 없는 예전 화면의 '이후 모두'(금액만 바꿈)는 그 회차에 쓰던 몫을 그대로 쓴다
+    const amountOnly = await ledger.updateFromOccurrence(rule.id, '2026-11-25', content({ amount: 3_600_000 }))
+    expect(amountOnly.values.at(-1)).toMatchObject({ from: '2026-11-25', amount: 3_600_000, owner: 'iseo' })
+    expect(
+      await failure(ledger.updateFromOccurrence(rule.id, '2026-11-25', content({ owner: 'x' as Owner }))),
+    ).toEqual(OWNER_ERROR)
+  })
+
+  it("'이 내역만'은 그 회차의 몫만 바꾼다. 빠지면 저장된 회차는 그 몫, 예정 회차는 반복의 몫", async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, owner: 'jinwoo' } },
+      today,
+    )
+    const october = await ledger.saveOccurrence(rule.id, '2026-10-25', {
+      ...salary,
+      date: '2026-10-25',
+      owner: 'shared',
+    })
+    expect(october.owner).toBe('shared')
+    const memoOnly = await ledger.saveOccurrence(rule.id, '2026-10-25', {
+      ...salary,
+      date: '2026-10-25',
+      memo: '월급(10월)',
+    })
+    expect(memoOnly).toMatchObject({ memo: '월급(10월)', owner: 'shared' })
+    // 아직 저장되지 않은 예정 회차를 몫 없이 미리 고치면 그 회차의 반복 몫(valuesAt)을 쓴다
+    const december = await ledger.saveOccurrence(rule.id, '2026-12-25', { ...salary, date: '2026-12-25' })
+    expect(december.owner).toBe('jinwoo')
+    expect(ownersOf(rule.id)).toEqual([
+      ['2026-09-25', 'jinwoo'],
+      ['2026-10-25', 'shared'],
+      ['2026-11-25', 'jinwoo'],
+      ['2026-12-25', 'jinwoo'],
+    ])
+    expect(store.state!.recurringRules[0].values.map((v) => v.owner)).toEqual(['jinwoo'])
+  })
+
+  it('반복 항목 화면에서 고치면 다음 회차부터 몫이 바뀌고, 몫이 빠진 내용은 다음 회차의 몫을 그대로 둔다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...salary, owner: 'jinwoo' } },
+      today,
+    )
+    const updated = await ledger.updateRule(rule.id, { content: content({ owner: 'iseo' }), endMonth: null }, today)
+    expect(updated.values.map((v) => [v.from, v.owner])).toEqual([
+      ['2026-09-25', 'jinwoo'],
+      ['2026-12-25', 'iseo'],
+    ])
+    expect(ownersOf(rule.id).map(([, owner]) => owner)).toEqual(['jinwoo', 'jinwoo', 'jinwoo'])
+    const kept = await ledger.updateRule(rule.id, { content: content({ amount: 3_700_000 }), endMonth: null }, today)
+    expect(kept.values.at(-1)).toMatchObject({ from: '2026-12-25', amount: 3_700_000, owner: 'iseo' })
+  })
+
+  it('일반 내역을 반복으로 바꾸면 몫이 반복 내용이 된다. 빠지면 그 내역의 몫을 그대로 쓴다', async () => {
+    const tx = await ledger.createTransaction({ ...salary, date: '2026-11-25', owner: 'iseo' })
+    const input = { frequency: 'monthly' as const, endMonth: null, transaction: { ...salary, date: '2026-11-25' } }
+    const rule = await ledger.makeRecurring(tx.id, input, today)
+    expect(rule.values[0].owner).toBe('iseo')
+    expect(store.state!.transactions.find((t) => t.id === tx.id)?.owner).toBe('iseo')
+    expect((await ledger.listMonthEntries('2026-12', today))[0]).toMatchObject({ planned: true, owner: 'iseo' })
+
+    const other = await ledger.createTransaction({ ...salary, date: '2026-11-20' })
+    const picked = await ledger.makeRecurring(
+      other.id,
+      { ...input, transaction: { ...salary, date: '2026-11-20', owner: 'jinwoo' } },
+      today,
+    )
+    expect(picked.values[0].owner).toBe('jinwoo')
+    expect(store.state!.transactions.find((t) => t.id === other.id)?.owner).toBe('jinwoo')
+  })
+
+  it('붙여넣기 한 번에 저장은 초안마다 고른 몫으로 만들고, 빠지면 공용이다', async () => {
+    const created = await ledger.applyDrafts({
+      create: [
+        { ...lunch, owner: 'jinwoo' },
+        { ...lunch, amount: 5_000 },
+      ],
+      trash: [],
+      reduce: [],
+    })
+    expect(created.map((t) => t.owner)).toEqual(['jinwoo', 'shared'])
+    const before = copy(store.state)
+    expect(
+      await failure(
+        ledger.applyDrafts({ create: [lunch, { ...lunch, owner: 'x' as Owner }], trash: [], reduce: [] }),
+      ),
+    ).toEqual(OWNER_ERROR)
+    expect(store.state).toEqual(before)
   })
 })
 

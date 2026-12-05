@@ -308,6 +308,57 @@ describe('서버 장부 저장소', () => {
     expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
   })
 
+  it('내역·반복 이력의 몫을 저장하고 다시 읽는다. 몫만 바꿔도 그 줄을 쓰고 다른 줄은 그대로', async () => {
+    const food = await categoryNamed('식비')
+    const pay = await categoryNamed('급여', 'income')
+    const mine = await service.run((l) => l.createTransaction({ ...lunch(food.id), owner: 'jinwoo' }))
+    const other = await service.run((l) => l.createTransaction(lunch(food.id, '2026-11-27')))
+    const txRows = () =>
+      query<{ id: string; xmin: string; owner: string }>(
+        `select id, xmin::text as xmin, owner::text as owner from transactions order by id`,
+      )
+    const before = await txRows()
+    expect(before.find((r) => r.id === mine.id)?.owner).toBe('jinwoo')
+    expect(before.find((r) => r.id === other.id)?.owner).toBe('shared')
+
+    // 몫만 바꾼다(나머지 내용은 그대로)
+    await service.run((l) => l.updateTransaction(mine.id, { ...lunch(food.id), owner: 'iseo' }))
+    const after = await txRows()
+    expect(after.find((r) => r.id === mine.id)?.owner).toBe('iseo')
+    expect(after.filter((row, i) => row.xmin !== before[i].xmin).map((r) => r.id)).toEqual([mine.id])
+    expect((await service.run((l) => l.listMonthEntries('2026-11', today))).map((e) => [e.id, e.owner])).toEqual(
+      expect.arrayContaining([
+        [mine.id, 'iseo'],
+        [other.id, 'shared'],
+      ]),
+    )
+
+    const rule = await monthly({ ...salary(pay.id, '2026-10-25'), owner: 'jinwoo' })
+    const values = () =>
+      query(
+        `select "from"::text as "from", owner::text as owner from recurring_rule_values
+         where rule_id = '${rule.id}' order by "from"`,
+      )
+    expect(await values()).toEqual([{ from: '2026-10-25', owner: 'jinwoo' }])
+    // '이후 모두'로 몫만 바꾸면 이력 줄이 하나 늘고, 저장된 이후 회차의 몫도 DB에서 바뀐다
+    const { date: _date, ...content } = salary(pay.id, '2026-11-25')
+    const updated = await service.run((l) => l.updateFromOccurrence(rule.id, '2026-11-25', { ...content, owner: 'iseo' }))
+    expect(await values()).toEqual([
+      { from: '2026-10-25', owner: 'jinwoo' },
+      { from: '2026-11-25', owner: 'iseo' },
+    ])
+    expect(
+      await query(
+        `select occurrence_date::text as d, owner::text as owner from transactions
+         where recurring_rule_id = '${rule.id}' order by occurrence_date`,
+      ),
+    ).toEqual([
+      { d: '2026-10-25', owner: 'jinwoo' },
+      { d: '2026-11-25', owner: 'iseo' },
+    ])
+    expect(await service.run((l) => l.listRecurringRules())).toEqual([updated])
+  })
+
   it('저장은 달라진 줄만 쓴다: 다른 내역을 더해도 기존 내역·분류 줄은 그대로', async () => {
     const food = await categoryNamed('식비')
     const first = await service.run((l) => l.createTransaction(lunch(food.id)))

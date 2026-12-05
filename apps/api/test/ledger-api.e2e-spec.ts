@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ArgumentsHost, INestApplication } from '@nestjs/common'
-import { categories, transactions } from '@gagyeboo/shared'
+import { categories, recurringRuleValues, transactions } from '@gagyeboo/shared'
 import type {
   Allocation,
   AllocationGroupInput,
@@ -89,6 +89,7 @@ describe('장부 API', () => {
         paymentMethod: '신한카드',
         memo: null,
         merchant: null,
+        owner: 'shared',
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: tx.createdAt,
@@ -238,6 +239,48 @@ describe('장부 API', () => {
         400,
         '가맹점을 확인하세요.',
       )
+    })
+
+    it('몫은 DB에 저장한다. 빠지면 공용, 고치기 본문에 없으면 그대로, 목록 밖이면 400 누구 몫인지 고르세요.', async () => {
+      const dining = await categoryId('외식')
+      const tx = await addTransaction({ ...lunch(dining), owner: 'jinwoo' })
+      expect(tx.owner).toBe('jinwoo')
+      const stored = async () =>
+        (await db.select({ owner: transactions.owner }).from(transactions).where(eq(transactions.id, tx.id)))[0].owner
+      expect(await stored()).toBe('jinwoo')
+      expect((await entries('2026-11'))[0].owner).toBe('jinwoo')
+      // 몫 칸이 없는 화면(예전 화면)의 고치기는 몫을 건드리지 않는다
+      const kept: Transaction = (
+        await http().patch(`/api/transactions/${tx.id}`).send({ ...lunch(dining), amount: 15_000 }).expect(200)
+      ).body
+      expect(kept).toMatchObject({ amount: 15_000, owner: 'jinwoo' })
+      expect(await stored()).toBe('jinwoo')
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), owner: 'iseo' })
+        .expect(200)
+      expect(await stored()).toBe('iseo')
+      // 몫을 보내지 않은 새 내역은 공용
+      const plain = await addTransaction(lunch(dining))
+      expect(plain.owner).toBe('shared')
+      expect(
+        (await db.select({ owner: transactions.owner }).from(transactions).where(eq(transactions.id, plain.id)))[0]
+          .owner,
+      ).toBe('shared')
+      for (const bad of ['mom', '진우', null]) {
+        await fails(
+          http().post('/api/transactions').send({ ...lunch(dining), owner: bad }),
+          400,
+          '누구 몫인지 고르세요.',
+        )
+        await fails(
+          http().patch(`/api/transactions/${tx.id}`).send({ ...lunch(dining), owner: bad }),
+          400,
+          '누구 몫인지 고르세요.',
+        )
+      }
+      expect(await stored()).toBe('iseo')
+      expect(await db.$count(transactions)).toBe(2)
     })
 
     it('없는 내역은 고치거나 지우면 404, 휴지통 내역은 고치면 400·지우면 204', async () => {
@@ -486,6 +529,18 @@ describe('장부 API', () => {
         expect(await snapshot()).toEqual(before)
       }
       await http().post('/api/transactions/apply').set('content-type', 'text/plain').send('{}').expect(415)
+    })
+
+    it('한 번에 저장의 초안마다 고른 몫을 DB에 저장한다. 빠지면 공용, 목록 밖이면 400', async () => {
+      const dining = await categoryId('외식')
+      const created: Transaction[] = (
+        await apply({ create: [coffee(dining, { owner: 'iseo' }), coffee(dining, { amount: 3_000 })] }).expect(201)
+      ).body
+      expect(created.map((t) => t.owner)).toEqual(['iseo', 'shared'])
+      const rows = await db.select({ id: transactions.id, owner: transactions.owner }).from(transactions)
+      expect(created.map((t) => rows.find((r) => r.id === t.id)?.owner)).toEqual(['iseo', 'shared'])
+      await fails(apply({ create: [coffee(dining, { owner: 'x' as 'iseo' })] }), 400, '누구 몫인지 고르세요.')
+      expect(await db.$count(transactions)).toBe(2)
     })
   })
 
@@ -757,6 +812,98 @@ describe('장부 API', () => {
       expect(await valueRows(other.id)).toEqual([at('2026-10-10', 3_500_000), at('2027-03-10', 1)])
     })
 
+    it('반복 항목의 몫: 만들기·이후 모두·이 내역만·반복 고치기가 DB에 저장되고, 회차는 그 회차 날짜의 몫을 따른다', async () => {
+      const ownerRows = async (ruleId: string) =>
+        (
+          await db.execute(
+            sql`select "from"::text as "from", owner::text as owner from recurring_rule_values
+                where rule_id = ${ruleId} order by "from"`,
+          )
+        ).rows
+      const occurrenceOwners = async (ruleId: string) =>
+        (
+          await db.execute(
+            sql`select occurrence_date::text as occurrence_date, owner::text as owner from transactions
+                where recurring_rule_id = ${ruleId} order by occurrence_date`,
+          )
+        ).rows
+      // 몫을 보내지 않은 반복(beforeEach)은 공용
+      expect(rule.values[0].owner).toBe('shared')
+      expect(await ownerRows(rule.id)).toEqual([{ from: '2026-09-25', owner: 'shared' }])
+
+      const jinwoo: RecurringRule = (
+        await http()
+          .post(rules())
+          .send({ frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2026-10-10', owner: 'jinwoo' } })
+          .expect(201)
+      ).body
+      expect(jinwoo.values[0].owner).toBe('jinwoo')
+      expect(await ownerRows(jinwoo.id)).toEqual([{ from: '2026-10-10', owner: 'jinwoo' }])
+      // 채운 회차(10·11월)와 예정 회차(12월)가 진우 몫
+      expect(await occurrenceOwners(jinwoo.id)).toEqual([
+        { occurrence_date: '2026-10-10', owner: 'jinwoo' },
+        { occurrence_date: '2026-11-10', owner: 'jinwoo' },
+      ])
+      const ofJinwoo = async (month: string) => (await entries(month)).filter((e) => e.recurringRuleId === jinwoo.id)
+      expect(await ofJinwoo('2026-12')).toEqual([expect.objectContaining({ planned: true, owner: 'jinwoo' })])
+
+      // 이 내역만: 11월 회차만 공용으로
+      await http()
+        .put(rules(`/${jinwoo.id}/occurrences/2026-11-10`))
+        .send({ ...salary(), date: '2026-11-10', owner: 'shared' })
+        .expect(200)
+      // 이후 모두: 2027-01 회차부터 이서 몫(그 앞은 그대로)
+      const changed: RecurringRule = (
+        await http()
+          .put(rules(`/${jinwoo.id}/from/2027-01-10`))
+          .send({ ...content(), owner: 'iseo' })
+          .expect(200)
+      ).body
+      expect(changed.values.map((v) => [v.from, v.owner])).toEqual([
+        ['2026-10-10', 'jinwoo'],
+        ['2027-01-10', 'iseo'],
+      ])
+      expect(await ownerRows(jinwoo.id)).toEqual([
+        { from: '2026-10-10', owner: 'jinwoo' },
+        { from: '2027-01-10', owner: 'iseo' },
+      ])
+      expect(await occurrenceOwners(jinwoo.id)).toEqual([
+        { occurrence_date: '2026-10-10', owner: 'jinwoo' },
+        { occurrence_date: '2026-11-10', owner: 'shared' },
+      ])
+      expect(await ofJinwoo('2026-12')).toEqual([expect.objectContaining({ owner: 'jinwoo' })])
+      expect(await ofJinwoo('2027-02')).toEqual([expect.objectContaining({ owner: 'iseo' })])
+      // 반복 고치기의 내용에 몫이 없으면(예전 화면) 다음 회차의 몫을 그대로 둔다
+      await http()
+        .patch(rules(`/${jinwoo.id}`))
+        .send({ content: { ...content(), amount: 1_000 }, endMonth: null })
+        .expect(200)
+      expect(await ownerRows(jinwoo.id)).toEqual([
+        { from: '2026-10-10', owner: 'jinwoo' },
+        { from: '2026-12-10', owner: 'jinwoo' },
+      ])
+      // 날짜가 되어 서버가 채운 회차도 그 몫(DB에서 다시 읽어도)
+      today = '2026-12-11'
+      expect(await ofJinwoo('2026-12')).toEqual([expect.objectContaining({ planned: false, owner: 'jinwoo' })])
+      expect((await occurrenceOwners(jinwoo.id)).at(-1)).toEqual({ occurrence_date: '2026-12-10', owner: 'jinwoo' })
+      expect(
+        (await db.select({ owner: recurringRuleValues.owner }).from(recurringRuleValues)).map((r) => r.owner).sort(),
+      ).toEqual(['jinwoo', 'jinwoo', 'shared'])
+
+      await fails(
+        http().put(rules(`/${jinwoo.id}/from/2027-01-10`)).send({ ...content(), owner: 'mom' }),
+        400,
+        '누구 몫인지 고르세요.',
+      )
+      await fails(
+        http()
+          .post(rules())
+          .send({ frequency: 'monthly', endMonth: null, transaction: { ...salary(), owner: 'mom' } }),
+        400,
+        '누구 몫인지 고르세요.',
+      )
+    })
+
     it('삭제 미리보기와 삭제: 그 회차부터 끝나고 저장된 이후 내역은 휴지통으로', async () => {
       expect(
         (await http().get(rules(`/${rule.id}/occurrences/2026-10-25/delete-preview`)).expect(200)).body,
@@ -911,6 +1058,7 @@ describe('장부 API', () => {
           paymentMethod: null,
           memo: '월급',
           merchant: null,
+          owner: 'shared',
           recurringRuleId: rule.id,
           occurrenceDate: '2026-12-25',
           createdAt: expect.any(String),

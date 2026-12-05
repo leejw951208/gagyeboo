@@ -88,6 +88,20 @@ describe('거래 입력', () => {
     }
   })
 
+  it('몫은 빠지면 빠진 채로 둔다(새 내역은 공용, 고치기는 그대로: 장부 코어 몫). 진우·이서·공용만 받는다', () => {
+    expect(transactionInputSchema.parse(lunch)).not.toHaveProperty('owner')
+    for (const owner of ['jinwoo', 'iseo', 'shared']) {
+      expect(transactionInputSchema.parse({ ...lunch, owner }).owner).toBe(owner)
+      expect(newTransactionSchema.parse({ ...lunch, owner }).owner).toBe(owner)
+    }
+    for (const bad of ['mom', '진우', 'Jinwoo', '', null, 1]) {
+      expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, owner: bad })), String(bad)).toBe(
+        '누구 몫인지 고르세요.',
+      )
+      expect(firstMessage(newTransactionSchema.safeParse({ ...lunch, owner: bad }))).toBe('누구 몫인지 고르세요.')
+    }
+  })
+
   it('새 내역 만들기는 화면이 정한 id(uuid)를 선택으로 받는다. 고치기 본문(거래 입력)은 id를 받지 않는다', () => {
     const id = '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21'
     expect(newTransactionSchema.parse({ ...lunch, id })).toEqual({ ...lunch, id })
@@ -112,6 +126,13 @@ describe('거래 입력', () => {
     expect(ruleContentSchema.parse(content)).toEqual(content)
     expect(ruleContentSchema.safeParse(lunch).success).toBe(false)
     expect(ruleContentSchema.safeParse({ ...content, merchant: null }).success).toBe(false)
+  })
+
+  it('회차 내용에는 몫이 있다(빠지면 빠진 채로)', () => {
+    const { date: _d, ...content } = lunch
+    expect(ruleContentSchema.parse(content)).not.toHaveProperty('owner')
+    expect(ruleContentSchema.parse({ ...content, owner: 'jinwoo' }).owner).toBe('jinwoo')
+    expect(firstMessage(ruleContentSchema.safeParse({ ...content, owner: 'mom' }))).toBe('누구 몫인지 고르세요.')
   })
 })
 
@@ -179,6 +200,10 @@ describe('붙여넣기 초안 한 번에 저장', () => {
     expect(applyDraftsSchema.parse({ create: [{ ...lunch, merchant: '스타벅스' }] }).create[0].merchant).toBe(
       '스타벅스',
     )
+    expect(applyDraftsSchema.parse({ create: [{ ...lunch, owner: 'iseo' }] }).create[0].owner).toBe('iseo')
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: [{ ...lunch, owner: 'x' }] }))).toBe(
+      '누구 몫인지 고르세요.',
+    )
   })
 
   it('저장할 것이 없거나 목록마다 50건을 넘거나 모양이 틀리면 막는다', () => {
@@ -222,6 +247,20 @@ describe('반복 입력', () => {
         newRecurringRuleSchema.safeParse({ frequency: 'monthly', endMonth: '2026-13', transaction: lunch }),
       ),
     ).toBe('날짜를 확인하세요.')
+  })
+
+  it('반복 만들기·고치기의 내용에 몫을 담는다', () => {
+    const { date: _d, ...content } = lunch
+    expect(
+      newRecurringRuleSchema.parse({ frequency: 'monthly', transaction: { ...lunch, owner: 'jinwoo' } }).transaction
+        .owner,
+    ).toBe('jinwoo')
+    expect(
+      firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'monthly', transaction: { ...lunch, owner: 'x' } })),
+    ).toBe('누구 몫인지 고르세요.')
+    expect(
+      updateRecurringRuleSchema.parse({ content: { ...content, owner: 'iseo' }, endMonth: null }).content?.owner,
+    ).toBe('iseo')
   })
 
   it('반복 고치기는 내용과 종료를 모두 보내야 한다(종료가 모르게 사라지지 않게)', () => {
@@ -287,6 +326,7 @@ describe('옛 기록 가져오기', () => {
     categoryId: 'expense-1',
     id: 'old-1',
     merchant: '스타벅스',
+    owner: 'iseo',
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: stamp,
@@ -299,7 +339,17 @@ describe('옛 기록 가져오기', () => {
     anchorDate: '2026-09-25',
     endMonth: null,
     monthEnd: false,
-    values: [{ from: '2026-09-25', type: 'expense', amount: 500_000, categoryId: 'expense-1', paymentMethod: null, memo: null }],
+    values: [
+      {
+        from: '2026-09-25',
+        type: 'expense',
+        amount: 500_000,
+        categoryId: 'expense-1',
+        paymentMethod: null,
+        memo: null,
+        owner: 'jinwoo',
+      },
+    ],
     createdAt: stamp,
     updatedAt: stamp,
   }
@@ -312,7 +362,7 @@ describe('옛 기록 가져오기', () => {
     categories: [category, salary],
     transactions: [
       tx,
-      { ...tx, id: 'old-4', merchant: null, recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' },
+      { ...tx, id: 'old-4', merchant: null, owner: 'shared', recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' },
     ],
     recurringRules: [rule],
     allocations: [allocation],
@@ -357,8 +407,20 @@ describe('옛 기록 가져오기', () => {
     ])
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점 칸 없음)은 지금 모양으로 맞춘다', () => {
-    const { recurringRuleId: _r, occurrenceDate: _o, merchant: _m, ...oldTx } = tx
+  it('몫 칸이 없거나 null인 옛 내역·반복 이력은 공용으로 맞춘다', () => {
+    const { owner: _o, ...oldTx } = tx
+    const { owner: _v, ...oldValues } = rule.values[0]
+    const parsed = importLedgerSchema.parse({
+      ...current,
+      transactions: [oldTx, { ...tx, id: 'old-5', owner: null }],
+      recurringRules: [{ ...rule, values: [oldValues] }],
+    })
+    expect(parsed.transactions.map((t) => t.owner)).toEqual(['shared', 'shared'])
+    expect(parsed.recurringRules[0].values[0]).toEqual({ ...rule.values[0], owner: 'shared' })
+  })
+
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점·몫 칸 없음)은 지금 모양으로 맞춘다', () => {
+    const { recurringRuleId: _r, occurrenceDate: _o, merchant: _m, owner: _w, ...oldTx } = tx
     const legacy = {
       version: 1,
       categories: [{ ...category, hidden: true }, salary],
@@ -367,7 +429,7 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse(legacy)).toEqual({
       version: 1,
       categories: [category, salary],
-      transactions: [{ ...tx, merchant: null }],
+      transactions: [{ ...tx, merchant: null, owner: 'shared' }],
       recurringRules: [],
       allocations: [],
     })
@@ -387,6 +449,8 @@ describe('옛 기록 가져오기', () => {
       { ...current, transactions: [{ ...tx, amount: 1.5 }] },
       { ...current, transactions: [{ ...tx, createdAt: undefined }] },
       { ...current, transactions: [{ ...tx, merchant: 1 }] },
+      { ...current, transactions: [{ ...tx, owner: 'mom' }] },
+      { ...current, recurringRules: [{ ...rule, values: [{ ...rule.values[0], owner: '진우' }] }] },
       { ...current, categories: [{ ...category, type: 'transfer' }] },
       { ...current, categories: [{ ...category, icon: 1 }] },
       { ...current, categories: [{ ...category, color: 'crimson' }] },

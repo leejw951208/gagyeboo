@@ -4,10 +4,11 @@ import { categoryColorSchema, transactionTypeSchema } from './categories.js'
 import { allocations } from './db/schema/allocations.js'
 import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
-import { transactions } from './db/schema/transactions.js'
+import { transactionOwner, transactions } from './db/schema/transactions.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
 import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
+import { DEFAULT_OWNER, OWNER_ERROR } from './ledger/owner.js'
 import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
 // 장부 API 요청 검증. 모양(타입·필수 여부·정수 여부)만 본다.
@@ -34,6 +35,9 @@ export const yearMonthSchema = z
  */
 export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
+/** 누구 몫(진우·이서·공용). DB enum의 값만 받는다. 문구는 장부 코어와 같다 */
+export const ownerSchema = z.enum(transactionOwner.enumValues, { error: OWNER_ERROR })
+
 /** 거래 표에서 만든 입력 칸들. 아래 거래 입력·새 내역 만들기가 필요한 칸만 고른다 */
 const transactionColumnsSchema = createInsertSchema(transactions, {
   // 새 내역 만들기에서 화면이 정해 보내는 id(선택). 같은 id로 다시 보내도 하나만 생긴다(장부 코어)
@@ -46,6 +50,8 @@ const transactionColumnsSchema = createInsertSchema(transactions, {
   paymentMethod: z.string().nullable().default(null),
   memo: z.string().nullable().default(null),
   merchant: z.string({ error: MERCHANT_ERROR }).nullable().optional(),
+  // 몫은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 공용으로, 고치기는 그대로 두는 것으로 읽는다
+  owner: ownerSchema.optional(),
 })
 
 const inputColumns = {
@@ -56,11 +62,13 @@ const inputColumns = {
   paymentMethod: true,
   memo: true,
   merchant: true,
+  owner: true,
 } as const
 
 /**
  * 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null.
  * 가맹점은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 null로, 고치기는 그대로 두는 것으로 읽는다(null이면 지움).
+ * 몫도 빠지면 빠진 채로 둔다(새 내역은 공용, 고치기는 그대로).
  * id는 받지 않는다(고치기는 경로의 id로 정한다)
  */
 export const transactionInputSchema = transactionColumnsSchema.pick(inputColumns).strict()
@@ -165,7 +173,10 @@ export const applyDraftsSchema = z
   })
 export type ApplyDraftsBody = z.infer<typeof applyDraftsSchema>
 
-/** 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기. 가맹점은 반복 항목 내용에 두지 않는다 */
+/**
+ * 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기. 가맹점은 반복 항목 내용에 두지 않는다.
+ * 몫은 담는다(빠지면 장부 코어가 그 회차의 몫을 그대로 둔다)
+ */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true, merchant: true })
 
 /** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false */
@@ -257,6 +268,8 @@ const importTransactionSchema = createSelectSchema(transactions, {
     .string()
     .nullish()
     .transform((v) => v ?? null),
+  // 몫이 생기기 전 데이터에는 칸이 없다(= 공용)
+  owner: ownerSchema.nullish().transform((v) => v ?? DEFAULT_OWNER),
   createdAt: z.string(),
   updatedAt: z.string(),
   deletedAt: z.string().nullable(),
@@ -273,6 +286,8 @@ const importRuleSchema = createSelectSchema(recurringRules, {
     createSelectSchema(recurringRuleValues, {
       type: transactionTypeSchema,
       categoryId: z.string(),
+      // 몫이 생기기 전 데이터에는 칸이 없다(= 공용)
+      owner: ownerSchema.nullish().transform((v) => v ?? DEFAULT_OWNER),
     }).omit({ ruleId: true }),
   ),
 })

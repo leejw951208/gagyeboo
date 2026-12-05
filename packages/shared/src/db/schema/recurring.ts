@@ -1,5 +1,7 @@
 import { boolean, date, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { DEFAULT_OWNER } from '../../ledger/owner.js'
 import { categories, transactionType } from './categories.js'
+import { transactionOwner } from './transactions.js'
 
 /** 반복 주기. 매주는 두지 않는다 */
 export const recurringFrequency = pgEnum('recurring_frequency', ['monthly', 'yearly'])
@@ -37,6 +39,8 @@ export const recurringRuleValues = pgTable(
       .references(() => categories.id),
     paymentMethod: text('payment_method'),
     memo: text(),
+    /** 이 내용으로 만드는 회차의 몫. 이미 있던 반복은 공용으로 채워진다 */
+    owner: transactionOwner().notNull().default(DEFAULT_OWNER),
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.from] })],
 )

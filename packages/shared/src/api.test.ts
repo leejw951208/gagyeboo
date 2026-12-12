@@ -272,15 +272,17 @@ describe('반복 입력', () => {
 
 describe('분배 저장', () => {
   const lines = [
-    { line: 'shared', amount: 1_310_000, daily: true },
+    { line: 'shared', amount: 500_000, daily: true },
     { line: 'jinwoo', amount: 700_000, daily: false },
     { line: 'iseo', amount: 500_000, daily: false },
+    { line: 'fixed', amount: 810_000 },
     { line: 'saving', amount: 1_500_000 },
   ]
 
-  it('네 줄(공용·진우·이서·저축·투자)을 받는다. 하루 금액 보기는 빠지면 값 없이 둔다', () => {
+  it('다섯 줄(공용·진우·이서·고정·저축·투자)을 받는다. 하루 금액 보기는 빠지면 값 없이 둔다', () => {
     expect(saveAllocationSchema.parse({ lines })).toEqual({ lines })
     expect(saveAllocationSchema.parse({ lines }).lines[3]).not.toHaveProperty('daily')
+    expect(saveAllocationSchema.parse({ lines }).lines[4]).not.toHaveProperty('daily')
   })
 
   it('줄 수·같은 줄 두 번은 모양으로 막지 않는다(장부 코어가 막는다)', () => {
@@ -289,7 +291,7 @@ describe('분배 저장', () => {
   })
 
   it('모르는 줄은 장부 코어와 같은 문구로 막는다', () => {
-    for (const line of ['invest', '공용', null, 1]) {
+    for (const line of ['invest', '공용', '고정', null, 1]) {
       expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ line, amount: 0 }] })), String(line)).toBe(
         '분배 줄을 확인하세요.',
       )
@@ -379,6 +381,7 @@ describe('옛 기록 가져오기', () => {
       { line: 'shared', amount: 1_000_000, daily: true },
       { line: 'jinwoo', amount: 0, daily: false },
       { line: 'iseo', amount: 0, daily: false },
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 0 },
     ],
   }
@@ -413,7 +416,7 @@ describe('옛 기록 가져오기', () => {
     })
   })
 
-  describe('예전 모양의 분배(분류를 묶던 항목)는 네 줄로 바꿔 읽는다', () => {
+  describe('예전 모양의 분배(분류를 묶던 항목·고정 줄 전의 네 줄)는 다섯 줄로 바꿔 읽는다', () => {
     const saving = { ...category, id: 'expense-12', name: '저축', excludeFromTotal: true, monthlyLimit: null }
     const legacyGroups = [
       { id: 'g1', name: '생활비', amount: 500_000, categoryIds: ['expense-1'] },
@@ -437,27 +440,36 @@ describe('옛 기록 가져오기', () => {
             { line: 'shared', amount: 1_310_000, daily: true },
             { line: 'jinwoo', amount: 700_000, daily: false },
             { line: 'iseo', amount: 500_000, daily: true },
-            // 저축·투자 줄에는 하루 금액 보기가 없다
+            // 예전 고정비 항목은 공용으로 읽고 고정 줄은 0원. 고정·저축·투자 줄에는 하루 금액 보기가 없다
+            { line: 'fixed', amount: 0 },
             { line: 'saving', amount: 1_500_000 },
           ],
         },
       ])
     })
 
-    it('지금 모양과 예전 모양이 섞여 있어도 달마다 읽는다', () => {
-      const parsed = importLedgerSchema.parse({ ...legacy, allocations: [allocation, ...legacy.allocations] })
-      expect(parsed.allocations.map((a) => [a.from, a.lines.map((l) => l.amount)])).toEqual([
-        ['2026-11', [1_000_000, 0, 0, 0]],
-        ['2026-12', [1_310_000, 700_000, 500_000, 1_500_000]],
+    it('고정 줄 전의 네 줄 모양은 그대로 읽고 고정 줄은 0원으로 채운다', () => {
+      const fourLines = allocation.lines.filter((l) => l.line !== 'fixed')
+      expect(importLedgerSchema.parse({ ...current, allocations: [{ ...allocation, lines: fourLines }] }).allocations).toEqual([
+        allocation,
       ])
     })
 
-    it('항목이 없는 예전 분배는 네 줄 모두 0원', () => {
+    it('지금 모양과 예전 모양이 섞여 있어도 달마다 읽는다', () => {
+      const parsed = importLedgerSchema.parse({ ...legacy, allocations: [allocation, ...legacy.allocations] })
+      expect(parsed.allocations.map((a) => [a.from, a.lines.map((l) => l.amount)])).toEqual([
+        ['2026-11', [1_000_000, 0, 0, 0, 0]],
+        ['2026-12', [1_310_000, 700_000, 500_000, 0, 1_500_000]],
+      ])
+    })
+
+    it('항목이 없는 예전 분배는 다섯 줄 모두 0원', () => {
       const parsed = importLedgerSchema.parse({ ...legacy, allocations: [{ from: '2026-12', groups: [] }] })
       expect(parsed.allocations[0].lines.map((l) => [l.line, l.amount, l.daily ?? null])).toEqual([
         ['shared', 0, false],
         ['jinwoo', 0, false],
         ['iseo', 0, false],
+        ['fixed', 0, null],
         ['saving', 0, null],
       ])
     })

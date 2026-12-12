@@ -28,7 +28,7 @@ export interface MonthAlertsInput {
   /** 이번 달 내역(예정 포함, 화면의 월 목록 그대로) */
   entries: readonly (Transaction & { planned?: boolean })[]
   categories: readonly Category[]
-  /** 지금 있는 반복 항목. 지워져 연결만 남은 내역은 일반 내역으로 본다 */
+  /** 지금 있는 반복 항목. 지워져 연결만 남은 내역은 일반 내역으로 본다(자동 기록 알림, 분배의 고정 줄) */
   rules: readonly Pick<RecurringRule, 'id' | 'createdAt'>[]
   /** 이번 달 분배. 없으면 계획 알림이 없다 */
   allocation: Allocation | null
@@ -49,8 +49,10 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   일반 내역을 반복으로 바꾼 첫 회차(반복 항목보다 먼저 저장)는 사람이 적은 것이라 빠진다.
  * - 분류 한도·분배 계획 80%·100%: 이번 달 기록된 지출을 저장 시각 순으로 더해 가다 처음 닿은 내역의 저장 시각.
  *   80%·100% 판단은 분류별 지출 화면과 같은 limitStatus를 쓴다. 한 내역으로 80% 아래에서 100%에 닿으면 100%만 알린다.
- *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자, 나머지는 누구 몫 줄).
- *   계획 알림은 공용·진우·이서 줄만 낸다. 저축·투자 줄은 알림을 내지 않는다.
+ *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자,
+ *   공용 몫인 지금 있는 반복의 회차는 고정, 나머지는 누구 몫 줄).
+ *   계획 알림은 공용·진우·이서 줄만 낸다. 고정 줄(반복으로 정해진 돈이라 매달 같은 알림이 된다)과
+ *   저축·투자 줄은 알림을 내지 않는다.
  */
 export function monthAlerts({
   entries,
@@ -99,10 +101,11 @@ export function monthAlerts({
   }
 
   const excludedIds = excludedCategoryIds(categories)
+  const ruleIds = new Set(ruleMade.keys())
   for (const { line, amount } of allocation?.lines ?? []) {
-    // 저축·투자 줄은 알림을 내지 않는다
+    // 고정·저축·투자 줄은 알림을 내지 않는다
     if (!isOwner(line) || amount <= 0) continue
-    const spent = expenses.filter((e) => lineForEntry(e, excludedIds) === line)
+    const spent = expenses.filter((e) => lineForEntry(e, excludedIds, ruleIds) === line)
     alerts.push(...reachedAlerts(`plan:${line}`, `${ALLOCATION_LINE_LABELS[line]} 계획`, '을', amount, spent))
   }
 

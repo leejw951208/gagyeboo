@@ -281,7 +281,7 @@ describe('서버 장부 저장소', () => {
     expect((await categoryRows()).find((r) => r.id === dining.id)).toMatchObject({ monthly_limit: null })
   })
 
-  it('분배 네 줄을 groups 칸에 담아 저장하고 다시 읽는다. 저축·투자 줄에는 하루 금액 보기 칸이 없다', async () => {
+  it('분배 다섯 줄을 groups 칸에 담아 저장하고 다시 읽는다. 고정·저축·투자 줄에는 하루 금액 보기 칸이 없다', async () => {
     const started = await service.run((l) => l.startAllocation(today))
     const stored = async () =>
       (await query<{ groups: AllocationLine[] }>(`select groups from allocations`))[0].groups
@@ -290,23 +290,31 @@ describe('서버 장부 저장소', () => {
       ['shared', true],
       ['jinwoo', false],
       ['iseo', false],
+      ['fixed', null],
       ['saving', null],
     ])
 
     const saved = await service.run((l) =>
       l.saveAllocation(
         started.lines.map((line) =>
-          line.line === 'shared' ? { ...line, amount: 1_000, daily: false } : line.line === 'iseo' ? { ...line, daily: true } : line,
+          line.line === 'shared'
+            ? { ...line, amount: 1_000, daily: false }
+            : line.line === 'iseo'
+              ? { ...line, daily: true }
+              : line.line === 'fixed'
+                ? { ...line, amount: 810 }
+                : line,
         ),
         today,
       ),
     )
     expect(await stored()).toEqual(saved.lines)
-    expect((await stored())[3]).toEqual({ line: 'saving', amount: 0 })
+    expect((await stored())[3]).toEqual({ line: 'fixed', amount: 810 })
+    expect((await stored())[4]).toEqual({ line: 'saving', amount: 0 })
     expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
   })
 
-  it('예전 모양으로 저장된 분배는 읽을 때 그 장부의 합계 제외 분류로 네 줄로 바꾸고, 장부를 저장하면 네 줄 모양으로 바뀐다', async () => {
+  it('예전 모양으로 저장된 분배는 읽을 때 그 장부의 합계 제외 분류로 다섯 줄로 바꾸고, 장부를 저장하면 다섯 줄 모양으로 바뀐다', async () => {
     const food = await categoryNamed('식비')
     const saving = await categoryNamed('저축')
     const legacy: LegacyAllocationGroup[] = [
@@ -319,6 +327,8 @@ describe('서버 장부 저장소', () => {
       { line: 'shared', amount: 300_000, daily: true },
       { line: 'jinwoo', amount: 0, daily: false },
       { line: 'iseo', amount: 100_000, daily: false },
+      // 예전 모양에는 고정 줄이 없어 0원
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 200_000 },
     ]
     const stored = async () => (await query<{ groups: unknown }>(`select groups from allocations`))[0].groups
@@ -331,18 +341,48 @@ describe('서버 장부 저장소', () => {
       lines: converted,
     })
     expect(await stored()).toEqual(legacy)
-    // 장부를 저장하면(분배가 아닌 변경이어도) 읽은 네 줄 모양으로 저장된다
+    // 장부를 저장하면(분배가 아닌 변경이어도) 읽은 다섯 줄 모양으로 저장된다
     await service.run((l) => l.createTransaction(lunch(food.id)))
     expect(await stored()).toEqual(converted)
     expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual({
       from: '2026-10',
       lines: converted,
     })
-    // 네 줄 모양이 된 뒤에는 다른 것을 저장해도 분배 줄을 다시 쓰지 않는다
+    // 다섯 줄 모양이 된 뒤에는 다른 것을 저장해도 분배 줄을 다시 쓰지 않는다
     const xmin = async () => (await query<{ xmin: string }>(`select xmin from allocations`))[0].xmin
     const before = await xmin()
     await service.run((l) => l.createTransaction(lunch(food.id, '2026-11-27')))
     expect(await xmin()).toBe(before)
+  })
+
+  it('고정 줄 전의 네 줄로 저장된 분배는 고정 줄을 0원으로 채워 읽고, 장부를 저장하면 다섯 줄 모양으로 바뀐다', async () => {
+    const food = await categoryNamed('식비')
+    const fourLines = [
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: true },
+      { line: 'saving', amount: 1_500_000 },
+    ]
+    const fiveLines: AllocationLine[] = [
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: true },
+      { line: 'fixed', amount: 0 },
+      { line: 'saving', amount: 1_500_000 },
+    ]
+    const stored = async () => (await query<{ groups: unknown }>(`select groups from allocations`))[0].groups
+    await db.execute(
+      sql`insert into allocations (from_month, groups) values ('2026-10', ${JSON.stringify(fourLines)}::jsonb)`,
+    )
+    // 읽기만 하면 DB 줄은 그대로다
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual({
+      from: '2026-10',
+      lines: fiveLines,
+    })
+    expect(await stored()).toEqual(fourLines)
+    // 장부를 저장하면(분배가 아닌 변경이어도) 다섯 줄 모양으로 저장된다
+    await service.run((l) => l.createTransaction(lunch(food.id)))
+    expect(await stored()).toEqual(fiveLines)
   })
 
   it('내역·반복 이력의 몫을 저장하고 다시 읽는다. 몫만 바꿔도 그 줄을 쓰고 다른 줄은 그대로', async () => {

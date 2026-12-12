@@ -1464,11 +1464,12 @@ describe('분배', () => {
   let ids: number
   const make = () =>
     createLedger(store, { now: () => new Date('2026-11-29T01:00:00Z'), newId: () => `id-${++ids}` })
-  /** 네 줄 분배 입력 */
-  const lines = (shared: number, jinwoo = 0, iseo = 0, saving = 0): AllocationLine[] => [
+  /** 다섯 줄 분배 입력 */
+  const lines = (shared: number, jinwoo = 0, iseo = 0, fixed = 0, saving = 0): AllocationLine[] => [
     { line: 'shared', amount: shared, daily: true },
     { line: 'jinwoo', amount: jinwoo, daily: false },
     { line: 'iseo', amount: iseo, daily: false },
+    { line: 'fixed', amount: fixed },
     { line: 'saving', amount: saving },
   ]
 
@@ -1477,7 +1478,7 @@ describe('분배', () => {
     ids = 0
   })
 
-  it('시작하면 네 줄 모두 0원, 하루 금액 보기는 공용만 켠다. 투자·용돈 분류가 없으면 만든다', async () => {
+  it('시작하면 다섯 줄 모두 0원, 하루 금액 보기는 공용만 켠다. 투자·용돈 분류가 없으면 만든다', async () => {
     const ledger = make()
     const started = await ledger.startAllocation(today)
     expect(started).toEqual({
@@ -1486,9 +1487,13 @@ describe('분배', () => {
         { line: 'shared', amount: 0, daily: true },
         { line: 'jinwoo', amount: 0, daily: false },
         { line: 'iseo', amount: 0, daily: false },
+        { line: 'fixed', amount: 0 },
         { line: 'saving', amount: 0 },
       ],
     })
+    // 고정·저축·투자 줄에는 하루 금액 보기 칸이 없다
+    expect(started.lines[3]).not.toHaveProperty('daily')
+    expect(started.lines[4]).not.toHaveProperty('daily')
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     const byName = (name: string) => expenses.find((c) => c.name === name)
     expect(byName('투자')).toMatchObject({ excludeFromTotal: true, icon: null, color: null })
@@ -1520,12 +1525,13 @@ describe('분배', () => {
     const ledger = make()
     await ledger.startAllocation(today)
     await ledger.saveAllocation(lines(1_000_000), today)
-    const saved = await ledger.saveAllocation(lines(1_000_000, 0, 0, 500_000), today)
+    const saved = await ledger.saveAllocation(lines(1_000_000, 0, 0, 810_000, 500_000), today)
     expect(store.state!.allocations).toHaveLength(1)
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
-    expect(saved.lines[3]).toEqual({ line: 'saving', amount: 500_000 })
+    expect(saved.lines[3]).toEqual({ line: 'fixed', amount: 810_000 })
+    expect(saved.lines[4]).toEqual({ line: 'saving', amount: 500_000 })
 
-    const dec = await ledger.saveAllocation(lines(1_310_000, 700_000, 500_000, 1_500_000), '2026-12-03')
+    const dec = await ledger.saveAllocation(lines(500_000, 700_000, 500_000, 810_000, 1_500_000), '2026-12-03')
     expect(dec.from).toBe('2026-12')
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
     expect((await ledger.allocationFor('2026-12')).allocation).toEqual(dec)
@@ -1539,12 +1545,13 @@ describe('분배', () => {
     expect(await ledger.allocationFor('2026-10')).toEqual({ allocation: null, started: true })
   })
 
-  it('줄은 순서와 상관없이 받아 네 줄 순서로 저장한다. 하루 금액 보기가 빠진 몫 줄은 꺼짐, 저축·투자 줄은 칸이 없다', async () => {
+  it('줄은 순서와 상관없이 받아 다섯 줄 순서로 저장한다. 하루 금액 보기가 빠진 몫 줄은 꺼짐, 고정·저축·투자 줄은 칸이 없다', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
     const saved = await ledger.saveAllocation(
       [
-        { line: 'saving', amount: 4, daily: false },
+        { line: 'saving', amount: 5, daily: false },
+        { line: 'fixed', amount: 4, daily: false },
         { line: 'iseo', amount: 3, daily: true },
         { line: 'jinwoo', amount: 2 },
         { line: 'shared', amount: 1, daily: false },
@@ -1555,32 +1562,39 @@ describe('분배', () => {
       { line: 'shared', amount: 1, daily: false },
       { line: 'jinwoo', amount: 2, daily: false },
       { line: 'iseo', amount: 3, daily: true },
-      { line: 'saving', amount: 4 },
+      { line: 'fixed', amount: 4 },
+      { line: 'saving', amount: 5 },
     ])
     expect(saved.lines[3]).not.toHaveProperty('daily')
+    expect(saved.lines[4]).not.toHaveProperty('daily')
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
   })
 
-  it('잘못된 분배는 저장하지 않는다: 네 줄(줄마다 한 번), 계획 금액은 0 이상 정수, 하루 금액 보기는 참·거짓', async () => {
+  it('잘못된 분배는 저장하지 않는다: 다섯 줄(줄마다 한 번), 계획 금액은 0 이상 정수, 하루 금액 보기는 참·거짓', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
     const before = copy(store.state)
     const valid = lines(0)
-    const [shared, jinwoo, iseo, saving] = valid
+    const [shared, jinwoo, iseo, fixed, saving] = valid
     const cases: [unknown[], string][] = [
-      [valid.slice(0, 3), '분배 줄을 확인하세요.'],
+      [valid.slice(0, 4), '분배 줄을 확인하세요.'],
+      // 고정 줄이 없는 네 줄(예전 모양)은 저장하지 않는다
+      [[shared, jinwoo, iseo, saving], '분배 줄을 확인하세요.'],
       [[...valid, { line: 'shared', amount: 0 }], '분배 줄을 확인하세요.'],
-      [[shared, shared, iseo, saving], '분배 줄을 확인하세요.'],
-      [[shared, jinwoo, iseo, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
+      [[shared, shared, iseo, fixed, saving], '분배 줄을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, fixed], '분배 줄을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
       [[], '분배 줄을 확인하세요.'],
-      [[{ ...shared, amount: -1 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
-      [[{ ...shared, amount: 1.5 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
-      [[shared, jinwoo, iseo, { ...saving, amount: 2_147_483_648 }], '계획 금액을 확인하세요.'],
-      [[shared, jinwoo, iseo, { ...saving, amount: '1' }], '계획 금액을 확인하세요.'],
-      [[{ ...shared, daily: 'yes' }, jinwoo, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
-      [[shared, { ...jinwoo, daily: null }, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
-      // 저축·투자 줄에는 하루 금액 보기가 없다
-      [[shared, jinwoo, iseo, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
+      [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
+      [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { ...saving, amount: 2_147_483_648 }], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { ...saving, amount: '1' }], '계획 금액을 확인하세요.'],
+      [[{ ...shared, daily: 'yes' }, jinwoo, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
+      [[shared, { ...jinwoo, daily: null }, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
+      // 고정·저축·투자 줄에는 하루 금액 보기가 없다
+      [[shared, jinwoo, iseo, { ...fixed, daily: true }, saving], '하루 금액 보기 여부를 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
     ]
     for (const [next, message] of cases) {
       await expect(ledger.saveAllocation(next as AllocationLine[], today), message).rejects.toThrow(message)
@@ -1591,7 +1605,7 @@ describe('분배', () => {
   it('분류를 지워도 분배는 그대로다(분배는 분류를 갖지 않는다)', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
-    const saved = await ledger.saveAllocation(lines(1, 2, 3, 4), today)
+    const saved = await ledger.saveAllocation(lines(1, 2, 3, 4, 5), today)
     await ledger.createTransaction({
       type: 'expense',
       amount: 9000,
@@ -1725,16 +1739,17 @@ describe('옛 기록 가져오기', () => {
     expect(saved.filter((_, i) => i !== 1).every((c) => c.monthlyLimit === null)).toBe(true)
   })
 
-  // 예전 모양(분류를 묶던 항목)의 분배는 요청 검증(importLedgerSchema)과 화면의 옛 장부 읽기가 네 줄로 바꿔 넘긴다
-  it('분배 줄은 저장할 때처럼 다듬어 가져온다(네 줄 순서, 하루 금액 보기가 빠진 몫 줄은 꺼짐)', async () => {
+  // 예전 모양(분류를 묶던 항목·네 줄)의 분배는 요청 검증(importLedgerSchema)과 화면의 옛 장부 읽기가 다섯 줄로 바꿔 넘긴다
+  it('분배 줄은 저장할 때처럼 다듬어 가져온다(다섯 줄 순서, 하루 금액 보기가 빠진 몫 줄은 꺼짐)', async () => {
     const local = await oldLedger()
-    const [shared, jinwoo, iseo, saving] = local.allocations[1].lines
-    local.allocations[1].lines = [saving, { line: 'iseo', amount: iseo.amount }, jinwoo, shared]
+    const [shared, jinwoo, iseo, fixed, saving] = local.allocations[1].lines
+    local.allocations[1].lines = [saving, fixed, { line: 'iseo', amount: iseo.amount }, jinwoo, shared]
     await serverLedger().importState(local)
     expect(server.state!.allocations[1].lines).toEqual([
       { line: 'shared', amount: 1_200_000, daily: true },
       { line: 'jinwoo', amount: 0, daily: false },
       { line: 'iseo', amount: 0, daily: false },
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 500_000 },
     ])
   })
@@ -1801,10 +1816,10 @@ describe('옛 기록 가져오기', () => {
     expect(removed).toHaveLength(2)
     expect(removed[0].recurringRuleId).toMatch(/^new-/)
     expect(removed[1].recurringRuleId).toBe(removed[0].recurringRuleId)
-    // 분배는 달마다 네 줄 그대로 옮긴다
+    // 분배는 달마다 다섯 줄 그대로 옮긴다
     expect(saved.allocations.map((a) => [a.from, a.lines.map((l) => l.amount)])).toEqual([
-      ['2026-10', [0, 0, 0, 0]],
-      ['2026-11', [1_200_000, 0, 0, 500_000]],
+      ['2026-10', [0, 0, 0, 0, 0]],
+      ['2026-11', [1_200_000, 0, 0, 0, 500_000]],
     ])
     // 반복 회차 채우기와 예정 내역이 새 id로 그대로 돈다(이미 있는 회차는 다시 만들지 않는다)
     const ledger = serverLedger()

@@ -21,6 +21,8 @@ interface Props {
   entries: readonly MonthEntry[]
   /** 분류. 합계 제외 분류의 지출은 누구 몫과 상관없이 저축·투자 줄로 센다(lineForEntry) */
   categories: CategoryMap
+  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차는 고정 줄로 센다(지워져 연결만 남은 내역은 공용 줄, lineForEntry) */
+  ruleIds: ReadonlySet<string>
   onOpenSettings: () => void
 }
 
@@ -65,8 +67,9 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
 }
 
 /**
- * 분배 탭: 공용·진우·이서·저축·투자 네 줄마다 계획 대비 실제. 지출은 누구 몫 줄로 세고,
- * 합계 제외 분류(저축·투자 등)의 지출은 누구 몫과 상관없이 저축·투자 줄로 센다(lineForEntry).
+ * 분배 탭: 공용·진우·이서·고정·저축·투자 다섯 줄마다 계획 대비 실제. 지출은 누구 몫 줄로 세고,
+ * 공용 몫인 지금 있는 반복의 회차는 고정 줄로, 합계 제외 분류(저축·투자 등)의 지출은 누구 몫과 상관없이
+ * 저축·투자 줄로 센다(lineForEntry).
  * 분배는 달마다 따로 남아서, 지난달은 그때의 계획으로 보여 준다.
  * 이번 달은 하루 금액 보기를 켠 줄에 하루에 써도 되는 금액을 덧붙인다.
  */
@@ -76,6 +79,7 @@ export function AllocationPanel({
   today,
   entries,
   categories,
+  ruleIds,
   onOpenSettings,
 }: Props) {
   const query = useAllocation(month)
@@ -90,7 +94,7 @@ export function AllocationPanel({
     if (!started && month >= currentMonth) {
       return (
         <div className="empty allocation-start">
-          <p>수입을 공용·진우·이서·저축·투자로 나눠 계획해 보세요.</p>
+          <p>수입을 공용·진우·이서·고정·저축·투자로 나눠 계획해 보세요.</p>
           <p>내역의 누구 몫으로 세어, 사람마다 이번 달 계획대로 쓰고 있는지 볼 수 있어요.</p>
           <button
             type="button"
@@ -118,7 +122,7 @@ export function AllocationPanel({
     )
   }
 
-  const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()))
+  const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()), ruleIds)
   return (
     <div className="allocation">
       <dl className="allocation-head">

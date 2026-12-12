@@ -94,7 +94,7 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
     expect(read).not.toHaveProperty('hidden')
   })
 
-  it('예전 모양의 분배(분류를 묶던 항목)는 이 장부의 합계 제외 분류로 네 줄로 바꿔 읽는다', () => {
+  it('예전 모양의 분배(분류를 묶던 항목)는 이 장부의 합계 제외 분류로 다섯 줄(고정 0원)로 바꿔 읽는다', () => {
     const categories = defaultCategories()
     const id = (name: string) => categories.find((c) => c.type === 'expense' && c.name === name)!.id
     const state = readLocalLedger(
@@ -123,8 +123,32 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
           { line: 'shared', amount: 1_310_000, daily: true },
           { line: 'jinwoo', amount: 700_000, daily: false },
           { line: 'iseo', amount: 0, daily: false },
+          { line: 'fixed', amount: 0 },
           { line: 'saving', amount: 1_500_000 },
         ],
+      },
+    ])
+  })
+
+  it('고정 줄 전의 네 줄로 저장된 분배는 고정 줄을 0원으로 채워 읽는다', () => {
+    const lines = [
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: false },
+      { line: 'saving', amount: 1_500_000 },
+    ]
+    const state = readLocalLedger(
+      JSON.stringify({
+        version: 1,
+        categories: defaultCategories(),
+        transactions: [],
+        allocations: [{ from: '2026-12', lines }],
+      }),
+    )
+    expect(state?.allocations).toEqual([
+      {
+        from: '2026-12',
+        lines: [...lines.slice(0, 3), { line: 'fixed', amount: 0 }, lines[3]],
       },
     ])
   })

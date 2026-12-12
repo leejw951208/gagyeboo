@@ -14,11 +14,12 @@ import {
 
 const today = '2026-11-30'
 
-/** 분배 저장 본문: 공용·진우·이서·저축·투자 네 줄 */
+/** 분배 저장 본문: 공용·진우·이서·고정·저축·투자 다섯 줄 */
 const ALLOCATION_LINES_INPUT: AllocationLine[] = [
   { line: 'shared', amount: 1_000_000, daily: true },
   { line: 'jinwoo', amount: 300_000, daily: false },
   { line: 'iseo', amount: 300_000, daily: false },
+  { line: 'fixed', amount: 810_000 },
   { line: 'saving', amount: 500_000 },
 ]
 
@@ -175,7 +176,7 @@ const writes: Case[] = [
   ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
-    '분배 저장(네 줄)',
+    '분배 저장(다섯 줄)',
     (l) => l.saveAllocation(ALLOCATION_LINES_INPUT, today),
     'PUT',
     '/api/allocations',

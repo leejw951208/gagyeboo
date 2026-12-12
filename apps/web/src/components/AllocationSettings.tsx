@@ -22,14 +22,14 @@ interface Props {
   onClose: () => void
 }
 
-/** 저장할 모양. 공용·진우·이서 줄은 하루 금액 보기를 늘 값으로 담고, 저축·투자 줄은 칸 없이 보낸다 */
+/** 저장할 모양. 공용·진우·이서 줄은 하루 금액 보기를 늘 값으로 담고, 고정·저축·투자 줄은 칸 없이 보낸다 */
 const toInput = ({ line, amount, daily }: AllocationLine): AllocationLine =>
   isOwner(line) ? { line, amount, daily: daily === true } : { line, amount }
 
 const snapshot = (lines: readonly AllocationLine[]) => JSON.stringify(lines.map(toInput))
 
 /**
- * 분배 설정: 공용·진우·이서·저축·투자 네 줄의 계획 금액과, 공용·진우·이서 줄의 하루 금액 보기를 고친다.
+ * 분배 설정: 공용·진우·이서·고정·저축·투자 다섯 줄의 계획 금액과, 공용·진우·이서 줄의 하루 금액 보기를 고친다.
  * 줄 이름은 정해져 있고 더하거나 지우지 않는다. 모든 변경은 임시로 두었다가 `저장` 한 번에 이번 달부터 적용한다.
  * 지난달 분배는 그대로 남는다.
  */
@@ -103,7 +103,7 @@ export function AllocationSettings({ allocation, readOnly, today, onClose }: Pro
           </button>
         </header>
         <p className="alloc-intro">
-          실제 쓴 돈은 내역의 누구 몫으로 세요. 저축·투자 분류는 저축·투자 줄로 세요.
+          실제 쓴 돈은 내역의 누구 몫으로 세요. 공용 반복 지출은 고정 줄로, 저축·투자 분류는 저축·투자 줄로 세요.
         </p>
         {readOnly && <p className="alloc-readonly">지난달 분배는 바꿀 수 없어요</p>}
 
@@ -141,7 +141,7 @@ export function AllocationSettings({ allocation, readOnly, today, onClose }: Pro
                     />
                     <span>원</span>
                   </label>
-                  {/* 하루 금액 보기는 공용·진우·이서 줄만. 저축·투자 줄에는 없다 */}
+                  {/* 하루 금액 보기는 공용·진우·이서 줄만. 고정·저축·투자 줄에는 없다 */}
                   {isOwner(l.line) && (
                     <button
                       type="button"

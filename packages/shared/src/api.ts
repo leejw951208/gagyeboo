@@ -209,9 +209,9 @@ export const updateRecurringRuleSchema = createUpdateSchema(recurringRules, {
 export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
 
 /**
- * 분배 한 줄(공용·진우·이서·저축·투자). 줄은 DB에서 jsonb 한 칸(allocations.groups)에 담겨 열 정의가 없어
+ * 분배 한 줄(공용·진우·이서·고정·저축·투자). 줄은 DB에서 jsonb 한 칸(allocations.groups)에 담겨 열 정의가 없어
  * 여기서 모양을 정한다. 하루 금액 보기(daily)는 빠지면 값 없이 받는다(장부 코어가 몫 줄은 꺼짐으로 맞춘다).
- * 네 줄이 줄마다 한 번인지, 금액 범위는 장부 코어가 본다. 옛 기록 가져오기도 같은 모양이다
+ * 다섯 줄이 줄마다 한 번인지, 금액 범위는 장부 코어가 본다. 옛 기록 가져오기도 같은 모양이다
  */
 const allocationLineSchema = z
   .object({
@@ -223,7 +223,7 @@ const allocationLineSchema = z
   })
   .strict()
 
-/** 분배 저장: 이번 달부터 적용할 네 줄 */
+/** 분배 저장: 이번 달부터 적용할 다섯 줄 */
 export const saveAllocationSchema = z.object({ lines: z.array(allocationLineSchema) }).strict()
 export type SaveAllocationBody = z.infer<typeof saveAllocationSchema>
 
@@ -303,7 +303,10 @@ const legacyAllocationGroupSchema = z.object({
   owner: z.enum(['jinwoo', 'iseo']).optional(),
 })
 
-/** 분배 한 벌: 지금 모양(네 줄) 또는 예전 모양(항목 목록, 아래 ledgerStateSchema가 네 줄로 바꾼다) */
+/**
+ * 분배 한 벌: 줄 모양(다섯 줄, 또는 고정 줄 전의 네 줄) 또는 예전 모양(항목 목록).
+ * 고정 줄 전의 네 줄과 예전 모양은 아래 ledgerStateSchema가 다섯 줄로 바꾼다
+ */
 const importAllocationSchema = z.union([
   z.object({ from: z.string(), lines: z.array(allocationLineSchema) }),
   createSelectSchema(allocations, { groups: z.array(legacyAllocationGroupSchema) })
@@ -325,13 +328,16 @@ const ledgerStateSchema = z.object({
     .nullish()
     .transform((v) => v ?? []),
 }).transform((state) => {
-  // 예전 모양의 분배는 이 장부의 합계 제외 분류로 네 줄로 바꾼다(저장된 분배·옛 브라우저 장부와 같은 readAllocationLines)
+  // 예전 모양의 분배는 이 장부의 합계 제외 분류로 다섯 줄로 바꾼다(저장된 분배·옛 브라우저 장부와 같은 readAllocationLines).
+  // 고정 줄 전의 네 줄은 고정 줄을 0원으로 채운다. 고정 줄이 있는 줄 모양은 그대로 두어 장부 코어가 검증한다
   const excludedIds = excludedCategoryIds(state.categories)
   return {
     ...state,
-    allocations: state.allocations.map((a) =>
-      'lines' in a ? a : { from: a.from, lines: readAllocationLines(a.groups, excludedIds) },
-    ),
+    allocations: state.allocations.map((a) => {
+      if (!('lines' in a)) return { from: a.from, lines: readAllocationLines(a.groups, excludedIds) }
+      if (a.lines.some((l) => l.line === 'fixed')) return a
+      return { from: a.from, lines: readAllocationLines(a.lines, excludedIds) }
+    }),
   }
 })
 

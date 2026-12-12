@@ -435,6 +435,7 @@ export default function App() {
               today={today}
               entries={entries}
               categories={categories.byId}
+              ruleIds={ruleIds}
               onOpenSettings={() => setAllocating(true)}
             />
           </section>

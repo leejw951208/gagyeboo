@@ -180,18 +180,19 @@ export interface SearchResult {
 }
 
 /**
- * 분배 한 줄. 한 달 분배는 공용·진우·이서·저축·투자 네 줄이다(ALLOCATION_LINES).
- * 공용·진우·이서 줄은 그 몫의 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다(lineForEntry)
+ * 분배 한 줄. 한 달 분배는 공용·진우·이서·고정·저축·투자 다섯 줄이다(ALLOCATION_LINES).
+ * 공용·진우·이서 줄은 그 몫의 지출을, 고정 줄은 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
+ * (lineForEntry)
  */
 export interface AllocationLine {
   line: AllocationLineKey
   /** 한 달 계획 금액(원). 0 이상 */
   amount: number
-  /** 분배 칸에 하루에 써도 되는 금액을 보일지. 공용·진우·이서 줄에만 있고 저축·투자 줄에는 없다 */
+  /** 분배 칸에 하루에 써도 되는 금액을 보일지. 공용·진우·이서 줄에만 있고 고정·저축·투자 줄에는 없다 */
   daily?: boolean
 }
 
-/** 그 달부터 적용되는 분배 한 벌(네 줄, ALLOCATION_LINES 순서). 바꾸기 전까지 다음 달에도 이어진다 */
+/** 그 달부터 적용되는 분배 한 벌(다섯 줄, ALLOCATION_LINES 순서). 바꾸기 전까지 다음 달에도 이어진다 */
 export interface Allocation {
   from: YearMonth
   lines: AllocationLine[]
@@ -199,7 +200,7 @@ export interface Allocation {
 
 /**
  * 예전 분배 항목(분류를 묶던 모양). 이미 저장된 분배·옛 기록 가져오기·옛 브라우저 장부에만 남아 있고,
- * 읽을 때 readAllocationLines로 네 줄로 바꾼다. 새로 저장하지 않는다.
+ * 읽을 때 readAllocationLines로 다섯 줄로 바꾼다. 새로 저장하지 않는다.
  * daily가 없으면 이름이 생활비인 항목만 켜진 것으로 봤고, owner(진우·이서)가 있으면 그 사람 몫 지출을 셌다
  */
 export interface LegacyAllocationGroup {

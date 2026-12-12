@@ -1522,14 +1522,6 @@ button:disabled {
   gap: 4px 12px;
 }
 
-/* 항목 이름 옆 누구 몫 표시(진우·이서). 내역 줄과 같은 표시 */
-.allocation-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 .allocation-name {
   font-size: 15px;
   font-weight: 500;
@@ -1578,36 +1570,14 @@ button:disabled {
   font-weight: 600;
 }
 
-.allocation-unmapped {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.allocation-unmapped .amount {
-  margin-left: auto;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.allocation-unmapped .text-button {
-  flex-basis: 100%;
-  justify-self: start;
-  text-align: left;
-}
-
-.allocation-empty-groups {
-  padding: 16px 0;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
 /* ── 분배 설정 시트 ───────────────────────── */
+
+/* 맨 위 안내: 실제 쓴 돈을 어떻게 세는지 */
+.alloc-intro {
+  margin-top: -8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
 
 .alloc-readonly {
   margin-top: -8px;
@@ -1675,94 +1645,6 @@ button:disabled {
 
 .alloc-amount input:read-only {
   background: var(--rule-soft);
-}
-
-/* 누구 몫(없음 · 진우 · 이서): 계획 금액 줄 아래. 기록 시트의 몫 고르기와 같은 모양 */
-.alloc-owner-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.alloc-owner-label {
-  flex: none;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.alloc-owner-toggle {
-  min-width: 0;
-}
-
-/* 다른 항목이 고른 사람·지난달(읽기 전용)은 고를 수 없다. 고른 몫은 읽기 전용에서도 또렷하게 둔다 */
-.owner-option input:disabled + span {
-  cursor: default;
-}
-
-.owner-option input:disabled:not(:checked) + span {
-  opacity: 0.4;
-}
-
-.alloc-owner-note {
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.alloc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.alloc-chip {
-  display: inline-block;
-  max-width: 100%;
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 14px;
-}
-
-.alloc-chip[aria-expanded='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.alloc-chip-plain {
-  border-style: dashed;
-  color: var(--ink-soft);
-}
-
-.alloc-chips-empty {
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.alloc-picker {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-
-.alloc-picker p {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.alloc-unmapped-section {
-  display: grid;
-  gap: 8px;
-}
-
-.alloc-unmapped-section h3 {
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .alloc-total {

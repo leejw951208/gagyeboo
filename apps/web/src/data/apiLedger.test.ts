@@ -1,4 +1,4 @@
-import type { LedgerState, RuleContent, TransactionInput } from '@gagyeboo/shared/ledger'
+import type { AllocationLine, LedgerState, RuleContent, TransactionInput } from '@gagyeboo/shared/ledger'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
@@ -13,6 +13,14 @@ import {
 // 오류 응답의 message를 그대로 던지는지 fetch를 흉내 내어 본다
 
 const today = '2026-11-30'
+
+/** 분배 저장 본문: 공용·진우·이서·저축·투자 네 줄 */
+const ALLOCATION_LINES_INPUT: AllocationLine[] = [
+  { line: 'shared', amount: 1_000_000, daily: true },
+  { line: 'jinwoo', amount: 300_000, daily: false },
+  { line: 'iseo', amount: 300_000, daily: false },
+  { line: 'saving', amount: 500_000 },
+]
 
 const lunch: TransactionInput = {
   type: 'expense',
@@ -167,19 +175,11 @@ const writes: Case[] = [
   ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
-    '분배 저장',
-    (l) => l.saveAllocation([{ id: null, name: '생활비', amount: 1_000_000, categoryIds: ['c-1'] }], today),
+    '분배 저장(네 줄)',
+    (l) => l.saveAllocation(ALLOCATION_LINES_INPUT, today),
     'PUT',
     '/api/allocations',
-    { groups: [{ id: null, name: '생활비', amount: 1_000_000, categoryIds: ['c-1'] }] },
-  ],
-  [
-    '분배 저장(하루 금액 보기)',
-    (l) =>
-      l.saveAllocation([{ id: 'g-1', name: '생활비', amount: 1_000_000, categoryIds: ['c-1'], daily: false }], today),
-    'PUT',
-    '/api/allocations',
-    { groups: [{ id: 'g-1', name: '생활비', amount: 1_000_000, categoryIds: ['c-1'], daily: false }] },
+    { lines: ALLOCATION_LINES_INPUT },
   ],
 ]
 

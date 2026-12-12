@@ -219,92 +219,71 @@ describe('분류 한도 알림', () => {
 })
 
 describe('분배 계획 알림', () => {
-  const allocation = (groups: Allocation['groups']): Allocation => ({ from: '2026-11', groups })
+  /** 네 줄 분배. 하루 금액 보기는 알림과 상관없다 */
+  const allocation = (shared: number, jinwoo = 0, iseo = 0, saving = 0): Allocation => ({
+    from: '2026-11',
+    lines: [
+      { line: 'shared', amount: shared, daily: true },
+      { line: 'jinwoo', amount: jinwoo, daily: false },
+      { line: 'iseo', amount: iseo, daily: false },
+      { line: 'saving', amount: saving },
+    ],
+  })
 
-  it('항목에 묶인 분류의 지출을 저장 시각 순으로 더해 80%·100%', () => {
+  it('공용 줄: 공용 몫 지출을 분류와 상관없이 저장 시각 순으로 더해 80%·100%', () => {
     const entries = [
       entry(kst('2026-12-01', '09:00'), { amount: 100_000, categoryId: 'food' }),
       entry(kst('2026-12-02', '09:00'), { amount: 70_000, categoryId: 'life' }),
       entry(kst('2026-12-03', '09:00'), { amount: 40_000, categoryId: 'food' }),
-      // 저축 항목: 한 번에 계획만큼(80% 알림 없이 다 씀)
-      entry(kst('2026-12-01', '10:00'), { amount: 300_000, categoryId: 'save' }),
     ]
-    const result = alerts({
-      entries,
-      allocation: allocation([
-        { id: 'g1', name: '생활비', amount: 200_000, categoryIds: ['food', 'life'] },
-        { id: 'g2', name: '저축', amount: 300_000, categoryIds: ['save'] },
-      ]),
-    })
-    expect(result).toEqual([
+    expect(alerts({ entries, allocation: allocation(200_000) })).toEqual([
       {
-        key: 'plan:g1:full',
+        key: 'plan:shared:full',
         kind: 'full',
         at: kst('2026-12-03', '09:00'),
-        message: '생활비 계획을 넘었어요 · 210,000원/200,000원',
+        message: '공용 계획을 넘었어요 · 210,000원/200,000원',
         categoryId: null,
       },
       {
-        key: 'plan:g1:near',
+        key: 'plan:shared:near',
         kind: 'near',
         at: kst('2026-12-02', '09:00'),
-        message: '생활비 계획의 80%를 썼어요 · 170,000원/200,000원',
-        categoryId: null,
-      },
-      {
-        key: 'plan:g2:full',
-        kind: 'full',
-        at: kst('2026-12-01', '10:00'),
-        message: '저축 계획을 다 썼어요 · 300,000원/300,000원',
+        message: '공용 계획의 80%를 썼어요 · 170,000원/200,000원',
         categoryId: null,
       },
     ])
   })
 
-  it('누구 몫 항목: 진우·이서 몫 지출은 분류와 상관없이 그 사람 항목, 공용은 분류로 센다(분배 칸과 같은 규칙)', () => {
+  it('진우·이서 줄: 그 사람 몫 지출만 센다(분배 칸과 같은 규칙)', () => {
     const entries = [
-      // 진우 몫 식비 2건이 진우 용돈으로: 80,000원(80%) → 100,000원(다 씀)
+      // 진우 몫 식비 2건: 80,000원(80%) → 100,000원(다 씀)
       entry(kst('2026-12-01', '09:00'), { amount: 80_000, categoryId: 'food', owner: 'jinwoo' }),
       entry(kst('2026-12-02', '09:00'), { amount: 20_000, categoryId: 'food', owner: 'jinwoo' }),
-      // 이서 몫 식비는 이서 항목이 없어 분류(생활비)로: 생활비 0 + 90,000 = 90%
+      // 이서 몫 식비는 이서 줄로: 90,000 = 90%
       entry(kst('2026-12-03', '09:00'), { amount: 90_000, categoryId: 'food', owner: 'iseo' }),
-      // 공용 식비는 생활비로. 진우 용돈에는 들어가지 않는다
+      // 공용 식비는 공용 줄로. 진우·이서 줄에는 들어가지 않는다
       entry(kst('2026-12-04', '09:00'), { amount: 5_000, categoryId: 'food', owner: 'shared' }),
     ]
-    const result = alerts({
-      entries,
-      allocation: allocation([
-        { id: 'g1', name: '생활비', amount: 100_000, categoryIds: ['food'] },
-        { id: 'g2', name: '진우 용돈', amount: 100_000, categoryIds: [], owner: 'jinwoo' },
-      ]),
-    })
+    const result = alerts({ entries, allocation: allocation(100_000, 100_000, 100_000) })
     expect(result.map((a) => [a.key, a.at, a.message])).toEqual([
-      ['plan:g1:near', kst('2026-12-03', '09:00'), '생활비 계획의 80%를 썼어요 · 90,000원/100,000원'],
-      ['plan:g2:full', kst('2026-12-02', '09:00'), '진우 용돈 계획을 다 썼어요 · 100,000원/100,000원'],
-      ['plan:g2:near', kst('2026-12-01', '09:00'), '진우 용돈 계획의 80%를 썼어요 · 80,000원/100,000원'],
+      ['plan:iseo:near', kst('2026-12-03', '09:00'), '이서 계획의 80%를 썼어요 · 90,000원/100,000원'],
+      ['plan:jinwoo:full', kst('2026-12-02', '09:00'), '진우 계획을 다 썼어요 · 100,000원/100,000원'],
+      ['plan:jinwoo:near', kst('2026-12-01', '09:00'), '진우 계획의 80%를 썼어요 · 80,000원/100,000원'],
     ])
   })
 
-  it('합계 제외 분류(저축)는 사람 몫이어도 분류를 묶은 항목으로 센다(분배 칸과 같은 규칙)', () => {
+  it('합계 제외 분류(저축)는 사람 몫이어도 그 사람 줄에 넣지 않고, 저축·투자 줄은 알림을 내지 않는다', () => {
     const result = alerts({
       entries: [entry(kst('2026-12-01', '09:00'), { amount: 100_000, categoryId: 'save', owner: 'iseo' })],
       categories: [category('save', { excludeFromTotal: true })],
-      allocation: allocation([
-        { id: 'g1', name: '저축', amount: 100_000, categoryIds: ['save'] },
-        { id: 'g2', name: '이서 용돈', amount: 100_000, categoryIds: [], owner: 'iseo' },
-      ]),
+      allocation: allocation(100_000, 100_000, 100_000, 100_000),
     })
-    expect(result.map((a) => a.key)).toEqual(['plan:g1:full'])
+    expect(result).toEqual([])
   })
 
-  it('계획이 0인 항목은 건너뛰고, 분배가 없으면 계획 알림이 없다', () => {
+  it('계획이 0인 줄은 건너뛰고, 분배가 없으면 계획 알림이 없다', () => {
     const entries = [entry(kst('2026-12-01'), { amount: 50_000, categoryId: 'fun' })]
-    expect(
-      alerts({
-        entries,
-        allocation: allocation([{ id: 'g1', name: '용돈', amount: 0, categoryIds: ['fun'] }]),
-      }),
-    ).toEqual([])
+    expect(alerts({ entries, allocation: allocation(0) })).toEqual([])
     expect(alerts({ entries, allocation: null })).toEqual([])
   })
 
@@ -316,13 +295,7 @@ describe('분배 계획 알림', () => {
       entry(kst('2026-11-30'), { amount: 90_000 }),
       entry(kst('2026-12-02'), { amount: 10_000 }),
     ]
-    expect(
-      alerts({
-        entries,
-        rules: [rule('r1')],
-        allocation: allocation([{ id: 'g1', name: '생활비', amount: 100_000, categoryIds: ['food'] }]),
-      }),
-    ).toEqual([])
+    expect(alerts({ entries, rules: [rule('r1')], allocation: allocation(100_000) })).toEqual([])
   })
 })
 

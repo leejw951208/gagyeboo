@@ -1,7 +1,8 @@
-import { excludedCategoryIds, groupForEntry } from './allocation.js'
+import { excludedCategoryIds, lineForEntry } from './allocation.js'
 import { limitStatus } from './categoryLimit.js'
 import { isInMonth, kstStartOfDay, monthOf, type IsoDate } from './date.js'
 import { formatWon } from './money.js'
+import { ALLOCATION_LINE_LABELS, isOwner } from './owner.js'
 import type { Allocation, Category, RecurringRule, Transaction } from './types.js'
 
 // 앱 안 알림(docs/superpowers/specs/2026-12-04-in-app-alerts-design.md).
@@ -12,7 +13,7 @@ import type { Allocation, Category, RecurringRule, Transaction } from './types.j
 export const MONTH_ALERTS_MAX = 50
 
 export interface MonthAlert {
-  /** 목록 key. 자동 기록은 내역 id, 한도·계획은 분류·항목 id와 단계로 만든다 */
+  /** 목록 key. 자동 기록은 내역 id, 한도·계획은 분류 id·분배 줄과 단계로 만든다 */
   key: string
   /** recorded: 반복 자동 기록, near: 한도·계획의 80%, full: 한도·계획에 닿음(딱 맞음·넘음) */
   kind: 'recorded' | 'near' | 'full'
@@ -48,7 +49,8 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   일반 내역을 반복으로 바꾼 첫 회차(반복 항목보다 먼저 저장)는 사람이 적은 것이라 빠진다.
  * - 분류 한도·분배 계획 80%·100%: 이번 달 기록된 지출을 저장 시각 순으로 더해 가다 처음 닿은 내역의 저장 시각.
  *   80%·100% 판단은 분류별 지출 화면과 같은 limitStatus를 쓴다. 한 내역으로 80% 아래에서 100%에 닿으면 100%만 알린다.
- *   분배 항목에 넣는 지출은 분배 칸과 같은 groupForEntry로 고른다(진우·이서 몫 항목이 먼저, 아니면 분류).
+ *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자, 나머지는 누구 몫 줄).
+ *   계획 알림은 공용·진우·이서 줄만 낸다. 저축·투자 줄은 알림을 내지 않는다.
  */
 export function monthAlerts({
   entries,
@@ -96,12 +98,12 @@ export function monthAlerts({
     alerts.push(...reachedAlerts(`limit:${c.id}`, `${c.name} 한도`, '를', c.monthlyLimit, spent))
   }
 
-  const groups = allocation?.groups ?? []
   const excludedIds = excludedCategoryIds(categories)
-  for (const g of groups) {
-    if (g.amount <= 0) continue
-    const spent = expenses.filter((e) => groupForEntry(groups, e, excludedIds) === g)
-    alerts.push(...reachedAlerts(`plan:${g.id}`, `${g.name} 계획`, '을', g.amount, spent))
+  for (const { line, amount } of allocation?.lines ?? []) {
+    // 저축·투자 줄은 알림을 내지 않는다
+    if (!isOwner(line) || amount <= 0) continue
+    const spent = expenses.filter((e) => lineForEntry(e, excludedIds) === line)
+    alerts.push(...reachedAlerts(`plan:${line}`, `${ALLOCATION_LINE_LABELS[line]} 계획`, '을', amount, spent))
   }
 
   return alerts
@@ -115,7 +117,7 @@ export function monthAlerts({
 /**
  * 한도·계획 하나의 80%·100% 알림. 저장 시각 순 지출을 더해 가며 처음 80%, 처음 100%(딱 맞음 포함)에 닿은 내역의 시각.
  * 80% 아래에서 한 내역으로 100%에 닿았으면 80% 알림은 내지 않는다.
- * subject는 '식비 한도'·'생활비 계획', object는 그 뒤 목적격 조사(를·을)
+ * subject는 '식비 한도'·'공용 계획', object는 그 뒤 목적격 조사(를·을)
  */
 function reachedAlerts(
   key: string,

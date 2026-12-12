@@ -3,7 +3,7 @@ import type { ArgumentsHost, INestApplication } from '@nestjs/common'
 import { allocations, categories, recurringRuleValues, transactions } from '@gagyeboo/shared'
 import type {
   Allocation,
-  AllocationGroupInput,
+  AllocationLine,
   Category,
   MonthEntry,
   MonthTotals,
@@ -1306,20 +1306,23 @@ describe('장부 API', () => {
   })
 
   describe('분배', () => {
-    const plain = (a: Allocation): AllocationGroupInput[] =>
-      a.groups.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds }))
     const allocationOf = async (month: string) =>
       (await http().get(`/api/allocations/${month}`).expect(200)).body
+    /** 네 줄 분배 */
+    const lines = (shared: number, jinwoo = 0, iseo = 0, saving = 0): AllocationLine[] => [
+      { line: 'shared', amount: shared, daily: true },
+      { line: 'jinwoo', amount: jinwoo, daily: false },
+      { line: 'iseo', amount: iseo, daily: false },
+      { line: 'saving', amount: saving },
+    ]
+    const stored = async (month: string) =>
+      (await db.select().from(allocations).where(eq(allocations.fromMonth, month)))[0].groups
 
-    it('시작 전에는 없고, 시작하면 201, 두 번 시작은 409', async () => {
+    it('시작 전에는 없고, 시작하면 201로 네 줄(모두 0원, 공용만 하루 금액 보기), 두 번 시작은 409', async () => {
       expect(await allocationOf('2026-11')).toEqual({ allocation: null, started: false })
       const res = await http().post('/api/allocations/start').send({}).expect(201)
       const started: Allocation = res.body
-      expect(started.from).toBe('2026-11')
-      expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
-      expect(started.groups.every((g) => g.amount === 0 && UUID.test(g.id))).toBe(true)
-      // 하루 금액 보기는 생활비만 켜서 시작한다
-      expect(started.groups.map((g) => g.daily)).toEqual([true, false, false, false, false])
+      expect(started).toEqual({ from: '2026-11', lines: lines(0) })
       const invest = (await http().get('/api/categories').expect(200)).body.find(
         (c: Category) => c.name === '투자',
       )
@@ -1330,113 +1333,87 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
 
-    it('저장하면 200, 이번 달부터 적용되어 다음 달에도 이어지고, 다음 달 저장은 지난달을 남긴다', async () => {
-      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
-      const november = [
-        ...plain(started).map((g) => (g.name === '생활비' ? { ...g, amount: 1_000_000 } : g)),
-        { id: null, name: '여행', amount: 300_000, categoryIds: [] },
-      ]
-      const res = await http().put('/api/allocations').send({ groups: november }).expect(200)
-      const saved: Allocation = res.body
-      const n = started.groups.length
-      expect(saved.from).toBe('2026-11')
-      expect(saved.groups.slice(0, n).map((g) => g.id)).toEqual(started.groups.map((g) => g.id))
-      expect(saved.groups[0].amount).toBe(1_000_000)
-      expect(saved.groups[n]).toMatchObject({ id: expect.stringMatching(UUID), name: '여행', amount: 300_000 })
+    it('저장하면 200, DB에 네 줄 모양으로 남고 다시 읽어도 같다. 다음 달 저장은 지난달을 남긴다', async () => {
+      await http().post('/api/allocations/start').send({}).expect(201)
+      const november = lines(1_000_000, 700_000, 500_000, 1_500_000)
+      const saved: Allocation = (await http().put('/api/allocations').send({ lines: november }).expect(200)).body
+      expect(saved).toEqual({ from: '2026-11', lines: november })
+      // DB jsonb 칸(groups)에 네 줄 그대로. 저축·투자 줄에는 하루 금액 보기 칸이 없다
+      expect(await stored('2026-11')).toEqual(november)
+      expect((await stored('2026-11'))[3]).not.toHaveProperty('daily')
       expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
       expect(await allocationOf('2027-03')).toEqual({ allocation: saved, started: true })
 
       today = '2026-12-03'
-      const december = plain(saved).map((g) => (g.name === '여행' ? { ...g, amount: 0 } : g))
-      const dec: Allocation = (await http().put('/api/allocations').send({ groups: december }).expect(200))
-        .body
-      expect(dec.from).toBe('2026-12')
+      const december = lines(1_310_000, 700_000, 500_000, 1_500_000).map((l) =>
+        l.line === 'jinwoo' ? { ...l, daily: true } : l,
+      )
+      const dec: Allocation = (await http().put('/api/allocations').send({ lines: december }).expect(200)).body
+      expect(dec).toEqual({ from: '2026-12', lines: december })
       expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
       expect(await allocationOf('2026-12')).toEqual({ allocation: dec, started: true })
     })
 
-    it('하루 금액 보기를 항목마다 저장하고 다시 읽는다. 빠진 항목은 값 없이 둔다', async () => {
-      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
-      const groups = [
-        ...plain(started).map((g, i) => (i === 0 ? { ...g, daily: false } : i === 1 ? { ...g, daily: true } : g)),
-        { id: null, name: '여행', amount: 300_000, categoryIds: [], daily: true },
+    it('예전 모양(분류를 묶던 항목)으로 DB에 남은 분배는 네 줄로 바꿔 읽고, 다시 저장하면 네 줄 모양으로 저장된다', async () => {
+      // 8080 장부의 12월 분배와 같은 모양을 DB에 바로 넣는다
+      today = '2026-12-12'
+      const invest = (await http().post('/api/categories').send({ type: 'expense', name: '투자', excludeFromTotal: true }).expect(201))
+        .body.id
+      const living = await Promise.all(['식비', '외식', '생활'].map((n) => categoryId(n)))
+      const fixed = await Promise.all(['주거·관리비', '통신'].map((n) => categoryId(n)))
+      const legacy = [
+        { id: randomUUID(), name: '생활비', amount: 500_000, categoryIds: living, daily: true },
+        { id: randomUUID(), name: '고정비', amount: 810_000, categoryIds: fixed, daily: false },
+        { id: randomUUID(), name: '저축', amount: 1_500_000, categoryIds: [await categoryId('저축')], daily: false },
+        { id: randomUUID(), name: '투자', amount: 0, categoryIds: [invest], daily: false },
+        { id: randomUUID(), name: '진우 용돈', amount: 700_000, categoryIds: [], daily: false, owner: 'jinwoo' },
+        { id: randomUUID(), name: '이서 용돈', amount: 500_000, categoryIds: [], daily: false, owner: 'iseo' },
       ]
-      const saved: Allocation = (await http().put('/api/allocations').send({ groups }).expect(200)).body
-      expect(saved.groups.map((g) => [g.name, g.daily ?? null])).toEqual([
-        ['생활비', false],
-        ['고정비', true],
-        ['저축', null],
-        ['투자', null],
-        ['용돈', null],
-        ['여행', true],
-      ])
-      expect(saved.groups[2]).not.toHaveProperty('daily')
-      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
-    })
-
-    it('누구 몫(진우·이서)을 항목마다 DB에 저장하고 다시 읽는다. 빠진 항목은 값 없이 둔다', async () => {
-      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
-      const groups = [
-        ...plain(started).map((g) =>
-          g.name === '용돈' ? { ...g, name: '진우 용돈', amount: 700_000, categoryIds: [], owner: 'jinwoo' } : g,
-        ),
-        { id: null, name: '이서 용돈', amount: 500_000, categoryIds: [], owner: 'iseo' },
-      ]
-      const saved: Allocation = (await http().put('/api/allocations').send({ groups }).expect(200)).body
-      expect(saved.groups.map((g) => [g.name, g.owner ?? null])).toEqual([
-        ['생활비', null],
-        ['고정비', null],
-        ['저축', null],
-        ['투자', null],
-        ['진우 용돈', 'jinwoo'],
-        ['이서 용돈', 'iseo'],
-      ])
-      expect(saved.groups[0]).not.toHaveProperty('owner')
-      // DB jsonb 칸에 그대로 남고, 다시 읽어도 같다
-      const [row] = await db.select().from(allocations).where(eq(allocations.fromMonth, '2026-11'))
-      expect(row.groups.map((g) => g.owner ?? null)).toEqual([null, null, null, null, 'jinwoo', 'iseo'])
-      expect(row.groups[0]).not.toHaveProperty('owner')
-      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
-      expect(await allocationOf('2027-01')).toEqual({ allocation: saved, started: true })
-    })
-
-    it('누구 몫이 잘못된 분배는 400과 장부 코어와 같은 문구', async () => {
-      const groups = plain((await http().post('/api/allocations/start').send({}).expect(201)).body)
-      const person = (name: string, owner: unknown, categoryIds: string[] = []) => ({
-        id: null,
-        name,
-        amount: 0,
-        categoryIds,
-        owner,
-      })
-      const cases: [object[], string][] = [
-        [[...groups, person('공용 용돈', 'shared')], '누구 몫을 확인하세요.'],
-        [[...groups, person('진우 용돈', 'jinwoo'), person('진우 여행', 'jinwoo')], '진우 몫 항목은 하나만 둘 수 있어요.'],
-        [[...groups, person('이서 용돈', 'iseo'), person('이서 여행', 'iseo')], '이서 몫 항목은 하나만 둘 수 있어요.'],
-        [[{ ...groups[0], owner: 'iseo' }, ...groups.slice(1)], '누구 몫 항목에는 분류를 묶지 않아요.'],
-      ]
-      for (const [next, message] of cases) {
-        await fails(http().put('/api/allocations').send({ groups: next }), 400, message)
+      await db.execute(
+        sql`insert into allocations (from_month, groups) values ('2026-12', ${JSON.stringify(legacy)}::jsonb)`,
+      )
+      const converted: Allocation = {
+        from: '2026-12',
+        lines: [
+          { line: 'shared', amount: 1_310_000, daily: true },
+          { line: 'jinwoo', amount: 700_000, daily: false },
+          { line: 'iseo', amount: 500_000, daily: false },
+          { line: 'saving', amount: 1_500_000 },
+        ],
       }
+      expect(await allocationOf('2026-12')).toEqual({ allocation: converted, started: true })
+      // 읽기만 하면 DB 줄은 그대로, 다시 저장하면(바꾼 것이 없어도) 네 줄 모양으로 저장된다
+      expect(await stored('2026-12')).toEqual(legacy)
+      const saved: Allocation = (await http().put('/api/allocations').send({ lines: converted.lines }).expect(200))
+        .body
+      expect(saved).toEqual(converted)
+      expect(await stored('2026-12')).toEqual(converted.lines)
+      expect(await allocationOf('2026-12')).toEqual({ allocation: converted, started: true })
     })
 
     it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {
-      const groups = plain((await http().post('/api/allocations/start').send({}).expect(201)).body)
-      const pay = await categoryId('급여', 'income')
-      const [first, ...rest] = groups
-      const cases: [object, string][] = [
-        [{ ...first, amount: 1.5 }, '계획 금액을 확인하세요.'],
-        [{ ...first, amount: -1 }, '계획 금액을 확인하세요.'],
-        [{ ...first, name: '  ' }, '항목 이름을 입력하세요.'],
-        [{ ...first, categoryIds: [...first.categoryIds, pay] }, '지출 분류만 묶을 수 있어요.'],
-        [{ ...first, daily: 'yes' }, '하루 금액 보기 여부를 확인하세요.'],
-        [{ ...first, daily: null }, '하루 금액 보기 여부를 확인하세요.'],
+      await http().post('/api/allocations/start').send({}).expect(201)
+      const [shared, jinwoo, iseo, saving] = lines(0)
+      const cases: [object[], string][] = [
+        [[shared, jinwoo, iseo], '분배 줄을 확인하세요.'],
+        [[shared, shared, iseo, saving], '분배 줄을 확인하세요.'],
+        [[shared, jinwoo, iseo, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
+        [[{ ...shared, amount: 1.5 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
+        [[{ ...shared, amount: -1 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
+        [[{ ...shared, daily: 'yes' }, jinwoo, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
+        [[shared, jinwoo, iseo, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
       ]
-      for (const [group, message] of cases) {
-        await fails(http().put('/api/allocations').send({ groups: [group, ...rest] }), 400, message)
+      for (const [next, message] of cases) {
+        await fails(http().put('/api/allocations').send({ lines: next }), 400, message)
       }
-      await http().put('/api/allocations').send(groups).expect(400)
+      await http().put('/api/allocations').send(lines(0)).expect(400)
       await http().put('/api/allocations').send({}).expect(400)
+      // 예전 모양(항목·분류)은 받지 않는다
+      await http()
+        .put('/api/allocations')
+        .send({ groups: [{ id: null, name: '생활비', amount: 0, categoryIds: [] }] })
+        .expect(400)
+      expect(await allocationOf('2026-11')).toEqual({ allocation: { from: '2026-11', lines: lines(0) }, started: true })
       for (const month of ['2026-13', 'abc', '2026-1']) {
         await fails(http().get(`/api/allocations/${month}`), 400, '날짜를 확인하세요.')
       }

@@ -28,19 +28,24 @@ export function isOwner(value: unknown): value is Owner {
 }
 
 /**
- * 분배 항목에 고를 수 있는 몫. 공용은 고를 수 없다(공용 지출은 분류로 센다).
- * 화면에 보이는 순서이기도 하다(앞에 '없음')
+ * 분배 줄. 한 달 분배는 늘 이 네 줄이고 화면에 보이는 순서이기도 하다.
+ * 공용·진우·이서 줄은 그 몫의 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다(allocation.ts의 lineForEntry)
  */
-export const ALLOCATION_OWNERS = ['jinwoo', 'iseo'] as const satisfies readonly Owner[]
+export const ALLOCATION_LINES = ['shared', 'jinwoo', 'iseo', 'saving'] as const satisfies readonly (
+  | Owner
+  | 'saving'
+)[]
 
-export type AllocationOwner = (typeof ALLOCATION_OWNERS)[number]
+export type AllocationLineKey = (typeof ALLOCATION_LINES)[number]
 
-/** 분배 항목의 몫이 목록 밖일 때. 장부 코어와 요청 검증이 같은 문구를 쓴다 */
-export const ALLOCATION_OWNER_ERROR = '누구 몫을 확인하세요.'
-
-export function isAllocationOwner(value: unknown): value is AllocationOwner {
-  return typeof value === 'string' && (ALLOCATION_OWNERS as readonly string[]).includes(value)
+/** 분배 줄의 이름표. 공용·진우·이서는 몫 이름표 그대로다 */
+export const ALLOCATION_LINE_LABELS: Readonly<Record<AllocationLineKey, string>> = {
+  ...OWNER_LABELS,
+  saving: '저축·투자',
 }
+
+/** 분배가 네 줄(줄마다 한 번)이 아닐 때. 장부 코어와 요청 검증이 같은 문구를 쓴다 */
+export const ALLOCATION_LINE_ERROR = '분배 줄을 확인하세요.'
 
 /**
  * 몫별 지출 합계. 월 요약 지출(summarize)과 같은 규칙이다: 지출 중 합계 제외 분류는 뺀다.

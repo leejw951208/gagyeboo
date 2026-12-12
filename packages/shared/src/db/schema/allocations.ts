@@ -1,11 +1,13 @@
 import { jsonb, pgTable, text } from 'drizzle-orm/pg-core'
-import type { AllocationGroup } from '../../ledger/types.js'
+import type { AllocationLine, LegacyAllocationGroup } from '../../ledger/types.js'
 
 /**
- * 분배. 그 달(from_month, `YYYY-MM`)부터 적용되는 한 벌이라 항목 목록을 문서 한 칸(groups)에 둔다.
- * 묶은 분류 id는 외래 키가 아니다. 분류를 지우면 장부 코어가 여기서도 뺀다
+ * 분배. 그 달(from_month, `YYYY-MM`)부터 적용되는 한 벌이라 문서 한 칸(groups)에 둔다.
+ * 지금은 네 줄(공용·진우·이서·저축·투자, AllocationLine)을 담는다. 예전에 저장한 분배는 분류를 묶던 항목
+ * (LegacyAllocationGroup)이 그대로 남아 있을 수 있어, 서버가 읽을 때 readAllocationLines로 네 줄로 바꾼다.
+ * 다시 저장하면 네 줄 모양으로 바뀐다(칸 이름은 그대로 두어 마이그레이션이 없다)
  */
 export const allocations = pgTable('allocations', {
   fromMonth: text('from_month').primaryKey(),
-  groups: jsonb().$type<AllocationGroup[]>().notNull(),
+  groups: jsonb().$type<AllocationLine[] | LegacyAllocationGroup[]>().notNull(),
 })

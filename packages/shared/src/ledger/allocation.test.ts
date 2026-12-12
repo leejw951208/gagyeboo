@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Owner } from './owner.js'
-import type { Allocation, AllocationGroup, MonthEntry } from './types.js'
-import { dailyAllowance, groupForEntry, showsDaily, summarizeAllocation } from './allocation.js'
+import type { Allocation, AllocationLine, LegacyAllocationGroup, MonthEntry } from './types.js'
+import { dailyAllowance, lineForEntry, readAllocationLines, summarizeAllocation } from './allocation.js'
+
+// 분배는 공용·진우·이서·저축·투자 네 줄(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md)
 
 let seq = 0
 function entry(
@@ -31,200 +33,193 @@ function entry(
   }
 }
 
-/** 지출 합계에서 빼는(합계 제외) 분류. 누구 몫과 상관없이 분류로 센다 */
-const EXCLUDED: ReadonlySet<string> = new Set(['c-save', 'save', 'invest'])
+/** 지출 합계에서 빼는(합계 제외) 분류. 누구 몫과 상관없이 저축·투자 줄로 센다 */
+const EXCLUDED: ReadonlySet<string> = new Set(['save', 'invest'])
 const summarize = (a: Allocation, es: readonly MonthEntry[]) => summarizeAllocation(a, es, EXCLUDED)
 
-const allocation: Allocation = {
-  from: '2026-11',
-  groups: [
-    { id: 'g-life', name: '생활비', amount: 300, categoryIds: ['c1', 'c2'] },
-    { id: 'g-save', name: '저축', amount: 200, categoryIds: ['c-save'] },
-  ],
-}
+const lines = (shared: number, jinwoo: number, iseo: number, saving: number): AllocationLine[] => [
+  { line: 'shared', amount: shared, daily: true },
+  { line: 'jinwoo', amount: jinwoo, daily: false },
+  { line: 'iseo', amount: iseo, daily: false },
+  { line: 'saving', amount: saving },
+]
 
-describe('항목별 분배', () => {
+const allocation: Allocation = { from: '2026-11', lines: lines(300, 100, 100, 200) }
+
+describe('지출을 분배 줄에 넣는 규칙(lineForEntry)', () => {
+  const lineOf = (owner: Owner, categoryId: string) => lineForEntry({ owner, categoryId }, EXCLUDED)
+
+  it('합계 제외 분류가 아닌 지출은 그 지출의 누구 몫 줄로 간다(분류와 상관없이)', () => {
+    expect(lineOf('shared', 'food')).toBe('shared')
+    expect(lineOf('jinwoo', 'food')).toBe('jinwoo')
+    expect(lineOf('iseo', 'food')).toBe('iseo')
+    expect(lineOf('iseo', 'anything')).toBe('iseo')
+  })
+
+  it('합계 제외 분류(저축·투자)의 지출은 누구 몫과 상관없이 저축·투자 줄로 간다', () => {
+    for (const owner of ['shared', 'jinwoo', 'iseo'] as const) {
+      expect(lineOf(owner, 'save')).toBe('saving')
+      expect(lineOf(owner, 'invest')).toBe('saving')
+    }
+  })
+
+  it('몫이 없는 내역은 공용으로 센다', () => {
+    expect(lineForEntry({ owner: undefined as unknown as Owner, categoryId: 'food' }, EXCLUDED)).toBe('shared')
+  })
+})
+
+describe('분배 칸 집계(summarizeAllocation)', () => {
   it('수입은 기록과 예정 반복 수입을 더한다', () => {
-    const s = summarize(allocation, [
-      entry('income', 'i1', 100),
-      entry('income', 'i1', 200, true),
-    ])
+    const s = summarize(allocation, [entry('income', 'pay', 100), entry('income', 'pay', 200, true)])
     expect(s.income).toBe(300)
+    expect(s.rows.every((r) => r.actual === 0 && r.planned === 0)).toBe(true)
   })
 
-  it('항목 실제는 묶인 분류의 기록 지출, 예정 지출은 따로', () => {
+  it('늘 네 줄(공용·진우·이서·저축·투자). 기록된 지출은 실제, 예정 반복 지출은 예정', () => {
     const s = summarize(allocation, [
-      entry('expense', 'c1', 50),
-      entry('expense', 'c2', 30, true),
+      entry('expense', 'food', 40, false, 'shared'),
+      entry('expense', 'food', 10, false, 'jinwoo'),
+      entry('expense', 'life', 5, false, 'jinwoo'),
+      entry('expense', 'food', 20, false, 'iseo'),
+      entry('expense', 'food', 50, true, 'shared'),
+      entry('expense', 'food', 30, true, 'jinwoo'),
+      entry('expense', 'food', 7, true, 'iseo'),
     ])
-    expect(s.rows[0]).toMatchObject({ actual: 50, planned: 30 })
-    expect(s.rows[0].group.id).toBe('g-life')
+    expect(s.rows.map((r) => [r.line.line, r.actual, r.planned])).toEqual([
+      ['shared', 40, 50],
+      ['jinwoo', 15, 30],
+      ['iseo', 20, 7],
+      ['saving', 0, 0],
+    ])
   })
 
-  it('합계 제외 분류도 묶이면 실제에 들어간다', () => {
-    const s = summarize(allocation, [entry('expense', 'c-save', 80)])
-    expect(s.rows[1]).toMatchObject({ actual: 80, planned: 0 })
-  })
-
-  it('묶지 않은 분류의 기록 지출은 unmapped, 예정 지출은 넣지 않는다', () => {
+  it('합계 제외 분류는 누구 몫과 상관없이 저축·투자 줄로 센다(이서 몫 저축 → 저축·투자)', () => {
     const s = summarize(allocation, [
-      entry('expense', 'c9', 12),
-      entry('expense', 'c9', 99, true),
+      entry('expense', 'save', 60, false, 'iseo'),
+      entry('expense', 'invest', 15, false, 'shared'),
+      entry('expense', 'save', 25, true, 'jinwoo'),
     ])
-    expect(s.unmapped).toBe(12)
-    expect(s.rows.every((r) => r.actual === 0)).toBe(true)
+    expect(s.rows.map((r) => [r.line.line, r.actual, r.planned])).toEqual([
+      ['shared', 0, 0],
+      ['jinwoo', 0, 0],
+      ['iseo', 0, 0],
+      ['saving', 75, 25],
+    ])
   })
 
-  it('안 나눈 돈은 수입에서 계획 합계를 빼고 음수도 된다', () => {
-    const s = summarize(allocation, [entry('income', 'i1', 300)])
-    expect(s.allocated).toBe(500)
+  it('나눈 돈은 네 줄 계획의 합, 안 나눈 돈은 수입에서 뺀 것이고 음수도 된다', () => {
+    const s = summarize(allocation, [entry('income', 'pay', 500)])
+    expect(s.allocated).toBe(700)
     expect(s.unallocated).toBe(-200)
   })
 })
 
-describe('지출을 분배 항목에 넣는 규칙(groupForEntry)', () => {
-  // 용돈을 사람별로 나눈 분배: 진우 용돈·이서 용돈은 몫으로, 생활비·저축은 분류로 센다
-  const groups: AllocationGroup[] = [
-    { id: 'g-life', name: '생활비', amount: 0, categoryIds: ['food', 'life'] },
-    { id: 'g-save', name: '저축', amount: 0, categoryIds: ['save'] },
-    { id: 'g-jinwoo', name: '진우 용돈', amount: 0, categoryIds: [], owner: 'jinwoo' },
-    { id: 'g-iseo', name: '이서 용돈', amount: 0, categoryIds: [], owner: 'iseo' },
+describe('예전 분배 읽기(readAllocationLines)', () => {
+  // 8080 장부의 12월 분배: 분류를 묶던 항목 + 진우·이서 몫 항목
+  const LIFE = ['food', 'dining', 'life']
+  const FIXED = ['house', 'phone']
+  const legacy: LegacyAllocationGroup[] = [
+    { id: 'g1', name: '생활비', amount: 500_000, categoryIds: LIFE, daily: true },
+    { id: 'g2', name: '고정비', amount: 810_000, categoryIds: FIXED, daily: false },
+    { id: 'g3', name: '저축', amount: 1_500_000, categoryIds: ['save'], daily: false },
+    { id: 'g4', name: '투자', amount: 0, categoryIds: ['invest'], daily: false },
+    { id: 'g5', name: '진우 용돈', amount: 700_000, categoryIds: [], daily: false, owner: 'jinwoo' },
+    { id: 'g6', name: '이서 용돈', amount: 500_000, categoryIds: [], daily: false, owner: 'iseo' },
   ]
-  const idOf = (owner: Owner, categoryId: string, from = groups) =>
-    groupForEntry(from, { owner, categoryId }, EXCLUDED)?.id ?? null
 
-  it('진우·이서 몫 지출은 분류와 상관없이 그 사람 항목으로 간다', () => {
-    expect(idOf('jinwoo', 'food')).toBe('g-jinwoo')
-    expect(idOf('iseo', 'food')).toBe('g-iseo')
-    // 다른 항목에 묶인 분류나 어디에도 묶이지 않은 분류도 사람 항목이 먼저다
-    expect(idOf('jinwoo', 'life')).toBe('g-jinwoo')
-    expect(idOf('iseo', 'nowhere')).toBe('g-iseo')
-  })
-
-  it('합계 제외 분류(저축·투자)는 몫과 상관없이 분류를 묶은 항목으로 간다', () => {
-    expect(idOf('iseo', 'save')).toBe('g-save')
-    expect(idOf('jinwoo', 'save')).toBe('g-save')
-    // 어느 항목에도 묶이지 않은 합계 제외 분류는 사람 몫이어도 묶지 않은 지출
-    expect(idOf('jinwoo', 'invest')).toBeNull()
-  })
-
-  it('공용 지출은 분류를 묶은 항목으로 간다', () => {
-    expect(idOf('shared', 'food')).toBe('g-life')
-    expect(idOf('shared', 'save')).toBe('g-save')
-  })
-
-  it('그 사람의 항목이 없으면 분류로 센다', () => {
-    const onlyJinwoo = groups.filter((g) => g.owner !== 'iseo')
-    expect(idOf('iseo', 'food', onlyJinwoo)).toBe('g-life')
-    expect(idOf('jinwoo', 'food', onlyJinwoo)).toBe('g-jinwoo')
-    // 몫 항목이 하나도 없는 예전 분배는 지금처럼 분류로만 센다
-    const old = groups.filter((g) => g.owner === undefined)
-    expect(idOf('jinwoo', 'food', old)).toBe('g-life')
-    expect(idOf('iseo', 'save', old)).toBe('g-save')
-  })
-
-  it('사람 항목도, 분류를 묶은 항목도 없으면 묶지 않은 지출(null)', () => {
-    expect(idOf('shared', 'nowhere')).toBeNull()
-    expect(idOf('jinwoo', 'nowhere', groups.slice(0, 2))).toBeNull()
-    expect(idOf('shared', 'food', [])).toBeNull()
-  })
-})
-
-describe('누구 몫 항목이 있는 분배', () => {
-  const split: Allocation = {
-    from: '2026-11',
-    groups: [
-      { id: 'g-life', name: '생활비', amount: 300, categoryIds: ['c1'] },
-      { id: 'g-jinwoo', name: '진우 용돈', amount: 100, categoryIds: [], owner: 'jinwoo' },
-      { id: 'g-iseo', name: '이서 용돈', amount: 100, categoryIds: [], owner: 'iseo' },
-    ],
-  }
-
-  it('기록된 지출: 진우·이서 몫은 그 사람 항목, 공용은 분류를 묶은 항목', () => {
-    const s = summarize(split, [
-      entry('expense', 'c1', 10, false, 'jinwoo'),
-      entry('expense', 'c1', 20, false, 'iseo'),
-      entry('expense', 'c1', 40, false, 'shared'),
-      // 어디에도 묶이지 않은 분류라도 사람 몫이면 그 사람 항목
-      entry('expense', 'c9', 5, false, 'jinwoo'),
-    ])
-    expect(s.rows.map((r) => [r.group.id, r.actual])).toEqual([
-      ['g-life', 40],
-      ['g-jinwoo', 15],
-      ['g-iseo', 20],
-    ])
-    expect(s.unmapped).toBe(0)
-  })
-
-  it('합계 제외 분류는 사람 몫이어도 분류를 묶은 항목으로 센다(이서 몫 저축 → 저축)', () => {
-    const withSave: Allocation = {
-      ...split,
-      groups: [...split.groups, { id: 'g-save', name: '저축', amount: 100, categoryIds: ['c-save'] }],
-    }
-    const s = summarize(withSave, [
-      entry('expense', 'c-save', 60, false, 'iseo'),
-      entry('expense', 'c-save', 25, true, 'jinwoo'),
-    ])
-    expect(s.rows.map((r) => [r.group.id, r.actual, r.planned])).toEqual([
-      ['g-life', 0, 0],
-      ['g-jinwoo', 0, 0],
-      ['g-iseo', 0, 0],
-      ['g-save', 60, 25],
+  it('8080의 12월 분배 → 공용 131만 · 진우 70만 · 이서 50만 · 저축·투자 150만', () => {
+    expect(readAllocationLines(legacy, EXCLUDED)).toEqual([
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: false },
+      { line: 'saving', amount: 1_500_000 },
     ])
   })
 
-  it('예정 반복 지출도 같은 규칙으로 예정에 넣는다', () => {
-    const s = summarize(split, [
-      entry('expense', 'c1', 30, true, 'jinwoo'),
-      entry('expense', 'c9', 7, true, 'iseo'),
-      entry('expense', 'c1', 50, true, 'shared'),
-    ])
-    expect(s.rows.map((r) => [r.group.id, r.actual, r.planned])).toEqual([
-      ['g-life', 0, 50],
-      ['g-jinwoo', 0, 30],
-      ['g-iseo', 0, 7],
-    ])
-  })
-
-  it('묶지 않은 지출: 공용이고 분류가 묶이지 않은 기록, 또는 항목이 없는 사람의 묶이지 않은 분류', () => {
-    const onlyJinwoo: Allocation = { ...split, groups: split.groups.slice(0, 2) }
-    const s = summarize(onlyJinwoo, [
-      entry('expense', 'c9', 3, false, 'shared'),
-      entry('expense', 'c9', 4, false, 'iseo'),
-      // 이서 항목이 없으면 이서 몫도 분류로 센다
-      entry('expense', 'c1', 8, false, 'iseo'),
-      entry('expense', 'c9', 99, true, 'shared'),
-    ])
-    expect(s.unmapped).toBe(7)
-    expect(s.rows.map((r) => [r.group.id, r.actual])).toEqual([
-      ['g-life', 8],
-      ['g-jinwoo', 0],
+  it('몫이 진우·이서인 항목은 그 줄로 간다(묶은 분류는 보지 않는다)', () => {
+    const groups: LegacyAllocationGroup[] = [
+      { id: 'a', name: '진우 저축', amount: 100, categoryIds: ['save'], owner: 'jinwoo' },
+      { id: 'b', name: '이서 것', amount: 30, categoryIds: [], owner: 'iseo' },
+    ]
+    expect(readAllocationLines(groups, EXCLUDED).map((l) => [l.line, l.amount])).toEqual([
+      ['shared', 0],
+      ['jinwoo', 100],
+      ['iseo', 30],
+      ['saving', 0],
     ])
   })
 
-  it('하루에 써도 되는 금액도 사람 항목의 실제·예정으로 계산한다', () => {
-    const december: Allocation = {
-      from: '2026-12',
-      groups: [{ id: 'g-jinwoo', name: '진우 용돈', amount: 310_000, categoryIds: [], owner: 'jinwoo', daily: true }],
-    }
-    const [jinwoo] = summarize(december, [
-      { ...entry('expense', 'c1', 10_000, false, 'jinwoo'), date: '2026-12-01' },
-      { ...entry('expense', 'c2', 31_000, true, 'jinwoo'), date: '2026-12-25' },
-      { ...entry('expense', 'c1', 50_000, false, 'iseo'), date: '2026-12-02' },
-    ]).rows
-    expect(dailyAllowance(jinwoo, '2026-12', '2026-12-04')).toBe(Math.floor(269_000 / 28))
+  it('묶은 분류가 모두 합계 제외 분류면 저축·투자, 섞였거나 묶은 분류가 없으면 공용', () => {
+    const groups: LegacyAllocationGroup[] = [
+      { id: 'a', name: '저축·투자', amount: 100, categoryIds: ['save', 'invest'] },
+      { id: 'b', name: '섞임', amount: 20, categoryIds: ['save', 'food'] },
+      { id: 'c', name: '빈 항목', amount: 3, categoryIds: [] },
+      // 지운 분류(합계 제외 분류 목록에 없음)만 묶인 항목도 공용
+      { id: 'd', name: '옛 분류', amount: 4, categoryIds: ['gone'] },
+      { id: 'e', name: '용돈', amount: 5, categoryIds: ['pocket'] },
+    ]
+    expect(readAllocationLines(groups, EXCLUDED).map((l) => [l.line, l.amount])).toEqual([
+      ['shared', 32],
+      ['jinwoo', 0],
+      ['iseo', 0],
+      ['saving', 100],
+    ])
+  })
+
+  it('하루 금액 보기: 그 줄의 항목 중 하나라도 켜져 있으면 켠다. 값이 없으면 이름이 생활비일 때 켜진 것', () => {
+    const daily = (groups: LegacyAllocationGroup[]) =>
+      readAllocationLines(groups, EXCLUDED).map((l) => l.daily ?? null)
+    const g = (name: string, over: Partial<LegacyAllocationGroup> = {}): LegacyAllocationGroup => ({
+      id: name,
+      name,
+      amount: 0,
+      categoryIds: ['food'],
+      ...over,
+    })
+    // 값이 없는 예전 분배: 생활비만 켜진 것으로 본다
+    expect(daily([g('생활비'), g('고정비')])).toEqual([true, false, false, null])
+    expect(daily([g('생활비', { daily: false }), g('고정비')])).toEqual([false, false, false, null])
+    // 공용 줄에 든 항목 중 하나라도 켜져 있으면 켠다
+    expect(daily([g('생활비', { daily: false }), g('여행', { daily: true })])).toEqual([true, false, false, null])
+    expect(daily([g('진우', { owner: 'jinwoo', categoryIds: [], daily: true })])).toEqual([false, true, false, null])
+    // 저축·투자 줄에는 하루 금액 보기가 없다(켜져 있던 저축 항목이어도)
+    const saving = readAllocationLines([g('저축', { categoryIds: ['save'], daily: true })], EXCLUDED)
+    expect(saving.map((l) => l.daily ?? null)).toEqual([false, false, false, null])
+    expect(saving[3]).not.toHaveProperty('daily')
+  })
+
+  it('항목이 없는 예전 분배는 네 줄 모두 0원, 하루 금액 보기는 모두 꺼짐', () => {
+    expect(readAllocationLines([], EXCLUDED)).toEqual([
+      { line: 'shared', amount: 0, daily: false },
+      { line: 'jinwoo', amount: 0, daily: false },
+      { line: 'iseo', amount: 0, daily: false },
+      { line: 'saving', amount: 0 },
+    ])
+  })
+
+  it('합계 제외 분류만 묶인 항목뿐인 분배는 저축·투자 줄에만 금액이 있다', () => {
+    const groups: LegacyAllocationGroup[] = [
+      { id: 'a', name: '저축', amount: 300, categoryIds: ['save'] },
+      { id: 'b', name: '투자', amount: 200, categoryIds: ['invest'] },
+    ]
+    expect(readAllocationLines(groups, EXCLUDED)).toEqual([
+      { line: 'shared', amount: 0, daily: false },
+      { line: 'jinwoo', amount: 0, daily: false },
+      { line: 'iseo', amount: 0, daily: false },
+      { line: 'saving', amount: 500 },
+    ])
+  })
+
+  it('지금 모양(네 줄)은 그대로 읽는다', () => {
+    const current = lines(1, 2, 3, 4)
+    expect(readAllocationLines(current, EXCLUDED)).toEqual(current)
+    expect(readAllocationLines(current, new Set())).toEqual(current)
   })
 })
 
 describe('하루에 써도 되는 금액', () => {
-  const group = (amount: number, over: Partial<AllocationGroup> = {}): AllocationGroup => ({
-    id: 'g-life',
-    name: '생활비',
-    amount,
-    categoryIds: ['c1'],
-    ...over,
-  })
-  const row = (amount: number, actual: number, planned = 0) => ({ group: group(amount), actual, planned })
+  const line = (amount: number, daily = true): AllocationLine => ({ line: 'shared', amount, daily })
+  const row = (amount: number, actual: number, planned = 0) => ({ line: line(amount), actual, planned })
 
   it('(계획 − 기록된 지출 − 남은 예정 반복 지출) ÷ 오늘 포함 남은 날 수, 원 단위로 내린다', () => {
     // 12월 4일: 4일~31일 28일
@@ -262,20 +257,33 @@ describe('하루에 써도 되는 금액', () => {
     expect(dailyAllowance(row(28, 0), '2026-12', '2026-12-04')).toBe(1)
   })
 
-  it('summarizeAllocation의 줄(실제·예정)을 그대로 받는다', () => {
-    const december: Allocation = { from: '2026-12', groups: [group(310_000)] }
-    const [life] = summarize(december, [
-      { ...entry('expense', 'c1', 10_000), date: '2026-12-01' },
-      { ...entry('expense', 'c1', 31_000, true), date: '2026-12-25' },
-    ]).rows
-    // (310,000 − 10,000 − 31,000) ÷ 28일
-    expect(dailyAllowance(life, '2026-12', '2026-12-04')).toBe(Math.floor(269_000 / 28))
+  it('하루 금액 보기를 끈 줄과 저축·투자 줄은 보이지 않는다', () => {
+    expect(dailyAllowance({ line: line(310_000, false), actual: 0, planned: 0 }, '2026-12', '2026-12-01')).toBeNull()
+    const saving: AllocationLine = { line: 'saving', amount: 310_000 }
+    expect(dailyAllowance({ line: saving, actual: 0, planned: 0 }, '2026-12', '2026-12-01')).toBeNull()
   })
 
-  it('하루 금액 보기: 값이 있으면 그 값, 없으면(예전 분배) 이름이 생활비인 항목만 켜진 것으로 본다', () => {
-    expect(showsDaily(group(0))).toBe(true)
-    expect(showsDaily(group(0, { name: '고정비' }))).toBe(false)
-    expect(showsDaily(group(0, { daily: false }))).toBe(false)
-    expect(showsDaily(group(0, { name: '여행', daily: true }))).toBe(true)
+  it('summarizeAllocation의 줄(실제·예정)을 그대로 받는다. 줄마다 그 몫의 지출로 계산한다', () => {
+    const december: Allocation = {
+      from: '2026-12',
+      lines: [
+        { line: 'shared', amount: 310_000, daily: true },
+        { line: 'jinwoo', amount: 310_000, daily: true },
+        { line: 'iseo', amount: 310_000, daily: false },
+        { line: 'saving', amount: 310_000 },
+      ],
+    }
+    const [shared, jinwoo, iseo, saving] = summarize(december, [
+      { ...entry('expense', 'food', 10_000, false, 'shared'), date: '2026-12-01' },
+      { ...entry('expense', 'food', 31_000, true, 'shared'), date: '2026-12-25' },
+      { ...entry('expense', 'food', 50_000, false, 'jinwoo'), date: '2026-12-02' },
+      { ...entry('expense', 'save', 100_000, false, 'jinwoo'), date: '2026-12-02' },
+    ]).rows
+    // 공용: (310,000 − 10,000 − 31,000) ÷ 28일
+    expect(dailyAllowance(shared, '2026-12', '2026-12-04')).toBe(Math.floor(269_000 / 28))
+    // 진우: 진우 몫 저축은 저축·투자 줄이라 빼지 않는다
+    expect(dailyAllowance(jinwoo, '2026-12', '2026-12-04')).toBe(Math.floor(260_000 / 28))
+    expect(dailyAllowance(iseo, '2026-12', '2026-12-04')).toBeNull()
+    expect(dailyAllowance(saving, '2026-12', '2026-12-04')).toBeNull()
   })
 })

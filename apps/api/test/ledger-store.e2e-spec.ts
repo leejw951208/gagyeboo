@@ -3,8 +3,9 @@ import type { ArgumentsHost, INestApplication } from '@nestjs/common'
 import { categories, transactions } from '@gagyeboo/shared'
 import {
   LedgerError,
-  type AllocationGroup,
+  type AllocationLine,
   type LedgerErrorKind,
+  type LegacyAllocationGroup,
   type TransactionInput,
 } from '@gagyeboo/shared/ledger'
 import { sql } from 'drizzle-orm'
@@ -136,7 +137,7 @@ describe('서버 장부 저장소', () => {
     expect(await service.run((l) => l.listRecurringRules())).toEqual([updated])
   })
 
-  it('내역·휴지통·반복 이력·분배가 쓰는 분류를 옮겨 지우면 그 줄이 없어지고 외래 키 오류가 없다', async () => {
+  it('내역·휴지통·반복 이력이 쓰는 분류를 옮겨 지우면 그 줄이 없어지고 외래 키 오류가 없다. 분배는 그대로', async () => {
     const snack = await service.run((l) => l.createCategory({ type: 'expense', name: '간식' }))
     const food = await categoryNamed('식비')
     await service.run((l) => l.createTransaction(lunch(snack.id)))
@@ -144,16 +145,7 @@ describe('서버 장부 저장소', () => {
     await service.run((l) => l.deleteTransaction(trashed.id))
     await monthly(lunch(snack.id, '2026-11-01'))
     const started = await service.run((l) => l.startAllocation(today))
-    const saved = await service.run((l) =>
-      l.saveAllocation(
-        started.groups.map((g, i) => ({
-          ...g,
-          categoryIds: i === 0 ? [...g.categoryIds, snack.id] : g.categoryIds,
-        })),
-        today,
-      ),
-    )
-    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
+    const before = await query(`select groups from allocations`)
 
     await service.run((l) => l.deleteCategory(snack.id, food.id))
 
@@ -167,8 +159,9 @@ describe('서버 장부 저장소', () => {
     expect(await query(`select distinct category_id from recurring_rule_values`)).toEqual([
       { category_id: food.id },
     ])
-    const [allocation] = await query<{ groups: AllocationGroup[] }>(`select groups from allocations`)
-    expect(allocation.groups.flatMap((g) => g.categoryIds)).not.toContain(snack.id)
+    // 분배는 분류를 갖지 않아 분류를 지워도 그대로다
+    expect(await query(`select groups from allocations`)).toEqual(before)
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(started)
   })
 
   it('끝난 반복을 목록에서 지우거나 첫 회차부터 지우면 반복 항목과 이력 줄이 지워진다', async () => {
@@ -288,24 +281,68 @@ describe('서버 장부 저장소', () => {
     expect((await categoryRows()).find((r) => r.id === dining.id)).toMatchObject({ monthly_limit: null })
   })
 
-  it('분배 항목의 하루 금액 보기를 groups에 담아 저장하고 다시 읽는다. 값이 없는 항목은 칸 없이 둔다', async () => {
+  it('분배 네 줄을 groups 칸에 담아 저장하고 다시 읽는다. 저축·투자 줄에는 하루 금액 보기 칸이 없다', async () => {
     const started = await service.run((l) => l.startAllocation(today))
     const stored = async () =>
-      (await query<{ groups: AllocationGroup[] }>(`select groups from allocations`))[0].groups
-    expect((await stored()).map((g) => g.daily)).toEqual([true, false, false, false, false])
+      (await query<{ groups: AllocationLine[] }>(`select groups from allocations`))[0].groups
+    expect(await stored()).toEqual(started.lines)
+    expect(started.lines.map((l) => [l.line, l.daily ?? null])).toEqual([
+      ['shared', true],
+      ['jinwoo', false],
+      ['iseo', false],
+      ['saving', null],
+    ])
 
     const saved = await service.run((l) =>
       l.saveAllocation(
-        started.groups.map(({ daily: _d, ...g }, i) =>
-          i === 0 ? { ...g, daily: false } : i === 4 ? { ...g, daily: true } : g,
+        started.lines.map((line) =>
+          line.line === 'shared' ? { ...line, amount: 1_000, daily: false } : line.line === 'iseo' ? { ...line, daily: true } : line,
         ),
         today,
       ),
     )
-    const groups = await stored()
-    expect(groups.map((g) => g.daily)).toEqual([false, undefined, undefined, undefined, true])
-    expect(groups.slice(1, 4).every((g) => !('daily' in g))).toBe(true)
+    expect(await stored()).toEqual(saved.lines)
+    expect((await stored())[3]).toEqual({ line: 'saving', amount: 0 })
     expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual(saved)
+  })
+
+  it('예전 모양으로 저장된 분배는 읽을 때 그 장부의 합계 제외 분류로 네 줄로 바꾸고, 장부를 저장하면 네 줄 모양으로 바뀐다', async () => {
+    const food = await categoryNamed('식비')
+    const saving = await categoryNamed('저축')
+    const legacy: LegacyAllocationGroup[] = [
+      { id: randomUUID(), name: '생활비', amount: 300_000, categoryIds: [food.id] },
+      { id: randomUUID(), name: '저축', amount: 200_000, categoryIds: [saving.id], daily: true },
+      { id: randomUUID(), name: '이서 용돈', amount: 100_000, categoryIds: [], owner: 'iseo' },
+    ]
+    const converted: AllocationLine[] = [
+      // 생활비는 하루 금액 보기 값이 없어 이름으로 켜진 것으로 본다. 저축·투자 줄에는 하루 금액 보기가 없다
+      { line: 'shared', amount: 300_000, daily: true },
+      { line: 'jinwoo', amount: 0, daily: false },
+      { line: 'iseo', amount: 100_000, daily: false },
+      { line: 'saving', amount: 200_000 },
+    ]
+    const stored = async () => (await query<{ groups: unknown }>(`select groups from allocations`))[0].groups
+    await db.execute(
+      sql`insert into allocations (from_month, groups) values ('2026-10', ${JSON.stringify(legacy)}::jsonb)`,
+    )
+    // 읽기만 하면 DB 줄은 그대로다
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual({
+      from: '2026-10',
+      lines: converted,
+    })
+    expect(await stored()).toEqual(legacy)
+    // 장부를 저장하면(분배가 아닌 변경이어도) 읽은 네 줄 모양으로 저장된다
+    await service.run((l) => l.createTransaction(lunch(food.id)))
+    expect(await stored()).toEqual(converted)
+    expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual({
+      from: '2026-10',
+      lines: converted,
+    })
+    // 네 줄 모양이 된 뒤에는 다른 것을 저장해도 분배 줄을 다시 쓰지 않는다
+    const xmin = async () => (await query<{ xmin: string }>(`select xmin from allocations`))[0].xmin
+    const before = await xmin()
+    await service.run((l) => l.createTransaction(lunch(food.id, '2026-11-27')))
+    expect(await xmin()).toBe(before)
   })
 
   it('내역·반복 이력의 몫을 저장하고 다시 읽는다. 몫만 바꿔도 그 줄을 쓰고 다른 줄은 그대로', async () => {

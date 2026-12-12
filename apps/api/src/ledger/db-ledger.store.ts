@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
+  excludedCategoryIds,
   freshLedgerState,
+  readAllocationLines,
   type Allocation,
   type Category,
   type LedgerState,
@@ -82,15 +84,11 @@ const transactionRow = (t: Transaction): typeof transactions.$inferInsert => ({
 
 const allocationRow = (a: Allocation): typeof allocations.$inferInsert => ({
   fromMonth: a.from,
-  groups: a.groups.map((g) => ({
-    id: g.id,
-    name: g.name,
-    amount: g.amount,
-    categoryIds: [...g.categoryIds],
-    // 값이 없는 항목(예전 분배)은 칸 없이 둔다(JSON에서 undefined는 빠진다)
-    daily: g.daily,
-    // 누구 몫도 같다. 값이 없으면 분류로 센다
-    owner: g.owner,
+  groups: a.lines.map((l) => ({
+    line: l.line,
+    amount: l.amount,
+    // 저축·투자 줄은 하루 금액 보기가 없어 칸 없이 둔다(JSON에서 undefined는 빠진다)
+    daily: l.daily,
   })),
 })
 
@@ -298,9 +296,19 @@ export class DbLedgerStore implements LedgerStore {
         createdAt: iso(r.createdAt),
         updatedAt: iso(r.updatedAt),
       })),
-      allocations: allocationRows.map((a) => ({ from: a.fromMonth, groups: a.groups })),
+      // 예전 모양(분류를 묶던 항목)으로 남은 분배는 이 장부의 합계 제외 분류로 네 줄로 바꿔 읽는다
+      allocations: allocationRows.map((a) => ({
+        from: a.fromMonth,
+        lines: readAllocationLines(a.groups, excludedCategoryIds(categoryRows)),
+      })),
     }
     this.snapshot = snapshotOf(rowsOf(state))
+    // 사본은 DB에 있는 그대로여야 한다. 예전 모양 줄은 읽은 그대로를 사본에 두어, 다음 저장 때 네 줄 모양으로 바뀌게 한다
+    for (const a of allocationRows) {
+      if (a.groups.length === 0 || a.groups.some((g) => !('line' in g))) {
+        this.snapshot.allocations.set(a.fromMonth, JSON.stringify(a))
+      }
+    }
     return state
   }
 

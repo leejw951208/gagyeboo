@@ -9,8 +9,7 @@ import {
 } from './core.js'
 import { summarize } from './ledger.js'
 import type {
-  AllocationGroup,
-  AllocationGroupInput,
+  AllocationLine,
   Category,
   CategoryPatch,
   DraftQuery,
@@ -1465,20 +1464,31 @@ describe('분배', () => {
   let ids: number
   const make = () =>
     createLedger(store, { now: () => new Date('2026-11-29T01:00:00Z'), newId: () => `id-${++ids}` })
-  const plain = (a: { groups: AllocationGroup[] }): AllocationGroupInput[] =>
-    a.groups.map(({ id, name, amount, categoryIds }) => ({ id, name, amount, categoryIds }))
+  /** 네 줄 분배 입력 */
+  const lines = (shared: number, jinwoo = 0, iseo = 0, saving = 0): AllocationLine[] => [
+    { line: 'shared', amount: shared, daily: true },
+    { line: 'jinwoo', amount: jinwoo, daily: false },
+    { line: 'iseo', amount: iseo, daily: false },
+    { line: 'saving', amount: saving },
+  ]
 
   beforeEach(() => {
     store = new MemoryStore()
     ids = 0
   })
 
-  it('시작하면 기본 항목·분류·묶음을 만든다', async () => {
+  it('시작하면 네 줄 모두 0원, 하루 금액 보기는 공용만 켠다. 투자·용돈 분류가 없으면 만든다', async () => {
     const ledger = make()
     const started = await ledger.startAllocation(today)
-    expect(started.from).toBe('2026-11')
-    expect(started.groups.map((g) => g.name)).toEqual(['생활비', '고정비', '저축', '투자', '용돈'])
-    expect(started.groups.every((g) => g.amount === 0)).toBe(true)
+    expect(started).toEqual({
+      from: '2026-11',
+      lines: [
+        { line: 'shared', amount: 0, daily: true },
+        { line: 'jinwoo', amount: 0, daily: false },
+        { line: 'iseo', amount: 0, daily: false },
+        { line: 'saving', amount: 0 },
+      ],
+    })
     const expenses = (await ledger.listCategories()).filter((c) => c.type === 'expense')
     const byName = (name: string) => expenses.find((c) => c.name === name)
     expect(byName('투자')).toMatchObject({ excludeFromTotal: true, icon: null, color: null })
@@ -1489,31 +1499,15 @@ describe('분배', () => {
       color: null,
       monthlyLimit: null,
     })
-    // 하루 금액 보기는 생활비만 켠다
-    expect(started.groups.map((g) => [g.name, g.daily])).toEqual([
-      ['생활비', true],
-      ['고정비', false],
-      ['저축', false],
-      ['투자', false],
-      ['용돈', false],
-    ])
-    const group = (name: string) => started.groups.find((g) => g.name === name)!
-    expect(group('생활비').categoryIds).toContain('expense-1')
-    expect(group('고정비').categoryIds).toEqual(['expense-5', 'expense-6'])
-    expect(group('저축').categoryIds).toEqual(['expense-12'])
-    expect(group('투자').categoryIds).toEqual([byName('투자')!.id])
     expect(await ledger.allocationFor('2026-11')).toEqual({ allocation: started, started: true })
   })
 
-  it('시작할 때 이름 바뀐 기본 분류는 건너뛰고 있는 분류는 다시 만들지 않는다', async () => {
+  it('시작할 때 이미 있는 분류는 다시 만들지 않는다', async () => {
     const ledger = make()
-    await ledger.updateCategory('expense-1', { name: '장보기' })
-    const pocket = await ledger.createCategory({ type: 'expense', name: '용돈' })
-    const started = await ledger.startAllocation(today)
-    expect(started.groups.find((g) => g.name === '생활비')!.categoryIds).not.toContain('expense-1')
+    await ledger.createCategory({ type: 'expense', name: '용돈' })
+    await ledger.startAllocation(today)
     const pockets = (await ledger.listCategories()).filter((c) => c.type === 'expense' && c.name === '용돈')
     expect(pockets).toHaveLength(1)
-    expect(started.groups.find((g) => g.name === '용돈')!.categoryIds).toEqual([pocket.id])
   })
 
   it('두 번 시작은 거부한다', async () => {
@@ -1524,30 +1518,17 @@ describe('분배', () => {
 
   it('같은 달 다시 저장하면 덮어쓰고, 다음 달 저장은 지난달을 남긴다', async () => {
     const ledger = make()
-    const started = await ledger.startAllocation(today)
-    const november = plain(started).map((g) => (g.name === '생활비' ? { ...g, amount: 1_000_000 } : g))
-    await ledger.saveAllocation(november, today)
-    await ledger.saveAllocation(
-      november.map((g) => (g.name === '저축' ? { ...g, amount: 500_000 } : g)),
-      today,
-    )
+    await ledger.startAllocation(today)
+    await ledger.saveAllocation(lines(1_000_000), today)
+    const saved = await ledger.saveAllocation(lines(1_000_000, 0, 0, 500_000), today)
     expect(store.state!.allocations).toHaveLength(1)
-    const saved = (await ledger.allocationFor('2026-11')).allocation!
-    expect(saved.groups.find((g) => g.name === '저축')!.amount).toBe(500_000)
-
-    // 12월: 통신을 고정비에서 생활비로 옮긴다
-    const december = plain(saved).map((g) =>
-      g.name === '생활비'
-        ? { ...g, categoryIds: [...g.categoryIds, 'expense-6'] }
-        : g.name === '고정비'
-          ? { ...g, categoryIds: ['expense-5'] }
-          : g,
-    )
-    await ledger.saveAllocation(december, '2026-12-03')
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
-    const dec = (await ledger.allocationFor('2026-12')).allocation!
+    expect(saved.lines[3]).toEqual({ line: 'saving', amount: 500_000 })
+
+    const dec = await ledger.saveAllocation(lines(1_310_000, 700_000, 500_000, 1_500_000), '2026-12-03')
     expect(dec.from).toBe('2026-12')
-    expect(dec.groups.find((g) => g.name === '고정비')!.categoryIds).toEqual(['expense-5'])
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
+    expect((await ledger.allocationFor('2026-12')).allocation).toEqual(dec)
     expect((await ledger.allocationFor('2027-03')).allocation).toEqual(dec)
   })
 
@@ -1558,134 +1539,59 @@ describe('분배', () => {
     expect(await ledger.allocationFor('2026-10')).toEqual({ allocation: null, started: true })
   })
 
-  it('새 항목은 id를 받고, 기존 항목은 id를 유지한다', async () => {
+  it('줄은 순서와 상관없이 받아 네 줄 순서로 저장한다. 하루 금액 보기가 빠진 몫 줄은 꺼짐, 저축·투자 줄은 칸이 없다', async () => {
     const ledger = make()
-    const started = await ledger.startAllocation(today)
+    await ledger.startAllocation(today)
     const saved = await ledger.saveAllocation(
-      [...plain(started), { id: null, name: '여행', amount: 300_000, categoryIds: [] }],
-      today,
-    )
-    const n = started.groups.length
-    expect(saved.groups.slice(0, n).map((g) => g.id)).toEqual(started.groups.map((g) => g.id))
-    expect(saved.groups[n]).toMatchObject({ name: '여행', amount: 300_000 })
-    expect(saved.groups[n].id).toEqual(expect.any(String))
-    expect(started.groups.map((g) => g.id)).not.toContain(saved.groups[n].id)
-  })
-
-  it('잘못된 분배는 저장하지 않는다', async () => {
-    const ledger = make()
-    const groups = plain(await ledger.startAllocation(today))
-    const save = (next: AllocationGroupInput[]) => ledger.saveAllocation(next, today)
-    const first = groups[0]
-    await expect(save([{ ...first, name: '  ' }, ...groups.slice(1)])).rejects.toThrow('항목 이름을 입력하세요')
-    await expect(save([{ ...first, name: '가'.repeat(21) }, ...groups.slice(1)])).rejects.toThrow('20자까지')
-    await expect(save([{ ...first, name: ' 저축 ' }, ...groups.slice(1)])).rejects.toThrow('같은 이름의 항목')
-    await expect(save([{ ...first, amount: -1 }, ...groups.slice(1)])).rejects.toThrow('계획 금액을 확인하세요')
-    await expect(save([{ ...first, amount: 1.5 }, ...groups.slice(1)])).rejects.toThrow('계획 금액을 확인하세요')
-    await expect(
-      save([{ ...first, categoryIds: [...first.categoryIds, 'income-1'] }, ...groups.slice(1)]),
-    ).rejects.toThrow('지출 분류만 묶을 수 있어요')
-    await expect(
-      save([{ ...first, categoryIds: [...first.categoryIds, 'nope'] }, ...groups.slice(1)]),
-    ).rejects.toThrow('지출 분류만 묶을 수 있어요')
-    await expect(
-      save([{ ...first, categoryIds: [...first.categoryIds, 'expense-12'] }, ...groups.slice(1)]),
-    ).rejects.toThrow('분류 하나는 항목 하나에만')
-  })
-
-  it('하루 금액 보기를 항목마다 저장한다. 보내지 않은 항목은 값 없이 둔다(예전 분배처럼 읽는다)', async () => {
-    const ledger = make()
-    const started = await ledger.startAllocation(today)
-    const groups = plain(started).map((g) =>
-      g.name === '생활비' ? { ...g, daily: false } : g.name === '용돈' ? { ...g, daily: true } : g,
-    )
-    const saved = await ledger.saveAllocation(
-      [...groups, { id: null, name: '여행', amount: 0, categoryIds: [], daily: true }],
-      today,
-    )
-    expect(saved.groups.map((g) => [g.name, g.daily])).toEqual([
-      ['생활비', false],
-      ['고정비', undefined],
-      ['저축', undefined],
-      ['투자', undefined],
-      ['용돈', true],
-      ['여행', true],
-    ])
-    expect(saved.groups[1]).not.toHaveProperty('daily')
-    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
-  })
-
-  it('하루 금액 보기가 참·거짓이 아니면 저장하지 않는다', async () => {
-    const ledger = make()
-    const [first, ...rest] = plain(await ledger.startAllocation(today))
-    const before = copy(store.state)
-    for (const daily of ['true', 1, null]) {
-      await expect(
-        ledger.saveAllocation([{ ...first, daily } as unknown as AllocationGroupInput, ...rest], today),
-      ).rejects.toThrow('하루 금액 보기 여부를 확인하세요.')
-    }
-    expect(store.state).toEqual(before)
-  })
-
-  it('누구 몫(진우·이서)을 항목마다 저장한다. 보내지 않은 항목은 값 없이 둔다(분류로 센다)', async () => {
-    const ledger = make()
-    const started = await ledger.startAllocation(today)
-    // 기본 항목(분배 시작)에는 몫이 없다
-    expect(started.groups.every((g) => !('owner' in g))).toBe(true)
-    const groups = plain(started).map((g) =>
-      g.name === '용돈' ? { ...g, name: '진우 용돈', categoryIds: [], owner: 'jinwoo' as const } : g,
-    )
-    const saved = await ledger.saveAllocation(
-      [...groups, { id: null, name: '이서 용돈', amount: 500_000, categoryIds: [], owner: 'iseo' }],
-      today,
-    )
-    expect(saved.groups.map((g) => [g.name, g.owner])).toEqual([
-      ['생활비', undefined],
-      ['고정비', undefined],
-      ['저축', undefined],
-      ['투자', undefined],
-      ['진우 용돈', 'jinwoo'],
-      ['이서 용돈', 'iseo'],
-    ])
-    expect(saved.groups[0]).not.toHaveProperty('owner')
-    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
-  })
-
-  it('누구 몫이 잘못된 분배는 저장하지 않는다', async () => {
-    const ledger = make()
-    const groups = plain(await ledger.startAllocation(today))
-    const before = copy(store.state)
-    const [first, ...rest] = groups
-    const person = (name: string, owner: unknown, categoryIds: string[] = []) =>
-      ({ id: null, name, amount: 0, categoryIds, owner }) as unknown as AllocationGroupInput
-    const cases: [AllocationGroupInput[], string][] = [
-      // 공용은 고를 수 없다(공용 지출은 분류로 센다)
-      [[...groups, person('공용 용돈', 'shared')], '누구 몫을 확인하세요.'],
-      [[...groups, person('엄마 용돈', 'mom')], '누구 몫을 확인하세요.'],
-      [[...groups, person('빈 몫', null)], '누구 몫을 확인하세요.'],
-      [[...groups, person('진우 용돈', 'jinwoo'), person('진우 여행', 'jinwoo')], '진우 몫 항목은 하나만 둘 수 있어요.'],
-      [[...groups, person('이서 용돈', 'iseo'), person('이서 여행', 'iseo')], '이서 몫 항목은 하나만 둘 수 있어요.'],
-      [[{ ...first, owner: 'jinwoo' }, ...rest], '누구 몫 항목에는 분류를 묶지 않아요.'],
       [
-        // 다른 항목에 묶이지 않은 분류라도 몫 항목에는 묶을 수 없다
-        [
-          { ...first, categoryIds: first.categoryIds.filter((c) => c !== 'expense-13') },
-          ...rest,
-          person('이서 용돈', 'iseo', ['expense-13']),
-        ],
-        '누구 몫 항목에는 분류를 묶지 않아요.',
+        { line: 'saving', amount: 4, daily: false },
+        { line: 'iseo', amount: 3, daily: true },
+        { line: 'jinwoo', amount: 2 },
+        { line: 'shared', amount: 1, daily: false },
       ],
+      today,
+    )
+    expect(saved.lines).toEqual([
+      { line: 'shared', amount: 1, daily: false },
+      { line: 'jinwoo', amount: 2, daily: false },
+      { line: 'iseo', amount: 3, daily: true },
+      { line: 'saving', amount: 4 },
+    ])
+    expect(saved.lines[3]).not.toHaveProperty('daily')
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
+  })
+
+  it('잘못된 분배는 저장하지 않는다: 네 줄(줄마다 한 번), 계획 금액은 0 이상 정수, 하루 금액 보기는 참·거짓', async () => {
+    const ledger = make()
+    await ledger.startAllocation(today)
+    const before = copy(store.state)
+    const valid = lines(0)
+    const [shared, jinwoo, iseo, saving] = valid
+    const cases: [unknown[], string][] = [
+      [valid.slice(0, 3), '분배 줄을 확인하세요.'],
+      [[...valid, { line: 'shared', amount: 0 }], '분배 줄을 확인하세요.'],
+      [[shared, shared, iseo, saving], '분배 줄을 확인하세요.'],
+      [[shared, jinwoo, iseo, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
+      [[], '분배 줄을 확인하세요.'],
+      [[{ ...shared, amount: -1 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
+      [[{ ...shared, amount: 1.5 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, { ...saving, amount: 2_147_483_648 }], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, { ...saving, amount: '1' }], '계획 금액을 확인하세요.'],
+      [[{ ...shared, daily: 'yes' }, jinwoo, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
+      [[shared, { ...jinwoo, daily: null }, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
+      // 저축·투자 줄에는 하루 금액 보기가 없다
+      [[shared, jinwoo, iseo, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
     ]
     for (const [next, message] of cases) {
-      await expect(ledger.saveAllocation(next, today), message).rejects.toThrow(message)
+      await expect(ledger.saveAllocation(next as AllocationLine[], today), message).rejects.toThrow(message)
     }
     expect(store.state).toEqual(before)
   })
 
-  it('분류를 지우면 모든 달 분배에서 빠진다', async () => {
+  it('분류를 지워도 분배는 그대로다(분배는 분류를 갖지 않는다)', async () => {
     const ledger = make()
-    const started = await ledger.startAllocation(today)
-    await ledger.saveAllocation(plain(started), '2026-12-03')
+    await ledger.startAllocation(today)
+    const saved = await ledger.saveAllocation(lines(1, 2, 3, 4), today)
     await ledger.createTransaction({
       type: 'expense',
       amount: 9000,
@@ -1695,10 +1601,8 @@ describe('분배', () => {
       memo: null,
     })
     await ledger.deleteCategory('expense-2', 'expense-13') // 외식 → 기타
-    for (const month of ['2026-11', '2026-12']) {
-      const { allocation } = await ledger.allocationFor(month)
-      expect(allocation!.groups.flatMap((g) => g.categoryIds)).not.toContain('expense-2')
-    }
+    await ledger.deleteCategory('expense-12', null) // 저축(쓰지 않음)
+    expect(store.state!.allocations).toEqual([saved])
   })
 })
 
@@ -1761,11 +1665,11 @@ describe('옛 기록 가져오기', () => {
     )
     await local.endRule(gym.id, today)
     await local.removeRule(gym.id, today)
-    // 분배: 10월에 시작하고 11월에 반려동물을 생활비에 묶었다
+    // 분배: 10월에 시작하고 11월에 공용·저축·투자 계획을 적었다
     const started = await local.startAllocation('2026-10-15')
     await local.saveAllocation(
-      started.groups.map((g) =>
-        g.name === '생활비' ? { ...g, amount: 1_200_000, categoryIds: [...g.categoryIds, pet.id] } : g,
+      started.lines.map((l) =>
+        l.line === 'shared' ? { ...l, amount: 1_200_000 } : l.line === 'saving' ? { ...l, amount: 500_000 } : l,
       ),
       '2026-11-02',
     )
@@ -1776,11 +1680,6 @@ describe('옛 기록 가져오기', () => {
   function named(state: LedgerState) {
     const category = new Map(state.categories.map((c) => [c.id, `${c.type}:${c.name}`]))
     const rules = new Map(state.recurringRules.map((r, i) => [r.id, `rule#${i}`]))
-    const groups = new Map<string, string>()
-    const group = (id: string) => {
-      if (!groups.has(id)) groups.set(id, `group#${groups.size}`)
-      return groups.get(id)
-    }
     return {
       categories: state.categories.map(({ id: _id, ...c }) => c),
       transactions: state.transactions.map(({ id: _id, ...t }) => ({
@@ -1793,14 +1692,8 @@ describe('옛 기록 가져오기', () => {
         ...r,
         values: r.values.map((v) => ({ ...v, categoryId: category.get(v.categoryId) })),
       })),
-      allocations: state.allocations.map((a) => ({
-        from: a.from,
-        groups: a.groups.map((g) => ({
-          ...g,
-          id: group(g.id),
-          categoryIds: g.categoryIds.map((c) => category.get(c)),
-        })),
-      })),
+      // 분배 줄은 id·분류를 갖지 않아 그대로 비교한다
+      allocations: state.allocations,
     }
   }
 
@@ -1832,24 +1725,18 @@ describe('옛 기록 가져오기', () => {
     expect(saved.filter((_, i) => i !== 1).every((c) => c.monthlyLimit === null)).toBe(true)
   })
 
-  it('하루 금액 보기 칸이 없는 옛 분배는 그대로(값 없이), 둔 값은 그대로 가져온다', async () => {
+  // 예전 모양(분류를 묶던 항목)의 분배는 요청 검증(importLedgerSchema)과 화면의 옛 장부 읽기가 네 줄로 바꿔 넘긴다
+  it('분배 줄은 저장할 때처럼 다듬어 가져온다(네 줄 순서, 하루 금액 보기가 빠진 몫 줄은 꺼짐)', async () => {
     const local = await oldLedger()
-    for (const a of local.allocations) for (const g of a.groups) delete g.daily
-    local.allocations[1].groups[1].daily = true
+    const [shared, jinwoo, iseo, saving] = local.allocations[1].lines
+    local.allocations[1].lines = [saving, { line: 'iseo', amount: iseo.amount }, jinwoo, shared]
     await serverLedger().importState(local)
-    const [october, november] = server.state!.allocations
-    expect(october.groups.every((g) => !('daily' in g))).toBe(true)
-    expect(november.groups.map((g) => g.daily)).toEqual([undefined, true, undefined, undefined, undefined])
-  })
-
-  it('누구 몫 칸이 없는 옛 분배는 그대로(값 없이, 분류로 센다), 둔 몫은 그대로 가져온다', async () => {
-    const local = await oldLedger()
-    const pocket = local.allocations[1].groups[4]
-    local.allocations[1].groups[4] = { ...pocket, name: '진우 용돈', categoryIds: [], owner: 'jinwoo' }
-    await serverLedger().importState(local)
-    const [october, november] = server.state!.allocations
-    expect(october.groups.every((g) => !('owner' in g))).toBe(true)
-    expect(november.groups.map((g) => g.owner)).toEqual([undefined, undefined, undefined, undefined, 'jinwoo'])
+    expect(server.state!.allocations[1].lines).toEqual([
+      { line: 'shared', amount: 1_200_000, daily: true },
+      { line: 'jinwoo', amount: 0, daily: false },
+      { line: 'iseo', amount: 0, daily: false },
+      { line: 'saving', amount: 500_000 },
+    ])
   })
 
   it('가맹점 칸이 없는 옛 내역은 가맹점 없음(null)으로, 둔 가맹점은 다듬어 가져온다', async () => {
@@ -1914,10 +1801,11 @@ describe('옛 기록 가져오기', () => {
     expect(removed).toHaveLength(2)
     expect(removed[0].recurringRuleId).toMatch(/^new-/)
     expect(removed[1].recurringRuleId).toBe(removed[0].recurringRuleId)
-    // 분배 항목은 새 id를 받되, 달이 바뀌어도 같은 항목이면 같은 id다
-    const [october, november] = saved.allocations
-    expect(october.groups.every((g) => g.id.startsWith('new-'))).toBe(true)
-    expect(november.groups.map((g) => g.id)).toEqual(october.groups.map((g) => g.id))
+    // 분배는 달마다 네 줄 그대로 옮긴다
+    expect(saved.allocations.map((a) => [a.from, a.lines.map((l) => l.amount)])).toEqual([
+      ['2026-10', [0, 0, 0, 0]],
+      ['2026-11', [1_200_000, 0, 0, 500_000]],
+    ])
     // 반복 회차 채우기와 예정 내역이 새 id로 그대로 돈다(이미 있는 회차는 다시 만들지 않는다)
     const ledger = serverLedger()
     expect(await ledger.runRecurring(today)).toBe(0)
@@ -2024,23 +1912,12 @@ describe('옛 기록 가져오기', () => {
       ['기록 시각을 확인하세요.', (s) => (s.recurringRules[0].updatedAt = 'nope')],
       ['분배 달을 확인하세요.', (s) => (s.allocations[0].from = '2026-13')],
       ['분배 달을 확인하세요.', (s) => (s.allocations[1].from = s.allocations[0].from)],
-      [
-        '지출 분류만 묶을 수 있어요.',
-        (s) => s.allocations[0].groups[0].categoryIds.push('income-1'),
-      ],
-      ['계획 금액을 확인하세요.', (s) => (s.allocations[0].groups[0].amount = -1)],
+      ['분배 줄을 확인하세요.', (s) => s.allocations[0].lines.pop()],
+      ['분배 줄을 확인하세요.', (s) => (s.allocations[0].lines[1].line = 'shared')],
+      ['계획 금액을 확인하세요.', (s) => (s.allocations[0].lines[0].amount = -1)],
       [
         '하루 금액 보기 여부를 확인하세요.',
-        (s) => (s.allocations[0].groups[0].daily = 'yes' as unknown as boolean),
-      ],
-      ['같은 이름의 항목이 있어요.', (s) => (s.allocations[0].groups[1].name = s.allocations[0].groups[0].name)],
-      [
-        '누구 몫을 확인하세요.',
-        (s) => (s.allocations[0].groups[0].owner = 'shared' as unknown as 'jinwoo'),
-      ],
-      [
-        '누구 몫 항목에는 분류를 묶지 않아요.',
-        (s) => (s.allocations[0].groups[0].owner = 'iseo'),
+        (s) => (s.allocations[0].lines[0].daily = 'yes' as unknown as boolean),
       ],
     ]
     for (const [message, breakIt] of cases) {

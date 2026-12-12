@@ -28,6 +28,21 @@ export function isOwner(value: unknown): value is Owner {
 }
 
 /**
+ * 분배 항목에 고를 수 있는 몫. 공용은 고를 수 없다(공용 지출은 분류로 센다).
+ * 화면에 보이는 순서이기도 하다(앞에 '없음')
+ */
+export const ALLOCATION_OWNERS = ['jinwoo', 'iseo'] as const satisfies readonly Owner[]
+
+export type AllocationOwner = (typeof ALLOCATION_OWNERS)[number]
+
+/** 분배 항목의 몫이 목록 밖일 때. 장부 코어와 요청 검증이 같은 문구를 쓴다 */
+export const ALLOCATION_OWNER_ERROR = '누구 몫을 확인하세요.'
+
+export function isAllocationOwner(value: unknown): value is AllocationOwner {
+  return typeof value === 'string' && (ALLOCATION_OWNERS as readonly string[]).includes(value)
+}
+
+/**
  * 몫별 지출 합계. 월 요약 지출(summarize)과 같은 규칙이다: 지출 중 합계 제외 분류는 뺀다.
  * 예정·휴지통 내역은 부르는 쪽이 빼고 넘긴다(월 요약과 같은 목록을 넘긴다). 몫이 없는 내역은 공용으로 센다
  */

@@ -297,6 +297,22 @@ describe('분배 저장', () => {
       )
     }
   })
+
+  it('누구 몫은 진우·이서만 받고, 빠지면 값 없이 둔다(분류로 센다)', () => {
+    const person = { id: null, name: '진우 용돈', amount: 0, categoryIds: [] }
+    for (const owner of ['jinwoo', 'iseo'] as const) {
+      expect(saveAllocationSchema.parse({ groups: [{ ...person, owner }] })).toEqual({
+        groups: [{ ...person, owner }],
+      })
+    }
+    expect(saveAllocationSchema.parse({ groups: [group] }).groups[0]).not.toHaveProperty('owner')
+    // 공용은 고를 수 없다(공용 지출은 분류로 센다)
+    for (const owner of ['shared', 'mom', '진우', null, 1]) {
+      expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...person, owner }] })), String(owner)).toBe(
+        '누구 몫을 확인하세요.',
+      )
+    }
+  })
 })
 
 describe('옛 기록 가져오기', () => {
@@ -395,6 +411,16 @@ describe('옛 기록 가져오기', () => {
     expect(parsed.allocations[0].groups[0]).not.toHaveProperty('daily')
   })
 
+  it('누구 몫 칸이 없는 옛 분배 항목은 값 없이 그대로 두고, 둔 몫은 그대로 받는다', () => {
+    expect(importLedgerSchema.parse(current).allocations[0].groups[0]).not.toHaveProperty('owner')
+    const person = { id: 'old-9', name: '진우 용돈', amount: 0, categoryIds: [], owner: 'jinwoo' }
+    const parsed = importLedgerSchema.parse({
+      ...current,
+      allocations: [{ ...allocation, groups: [...allocation.groups, person] }],
+    })
+    expect(parsed.allocations[0].groups[1]).toEqual(person)
+  })
+
   it('말일 여부 칸이 없는 옛 반복은 말일 반복이 아닌 것(false)으로 맞춘다', () => {
     const { monthEnd: _m, ...oldRule } = rule
     expect(importLedgerSchema.parse({ ...current, recurringRules: [oldRule] })).toEqual(current)
@@ -457,6 +483,7 @@ describe('옛 기록 가져오기', () => {
       { ...current, categories: [{ ...category, monthlyLimit: '300000' }] },
       { ...current, categories: [{ ...category, monthlyLimit: 1.5 }] },
       { ...current, allocations: [{ ...allocation, groups: [{ ...allocation.groups[0], daily: 'yes' }] }] },
+      { ...current, allocations: [{ ...allocation, groups: [{ ...allocation.groups[0], owner: 'mom' }] }] },
       { ...current, recurringRules: [{ ...rule, values: undefined }] },
       { ...current, allocations: [{ ...allocation, groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
     ]

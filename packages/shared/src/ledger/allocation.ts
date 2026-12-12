@@ -1,12 +1,13 @@
 import { daysInMonth, monthOf, type IsoDate, type YearMonth } from './date.js'
-import type { Allocation, AllocationGroup, MonthEntry } from './types.js'
+import { isAllocationOwner } from './owner.js'
+import type { Allocation, AllocationGroup, MonthEntry, Transaction } from './types.js'
 
 /** 하루 금액 보기 값이 없는 예전 분배에서 켜진 것으로 보는 항목 이름. 분배를 시작할 때도 이 항목만 켠다 */
 export const DAILY_DEFAULT_GROUP = '생활비'
 
 export interface AllocationRow {
   group: AllocationGroup
-  /** 그 달 기록된 지출 중 이 항목에 묶인 분류의 합 */
+  /** 그 달 기록된 지출 중 이 항목에 들어가는 것(groupForEntry)의 합 */
   actual: number
   /** 아직 기록되지 않은 예정 반복 지출의 합. 실제에는 넣지 않는다 */
   planned: number
@@ -20,18 +21,35 @@ export interface AllocationSummary {
   /** 수입 − 계획 합계. 음수면 계획이 수입보다 많다 */
   unallocated: number
   rows: AllocationRow[]
-  /** 기록된 지출 중 어느 항목에도 묶이지 않은 분류의 합 */
+  /** 기록된 지출 중 어느 항목에도 들어가지 않는 것의 합 */
   unmapped: number
 }
 
-/** 그 달 내역(예정 포함)을 분배 항목별로 나눈다 */
+/**
+ * 지출 하나가 들어갈 분배 항목. 분배 칸(실제·예정·묶지 않은 지출), 하루에 써도 되는 금액,
+ * 분배 계획 80%·100% 알림이 모두 이 규칙을 쓴다.
+ * 1. 몫이 진우·이서이고 그 사람의 항목이 있으면 그 항목(분류는 보지 않는다)
+ * 2. 아니면(공용이거나 그 사람의 항목이 없으면) 그 분류를 묶은 항목
+ * 3. 둘 다 없으면 null(묶지 않은 지출)
+ */
+export function groupForEntry<G extends Pick<AllocationGroup, 'categoryIds' | 'owner'>>(
+  groups: readonly G[],
+  entry: Pick<Transaction, 'categoryId' | 'owner'>,
+): G | null {
+  if (isAllocationOwner(entry.owner)) {
+    const own = groups.find((g) => g.owner === entry.owner)
+    if (own) return own
+  }
+  return groups.find((g) => g.categoryIds.includes(entry.categoryId)) ?? null
+}
+
+/** 그 달 내역(예정 포함)을 분배 항목별로 나눈다. 지출을 어느 항목에 넣을지는 groupForEntry */
 export function summarizeAllocation(
   allocation: Allocation,
   entries: readonly MonthEntry[],
 ): AllocationSummary {
   const rows: AllocationRow[] = allocation.groups.map((group) => ({ group, actual: 0, planned: 0 }))
-  const rowByCategory = new Map<string, AllocationRow>()
-  for (const row of rows) for (const id of row.group.categoryIds) rowByCategory.set(id, row)
+  const rowByGroup = new Map(rows.map((row) => [row.group, row]))
 
   let income = 0
   let unmapped = 0
@@ -40,7 +58,8 @@ export function summarizeAllocation(
       income += entry.amount
       continue
     }
-    const row = rowByCategory.get(entry.categoryId)
+    const group = groupForEntry(allocation.groups, entry)
+    const row = group ? rowByGroup.get(group) : undefined
     if (entry.planned) {
       if (row) row.planned += entry.amount
     } else if (row) {

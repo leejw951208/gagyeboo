@@ -1627,6 +1627,61 @@ describe('분배', () => {
     expect(store.state).toEqual(before)
   })
 
+  it('누구 몫(진우·이서)을 항목마다 저장한다. 보내지 않은 항목은 값 없이 둔다(분류로 센다)', async () => {
+    const ledger = make()
+    const started = await ledger.startAllocation(today)
+    // 기본 항목(분배 시작)에는 몫이 없다
+    expect(started.groups.every((g) => !('owner' in g))).toBe(true)
+    const groups = plain(started).map((g) =>
+      g.name === '용돈' ? { ...g, name: '진우 용돈', categoryIds: [], owner: 'jinwoo' as const } : g,
+    )
+    const saved = await ledger.saveAllocation(
+      [...groups, { id: null, name: '이서 용돈', amount: 500_000, categoryIds: [], owner: 'iseo' }],
+      today,
+    )
+    expect(saved.groups.map((g) => [g.name, g.owner])).toEqual([
+      ['생활비', undefined],
+      ['고정비', undefined],
+      ['저축', undefined],
+      ['투자', undefined],
+      ['진우 용돈', 'jinwoo'],
+      ['이서 용돈', 'iseo'],
+    ])
+    expect(saved.groups[0]).not.toHaveProperty('owner')
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
+  })
+
+  it('누구 몫이 잘못된 분배는 저장하지 않는다', async () => {
+    const ledger = make()
+    const groups = plain(await ledger.startAllocation(today))
+    const before = copy(store.state)
+    const [first, ...rest] = groups
+    const person = (name: string, owner: unknown, categoryIds: string[] = []) =>
+      ({ id: null, name, amount: 0, categoryIds, owner }) as unknown as AllocationGroupInput
+    const cases: [AllocationGroupInput[], string][] = [
+      // 공용은 고를 수 없다(공용 지출은 분류로 센다)
+      [[...groups, person('공용 용돈', 'shared')], '누구 몫을 확인하세요.'],
+      [[...groups, person('엄마 용돈', 'mom')], '누구 몫을 확인하세요.'],
+      [[...groups, person('빈 몫', null)], '누구 몫을 확인하세요.'],
+      [[...groups, person('진우 용돈', 'jinwoo'), person('진우 여행', 'jinwoo')], '진우 몫 항목은 하나만 둘 수 있어요.'],
+      [[...groups, person('이서 용돈', 'iseo'), person('이서 여행', 'iseo')], '이서 몫 항목은 하나만 둘 수 있어요.'],
+      [[{ ...first, owner: 'jinwoo' }, ...rest], '누구 몫 항목에는 분류를 묶지 않아요.'],
+      [
+        // 다른 항목에 묶이지 않은 분류라도 몫 항목에는 묶을 수 없다
+        [
+          { ...first, categoryIds: first.categoryIds.filter((c) => c !== 'expense-13') },
+          ...rest,
+          person('이서 용돈', 'iseo', ['expense-13']),
+        ],
+        '누구 몫 항목에는 분류를 묶지 않아요.',
+      ],
+    ]
+    for (const [next, message] of cases) {
+      await expect(ledger.saveAllocation(next, today), message).rejects.toThrow(message)
+    }
+    expect(store.state).toEqual(before)
+  })
+
   it('분류를 지우면 모든 달 분배에서 빠진다', async () => {
     const ledger = make()
     const started = await ledger.startAllocation(today)
@@ -1785,6 +1840,16 @@ describe('옛 기록 가져오기', () => {
     const [october, november] = server.state!.allocations
     expect(october.groups.every((g) => !('daily' in g))).toBe(true)
     expect(november.groups.map((g) => g.daily)).toEqual([undefined, true, undefined, undefined, undefined])
+  })
+
+  it('누구 몫 칸이 없는 옛 분배는 그대로(값 없이, 분류로 센다), 둔 몫은 그대로 가져온다', async () => {
+    const local = await oldLedger()
+    const pocket = local.allocations[1].groups[4]
+    local.allocations[1].groups[4] = { ...pocket, name: '진우 용돈', categoryIds: [], owner: 'jinwoo' }
+    await serverLedger().importState(local)
+    const [october, november] = server.state!.allocations
+    expect(october.groups.every((g) => !('owner' in g))).toBe(true)
+    expect(november.groups.map((g) => g.owner)).toEqual([undefined, undefined, undefined, undefined, 'jinwoo'])
   })
 
   it('가맹점 칸이 없는 옛 내역은 가맹점 없음(null)으로, 둔 가맹점은 다듬어 가져온다', async () => {
@@ -1969,6 +2034,14 @@ describe('옛 기록 가져오기', () => {
         (s) => (s.allocations[0].groups[0].daily = 'yes' as unknown as boolean),
       ],
       ['같은 이름의 항목이 있어요.', (s) => (s.allocations[0].groups[1].name = s.allocations[0].groups[0].name)],
+      [
+        '누구 몫을 확인하세요.',
+        (s) => (s.allocations[0].groups[0].owner = 'shared' as unknown as 'jinwoo'),
+      ],
+      [
+        '누구 몫 항목에는 분류를 묶지 않아요.',
+        (s) => (s.allocations[0].groups[0].owner = 'iseo'),
+      ],
     ]
     for (const [message, breakIt] of cases) {
       server = new MemoryStore((type, index) => `server-${type}-${index}`)

@@ -10,6 +10,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useState } from 'react'
 import { useAllocation, useStartAllocation } from '../data/queries'
+import { OwnerTag } from './OwnerTag'
 
 interface Props {
   month: YearMonth
@@ -31,7 +32,10 @@ function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth;
   return (
     <li className="allocation-row" data-over={over}>
       <div className="allocation-row-head">
-        <span className="allocation-name">{group.name}</span>
+        <span className="allocation-title">
+          <span className="allocation-name">{group.name}</span>
+          {group.owner && <OwnerTag owner={group.owner} />}
+        </span>
         <span className="allocation-figures amount">
           {formatWon(actual)}
           {hasPlan && <span className="allocation-plan"> / {formatWon(group.amount)}</span>}
@@ -61,7 +65,8 @@ function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth;
 }
 
 /**
- * 분배 탭: 항목마다 이번 달 계획 대비 실제. 실제는 항목에 묶은 분류의 기록으로 센다.
+ * 분배 탭: 항목마다 이번 달 계획 대비 실제. 실제는 항목에 묶은 분류의 기록으로 세고,
+ * 누구 몫 항목(진우·이서, 이름 옆 표시)은 그 사람 몫 기록을 분류와 상관없이 센다(groupForEntry).
  * 분배는 달마다 따로 남아서, 지난달은 그때의 항목·계획·묶음으로 보여 준다.
  * 이번 달은 하루 금액 보기를 켠 항목에 하루에 써도 되는 금액을 덧붙인다.
  */

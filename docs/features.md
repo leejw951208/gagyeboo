@@ -100,7 +100,7 @@
 
 | 우선순위 | 기능 | 비고 |
 |---|---|---|
-| P1 | 항목별 분배(계획 대비 실제) ★ | 생활비·고정비·저축·투자·용돈 기본 항목, 지출 분류를 항목에 묶어 그 기록으로 실제를 셈, 달마다 따로 저장, 이월 없음. 첫 화면 '분배' 탭 완료 |
+| P1 | 항목별 분배(계획 대비 실제) ★ | 생활비·고정비·저축·투자·용돈 기본 항목, 지출 분류를 항목에 묶어 그 기록으로 실제를 셈, 달마다 따로 저장, 이월 없음. 첫 화면 '분배' 탭 완료. 항목마다 '누구 몫'(없음·진우·이서, 한 사람에 하나) 완료: 진우·이서 몫 지출은 분류와 상관없이 그 사람 항목으로, 공용이거나 그 사람 항목이 없으면 분류로 셈(알림·하루 금액도 같음). 설계: `docs/superpowers/specs/2026-12-12-allocation-owner-design.md` |
 | P2 | 분류별 한도, 넘으면 빨간색 표시 ★ | 완료(지출 분류마다 매달 같은 월 한도. 분류 관리에서 연필로 고칠 때 '월 한도' 칸, 비우면 한도 없음. 한도가 있는 줄에 '한도 30만'. 분류별 지출 줄 아래에 '한도 N원 · 남음 N원', 넘으면 금액과 문구가 빨강, 80% 이상이면 문구가 주황. 그 달 기록된 지출(예정 제외)로 세고, 계산 함수는 앱 안 알림이 같이 쓴다) |
 | P2 | 하루에 써도 되는 금액 | 완료((계획 − 기록된 지출 − 이번 달 남은 예정 반복 지출) ÷ 오늘 포함 남은 날 수, 원 단위 내림. 이번 달 분배 항목 줄에 '하루 N원', 0 이하면 숨김. 분배 설정의 항목마다 '하루 금액 보기', 기본은 생활비만) |
 | P2 | 이번 달 남은 반복 지출을 분배 항목에 '예정'으로 표시 | 분배 탭에서 항목별 '예정 N원'으로 표시 완료 |
@@ -206,7 +206,7 @@
 | `transactions` | id, type, amount, date, category_id, payment_method, memo, merchant(붙여넣기 인식의 가맹점, 없으면 null), owner(누구 몫: jinwoo/iseo/shared, 기본 shared), recurring_rule_id, occurrence_date, created_at, updated_at, deleted_at |
 | `recurring_rules` | id, frequency(매월/매년), anchor_date(시작일, 회차 계산 기준), end_month(선택), created_at, updated_at |
 | `recurring_rule_values` | rule_id, from(적용 시작 날짜), type, amount, category_id, payment_method, memo, owner(누구 몫, 기본 shared) — '이후 모두' 수정 이력. (rule_id, from)이 키, 반복 항목을 지우면 같이 지워짐 |
-| `allocations` | from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록) — 그 달부터 적용되는 분배 한 벌 |
+| `allocations` | from_month, groups(항목 id·이름·계획 금액·묶은 category_id 목록·누구 몫(jinwoo/iseo, 없으면 분류로 셈)) — 그 달부터 적용되는 분배 한 벌 |
 
 - `transactions`의 (`recurring_rule_id`, `occurrence_date`)에 유니크 제약을 걸어 같은 회차가 두 번 기록되지 않게 한다. `recurring_rule_id`에는 외래 키가 없어, 반복 항목을 지워도 이미 기록된 내역은 어느 반복에서 왔는지 남는다.
 - 반복 회차는 저장하지 않고 `anchor_date`와 `recurring_rule_values` 이력에서 계산한다. 가맹점은 반복 항목 내용(`recurring_rule_values`)에 두지 않는다. 거래의 `source`는 없다.

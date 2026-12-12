@@ -89,6 +89,8 @@ const allocationRow = (a: Allocation): typeof allocations.$inferInsert => ({
     categoryIds: [...g.categoryIds],
     // 값이 없는 항목(예전 분배)은 칸 없이 둔다(JSON에서 undefined는 빠진다)
     daily: g.daily,
+    // 누구 몫도 같다. 값이 없으면 분류로 센다
+    owner: g.owner,
   })),
 })
 

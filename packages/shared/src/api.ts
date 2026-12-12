@@ -8,7 +8,12 @@ import { transactionOwner, transactions } from './db/schema/transactions.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
 import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
-import { DEFAULT_OWNER, OWNER_ERROR } from './ledger/owner.js'
+import {
+  ALLOCATION_OWNERS,
+  ALLOCATION_OWNER_ERROR,
+  DEFAULT_OWNER,
+  OWNER_ERROR,
+} from './ledger/owner.js'
 import { SEARCH_QUERY_ERROR } from './ledger/search.js'
 
 // 장부 API 요청 검증. 모양(타입·필수 여부·정수 여부)만 본다.
@@ -204,7 +209,8 @@ export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
 
 /**
  * 분배 항목 하나. 항목은 DB에서 jsonb 한 칸이라 열 정의가 없어 여기서 모양을 정한다. 새 항목은 id가 null.
- * 하루 금액 보기(daily)는 빠지면 값 없이 둔다(예전 분배처럼 이름이 생활비인 항목만 켜진 것으로 읽는다)
+ * 하루 금액 보기(daily)는 빠지면 값 없이 둔다(예전 분배처럼 이름이 생활비인 항목만 켜진 것으로 읽는다).
+ * 누구 몫(owner)은 진우·이서만 받고, 빠지면 값 없이 둔다(분류로 센다). 옛 기록 가져오기도 같은 모양이다
  */
 const allocationGroupInputSchema = z
   .object({
@@ -215,6 +221,7 @@ const allocationGroupInputSchema = z
       .int({ error: '계획 금액을 확인하세요.' }),
     categoryIds: z.array(z.string()),
     daily: z.boolean({ error: '하루 금액 보기 여부를 확인하세요.' }).optional(),
+    owner: z.enum(ALLOCATION_OWNERS, { error: ALLOCATION_OWNER_ERROR }).optional(),
   })
   .strict()
 

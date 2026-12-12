@@ -23,7 +23,16 @@ import { summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
 import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
-import { DEFAULT_OWNER, OWNER_ERROR, isOwner, type Owner } from './owner.js'
+import {
+  ALLOCATION_OWNER_ERROR,
+  DEFAULT_OWNER,
+  OWNER_ERROR,
+  OWNER_LABELS,
+  isAllocationOwner,
+  isOwner,
+  type AllocationOwner,
+  type Owner,
+} from './owner.js'
 import {
   endMonthBefore,
   firstDateError,
@@ -563,6 +572,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     const expenseIds = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id))
     const names = new Set<string>()
     const bound = new Set<string>()
+    const owners = new Set<AllocationOwner>()
     return groups.map((g) => {
       const name = g.name.trim()
       if (name === '') throw new LedgerError('항목 이름을 입력하세요.')
@@ -573,6 +583,16 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       names.add(nameKey(name))
       if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
         throw new LedgerError('계획 금액을 확인하세요.')
+      }
+      // 누구 몫 항목(진우·이서)은 그 사람 몫 지출을 분류와 상관없이 모두 센다(groupForEntry).
+      // 그래서 한 사람에 항목 하나만 두고, 분류는 묶지 않는다
+      if (g.owner !== undefined) {
+        if (!isAllocationOwner(g.owner)) throw new LedgerError(ALLOCATION_OWNER_ERROR)
+        if (owners.has(g.owner)) {
+          throw new LedgerError(`${OWNER_LABELS[g.owner]} 몫 항목은 하나만 둘 수 있어요.`)
+        }
+        owners.add(g.owner)
+        if (g.categoryIds.length > 0) throw new LedgerError('누구 몫 항목에는 분류를 묶지 않아요.')
       }
       for (const id of g.categoryIds) {
         if (!expenseIds.has(id)) throw new LedgerError('지출 분류만 묶을 수 있어요.')
@@ -590,6 +610,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       // 하루 금액 보기는 보낸 항목만 적는다. 값이 없으면 예전 분배처럼 읽는다(showsDaily)
       if (g.daily !== undefined) group.daily = g.daily
+      // 누구 몫도 보낸 항목만 적는다. 값이 없으면 지금처럼 분류로 센다
+      if (g.owner !== undefined) group.owner = g.owner
       return group
     })
   }

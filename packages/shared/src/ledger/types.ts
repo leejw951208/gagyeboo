@@ -1,6 +1,6 @@
 import type { CategoryColor } from './categoryStyle.js'
 import type { IsoDate, YearMonth } from './date.js'
-import type { Owner } from './owner.js'
+import type { AllocationOwner, Owner } from './owner.js'
 
 // docs/features.md 5장 데이터 모델 초안을 따른다.
 // 화면과 서버가 함께 쓰는 장부 모양이다. API 응답도 이 모양으로 준다.
@@ -192,6 +192,11 @@ export interface AllocationGroup {
    * 켜진 것으로 본다(showsDaily)
    */
   daily?: boolean
+  /**
+   * 누구 몫 항목(진우·이서). 그 사람 몫 지출은 분류와 상관없이 모두 이 항목으로 센다(groupForEntry).
+   * 값이 없으면 묶은 분류로 센다. 한 사람의 항목은 하나만이고, 몫을 고른 항목에는 분류를 묶지 않는다
+   */
+  owner?: AllocationOwner
 }
 
 /** 그 달부터 적용되는 분배 한 벌. 바꾸기 전까지 다음 달에도 이어진다 */
@@ -200,13 +205,14 @@ export interface Allocation {
   groups: AllocationGroup[]
 }
 
-/** 분배 저장 입력. 새 항목은 id가 null. 하루 금액 보기는 빠지면 값 없이 둔다 */
+/** 분배 저장 입력. 새 항목은 id가 null. 하루 금액 보기·누구 몫은 빠지면 값 없이 둔다 */
 export interface AllocationGroupInput {
   id: string | null
   name: string
   amount: number
   categoryIds: string[]
   daily?: boolean
+  owner?: AllocationOwner
 }
 
 /** 어떤 달의 분배. started는 분배를 한 번이라도 시작했는지 */

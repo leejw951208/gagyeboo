@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { Owner } from './owner.js'
 import type { Allocation, AllocationGroup, MonthEntry } from './types.js'
-import { dailyAllowance, showsDaily, summarizeAllocation } from './allocation.js'
+import { dailyAllowance, groupForEntry, showsDaily, summarizeAllocation } from './allocation.js'
 
 let seq = 0
 function entry(
@@ -8,6 +9,7 @@ function entry(
   categoryId: string,
   amount: number,
   planned = false,
+  owner: Owner = 'shared',
 ): MonthEntry {
   seq += 1
   return {
@@ -19,7 +21,7 @@ function entry(
     paymentMethod: null,
     memo: null,
     merchant: null,
-    owner: 'shared',
+    owner,
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt: null,
@@ -73,6 +75,116 @@ describe('항목별 분배', () => {
     const s = summarizeAllocation(allocation, [entry('income', 'i1', 300)])
     expect(s.allocated).toBe(500)
     expect(s.unallocated).toBe(-200)
+  })
+})
+
+describe('지출을 분배 항목에 넣는 규칙(groupForEntry)', () => {
+  // 용돈을 사람별로 나눈 분배: 진우 용돈·이서 용돈은 몫으로, 생활비·저축은 분류로 센다
+  const groups: AllocationGroup[] = [
+    { id: 'g-life', name: '생활비', amount: 0, categoryIds: ['food', 'life'] },
+    { id: 'g-save', name: '저축', amount: 0, categoryIds: ['save'] },
+    { id: 'g-jinwoo', name: '진우 용돈', amount: 0, categoryIds: [], owner: 'jinwoo' },
+    { id: 'g-iseo', name: '이서 용돈', amount: 0, categoryIds: [], owner: 'iseo' },
+  ]
+  const idOf = (owner: Owner, categoryId: string, from = groups) =>
+    groupForEntry(from, { owner, categoryId })?.id ?? null
+
+  it('진우·이서 몫 지출은 분류와 상관없이 그 사람 항목으로 간다', () => {
+    expect(idOf('jinwoo', 'food')).toBe('g-jinwoo')
+    expect(idOf('iseo', 'food')).toBe('g-iseo')
+    // 다른 항목에 묶인 분류(저축)나 어디에도 묶이지 않은 분류도 사람 항목이 먼저다
+    expect(idOf('jinwoo', 'save')).toBe('g-jinwoo')
+    expect(idOf('iseo', 'nowhere')).toBe('g-iseo')
+  })
+
+  it('공용 지출은 분류를 묶은 항목으로 간다', () => {
+    expect(idOf('shared', 'food')).toBe('g-life')
+    expect(idOf('shared', 'save')).toBe('g-save')
+  })
+
+  it('그 사람의 항목이 없으면 분류로 센다', () => {
+    const onlyJinwoo = groups.filter((g) => g.owner !== 'iseo')
+    expect(idOf('iseo', 'food', onlyJinwoo)).toBe('g-life')
+    expect(idOf('jinwoo', 'food', onlyJinwoo)).toBe('g-jinwoo')
+    // 몫 항목이 하나도 없는 예전 분배는 지금처럼 분류로만 센다
+    const old = groups.filter((g) => g.owner === undefined)
+    expect(idOf('jinwoo', 'food', old)).toBe('g-life')
+    expect(idOf('iseo', 'save', old)).toBe('g-save')
+  })
+
+  it('사람 항목도, 분류를 묶은 항목도 없으면 묶지 않은 지출(null)', () => {
+    expect(idOf('shared', 'nowhere')).toBeNull()
+    expect(idOf('jinwoo', 'nowhere', groups.slice(0, 2))).toBeNull()
+    expect(idOf('shared', 'food', [])).toBeNull()
+  })
+})
+
+describe('누구 몫 항목이 있는 분배', () => {
+  const split: Allocation = {
+    from: '2026-11',
+    groups: [
+      { id: 'g-life', name: '생활비', amount: 300, categoryIds: ['c1'] },
+      { id: 'g-jinwoo', name: '진우 용돈', amount: 100, categoryIds: [], owner: 'jinwoo' },
+      { id: 'g-iseo', name: '이서 용돈', amount: 100, categoryIds: [], owner: 'iseo' },
+    ],
+  }
+
+  it('기록된 지출: 진우·이서 몫은 그 사람 항목, 공용은 분류를 묶은 항목', () => {
+    const s = summarizeAllocation(split, [
+      entry('expense', 'c1', 10, false, 'jinwoo'),
+      entry('expense', 'c1', 20, false, 'iseo'),
+      entry('expense', 'c1', 40, false, 'shared'),
+      // 어디에도 묶이지 않은 분류라도 사람 몫이면 그 사람 항목
+      entry('expense', 'c9', 5, false, 'jinwoo'),
+    ])
+    expect(s.rows.map((r) => [r.group.id, r.actual])).toEqual([
+      ['g-life', 40],
+      ['g-jinwoo', 15],
+      ['g-iseo', 20],
+    ])
+    expect(s.unmapped).toBe(0)
+  })
+
+  it('예정 반복 지출도 같은 규칙으로 예정에 넣는다', () => {
+    const s = summarizeAllocation(split, [
+      entry('expense', 'c1', 30, true, 'jinwoo'),
+      entry('expense', 'c9', 7, true, 'iseo'),
+      entry('expense', 'c1', 50, true, 'shared'),
+    ])
+    expect(s.rows.map((r) => [r.group.id, r.actual, r.planned])).toEqual([
+      ['g-life', 0, 50],
+      ['g-jinwoo', 0, 30],
+      ['g-iseo', 0, 7],
+    ])
+  })
+
+  it('묶지 않은 지출: 공용이고 분류가 묶이지 않은 기록, 또는 항목이 없는 사람의 묶이지 않은 분류', () => {
+    const onlyJinwoo: Allocation = { ...split, groups: split.groups.slice(0, 2) }
+    const s = summarizeAllocation(onlyJinwoo, [
+      entry('expense', 'c9', 3, false, 'shared'),
+      entry('expense', 'c9', 4, false, 'iseo'),
+      // 이서 항목이 없으면 이서 몫도 분류로 센다
+      entry('expense', 'c1', 8, false, 'iseo'),
+      entry('expense', 'c9', 99, true, 'shared'),
+    ])
+    expect(s.unmapped).toBe(7)
+    expect(s.rows.map((r) => [r.group.id, r.actual])).toEqual([
+      ['g-life', 8],
+      ['g-jinwoo', 0],
+    ])
+  })
+
+  it('하루에 써도 되는 금액도 사람 항목의 실제·예정으로 계산한다', () => {
+    const december: Allocation = {
+      from: '2026-12',
+      groups: [{ id: 'g-jinwoo', name: '진우 용돈', amount: 310_000, categoryIds: [], owner: 'jinwoo', daily: true }],
+    }
+    const [jinwoo] = summarizeAllocation(december, [
+      { ...entry('expense', 'c1', 10_000, false, 'jinwoo'), date: '2026-12-01' },
+      { ...entry('expense', 'c2', 31_000, true, 'jinwoo'), date: '2026-12-25' },
+      { ...entry('expense', 'c1', 50_000, false, 'iseo'), date: '2026-12-02' },
+    ]).rows
+    expect(dailyAllowance(jinwoo, '2026-12', '2026-12-04')).toBe(Math.floor(269_000 / 28))
   })
 })
 

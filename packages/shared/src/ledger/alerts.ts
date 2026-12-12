@@ -1,3 +1,4 @@
+import { groupForEntry } from './allocation.js'
 import { limitStatus } from './categoryLimit.js'
 import { isInMonth, kstStartOfDay, monthOf, type IsoDate } from './date.js'
 import { formatWon } from './money.js'
@@ -47,6 +48,7 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   일반 내역을 반복으로 바꾼 첫 회차(반복 항목보다 먼저 저장)는 사람이 적은 것이라 빠진다.
  * - 분류 한도·분배 계획 80%·100%: 이번 달 기록된 지출을 저장 시각 순으로 더해 가다 처음 닿은 내역의 저장 시각.
  *   80%·100% 판단은 분류별 지출 화면과 같은 limitStatus를 쓴다. 한 내역으로 80% 아래에서 100%에 닿으면 100%만 알린다.
+ *   분배 항목에 넣는 지출은 분배 칸과 같은 groupForEntry로 고른다(진우·이서 몫 항목이 먼저, 아니면 분류).
  */
 export function monthAlerts({
   entries,
@@ -94,10 +96,10 @@ export function monthAlerts({
     alerts.push(...reachedAlerts(`limit:${c.id}`, `${c.name} 한도`, '를', c.monthlyLimit, spent))
   }
 
-  for (const g of allocation?.groups ?? []) {
+  const groups = allocation?.groups ?? []
+  for (const g of groups) {
     if (g.amount <= 0) continue
-    const ids = new Set(g.categoryIds)
-    const spent = expenses.filter((e) => ids.has(e.categoryId))
+    const spent = expenses.filter((e) => groupForEntry(groups, e) === g)
     alerts.push(...reachedAlerts(`plan:${g.id}`, `${g.name} 계획`, '을', g.amount, spent))
   }
 

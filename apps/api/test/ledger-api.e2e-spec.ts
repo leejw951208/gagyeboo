@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ArgumentsHost, INestApplication } from '@nestjs/common'
-import { categories, recurringRuleValues, transactions } from '@gagyeboo/shared'
+import { allocations, categories, recurringRuleValues, transactions } from '@gagyeboo/shared'
 import type {
   Allocation,
   AllocationGroupInput,
@@ -1372,6 +1372,52 @@ describe('장부 API', () => {
       ])
       expect(saved.groups[2]).not.toHaveProperty('daily')
       expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
+    })
+
+    it('누구 몫(진우·이서)을 항목마다 DB에 저장하고 다시 읽는다. 빠진 항목은 값 없이 둔다', async () => {
+      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
+      const groups = [
+        ...plain(started).map((g) =>
+          g.name === '용돈' ? { ...g, name: '진우 용돈', amount: 700_000, categoryIds: [], owner: 'jinwoo' } : g,
+        ),
+        { id: null, name: '이서 용돈', amount: 500_000, categoryIds: [], owner: 'iseo' },
+      ]
+      const saved: Allocation = (await http().put('/api/allocations').send({ groups }).expect(200)).body
+      expect(saved.groups.map((g) => [g.name, g.owner ?? null])).toEqual([
+        ['생활비', null],
+        ['고정비', null],
+        ['저축', null],
+        ['투자', null],
+        ['진우 용돈', 'jinwoo'],
+        ['이서 용돈', 'iseo'],
+      ])
+      expect(saved.groups[0]).not.toHaveProperty('owner')
+      // DB jsonb 칸에 그대로 남고, 다시 읽어도 같다
+      const [row] = await db.select().from(allocations).where(eq(allocations.fromMonth, '2026-11'))
+      expect(row.groups.map((g) => g.owner ?? null)).toEqual([null, null, null, null, 'jinwoo', 'iseo'])
+      expect(row.groups[0]).not.toHaveProperty('owner')
+      expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
+      expect(await allocationOf('2027-01')).toEqual({ allocation: saved, started: true })
+    })
+
+    it('누구 몫이 잘못된 분배는 400과 장부 코어와 같은 문구', async () => {
+      const groups = plain((await http().post('/api/allocations/start').send({}).expect(201)).body)
+      const person = (name: string, owner: unknown, categoryIds: string[] = []) => ({
+        id: null,
+        name,
+        amount: 0,
+        categoryIds,
+        owner,
+      })
+      const cases: [object[], string][] = [
+        [[...groups, person('공용 용돈', 'shared')], '누구 몫을 확인하세요.'],
+        [[...groups, person('진우 용돈', 'jinwoo'), person('진우 여행', 'jinwoo')], '진우 몫 항목은 하나만 둘 수 있어요.'],
+        [[...groups, person('이서 용돈', 'iseo'), person('이서 여행', 'iseo')], '이서 몫 항목은 하나만 둘 수 있어요.'],
+        [[{ ...groups[0], owner: 'iseo' }, ...groups.slice(1)], '누구 몫 항목에는 분류를 묶지 않아요.'],
+      ]
+      for (const [next, message] of cases) {
+        await fails(http().put('/api/allocations').send({ groups: next }), 400, message)
+      }
     })
 
     it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {

@@ -1,11 +1,15 @@
 import {
+  ALLOCATION_OWNERS,
   CATEGORY_NAME_MAX,
   MAX_AMOUNT,
+  OWNER_LABELS,
   formatNumber,
   formatWon,
   parseAmountInput,
   showsDaily,
   type Allocation,
+  type AllocationGroupInput,
+  type AllocationOwner,
   type Category,
   type IsoDate,
 } from '@gagyeboo/shared/ledger'
@@ -32,6 +36,8 @@ interface DraftGroup {
   categoryIds: string[]
   /** 하루 금액 보기. 값이 없던 예전 항목은 보이는 그대로(생활비만 켜짐)로 시작한다 */
   daily: boolean
+  /** 누구 몫 항목(진우·이서). null이면 없음(분류로 센다) */
+  owner: AllocationOwner | null
 }
 
 /** 칩을 눌러 옮길 곳을 고르는 중인 분류. from은 지금 묶인 항목 key(묶지 않았으면 null) */
@@ -40,6 +46,12 @@ interface Picking {
   from: string | null
 }
 
+/** 누구 몫 고르기의 선택지. 없음이 먼저이고 공용은 없다(공용 지출은 분류로 센다) */
+const OWNER_CHOICES: { value: AllocationOwner | null; label: string }[] = [
+  { value: null, label: '없음' },
+  ...ALLOCATION_OWNERS.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
+]
+
 /** 지금 없는 분류(옛 앱 버전에서 지운 분류 등)는 빼고 시작한다. 남기면 빈 칩이 생기고 저장이 막힌다 */
 const toDraft = (allocation: Allocation, expenseIds: ReadonlySet<string>): DraftGroup[] =>
   allocation.groups.map((g) => ({
@@ -47,21 +59,23 @@ const toDraft = (allocation: Allocation, expenseIds: ReadonlySet<string>): Draft
     ...g,
     categoryIds: g.categoryIds.filter((id) => expenseIds.has(id)),
     daily: showsDaily(g),
+    owner: g.owner ?? null,
   }))
 
-/** 저장할 모양. 하루 금액 보기는 늘 값을 담아 보낸다 */
-const toInput = ({ id, name, amount, categoryIds, daily }: DraftGroup) => ({
+/** 저장할 모양. 하루 금액 보기는 늘 값을 담아 보내고, 누구 몫은 고른 항목만 담는다 */
+const toInput = ({ id, name, amount, categoryIds, daily, owner }: DraftGroup): AllocationGroupInput => ({
   id,
   name,
   amount,
   categoryIds,
   daily,
+  ...(owner ? { owner } : {}),
 })
 
 const snapshot = (groups: readonly DraftGroup[]) => JSON.stringify(groups.map(toInput))
 
 /**
- * 분배 설정: 항목 이름·계획 금액·하루 금액 보기·묶은 분류를 고친다. 모든 변경은 임시로 두었다가
+ * 분배 설정: 항목 이름·계획 금액·하루 금액 보기·누구 몫·묶은 분류를 고친다. 모든 변경은 임시로 두었다가
  * `저장` 한 번에 이번 달부터 적용한다. 지난달 분배는 그대로 남는다.
  */
 export function AllocationSettings({ allocation, categories, readOnly, today, onClose }: Props) {
@@ -133,7 +147,11 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     const group = groups.find((g) => g.key === key)
     const name = apply ? draftName.trim() : (group?.name ?? '')
     const untouched =
-      group && group.amount === 0 && group.categoryIds.length === 0 && !group.daily
+      group &&
+      group.amount === 0 &&
+      group.categoryIds.length === 0 &&
+      !group.daily &&
+      group.owner === null
     if (group && group.id === null && name === '' && untouched) {
       setGroups((prev) => prev.filter((g) => g.key !== key))
     } else if (apply) {
@@ -159,7 +177,10 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
     closeEdit(true)
     newKeys.current += 1
     const key = `new-${newKeys.current}`
-    setGroups((prev) => [...prev, { key, id: null, name: '', amount: 0, categoryIds: [], daily: false }])
+    setGroups((prev) => [
+      ...prev,
+      { key, id: null, name: '', amount: 0, categoryIds: [], daily: false, owner: null },
+    ])
     setEditingKey(key)
     setDraftName('')
     setPicking(null)
@@ -168,6 +189,15 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   /** 항목을 지우면 묶여 있던 분류는 '묶지 않은 분류'로 내려온다 */
   function removeGroup(key: string) {
     setGroups((prev) => prev.filter((g) => g.key !== key))
+    if (picking?.from === key) setPicking(null)
+  }
+
+  /**
+   * 누구 몫을 고른다. 진우·이서를 고르면 그 사람 몫 지출이 분류와 상관없이 모두 이 항목으로 들어가므로,
+   * 묶여 있던 분류는 '묶지 않은 분류'로 내려온다
+   */
+  function setOwner(key: string, owner: AllocationOwner | null) {
+    update(key, owner ? { owner, categoryIds: [] } : { owner })
     if (picking?.from === key) setPicking(null)
   }
 
@@ -196,7 +226,8 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
 
   const picker = (from: string | null) => {
     if (!picking || picking.from !== from) return null
-    const targets = groups.filter((g) => g.key !== from)
+    // 누구 몫 항목에는 분류를 묶지 않는다
+    const targets = groups.filter((g) => g.key !== from && g.owner === null)
     return (
       <div className="alloc-picker">
         <p>{nameOf.get(picking.categoryId)} 분류를 어디로 옮길까요?</p>
@@ -363,13 +394,49 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
                   </p>
                 )}
 
-                <div className="alloc-chips">
-                  {group.categoryIds.length > 0 ? (
-                    group.categoryIds.map((id) => chip(id, group.key))
-                  ) : (
-                    <span className="alloc-chips-empty">묶인 분류 없음</span>
-                  )}
+                <div className="alloc-owner-line">
+                  <span className="alloc-owner-label" aria-hidden="true">
+                    누구 몫
+                  </span>
+                  <div
+                    className="owner-toggle alloc-owner-toggle"
+                    role="radiogroup"
+                    aria-label={`${label} 누구 몫`}
+                  >
+                    {OWNER_CHOICES.map((choice) => {
+                      // 한 사람의 항목은 하나만: 다른 항목이 이미 고른 사람은 고를 수 없다
+                      const taken =
+                        choice.value !== null &&
+                        groups.some((g) => g.key !== group.key && g.owner === choice.value)
+                      return (
+                        <label key={choice.label} className="owner-option">
+                          <input
+                            type="radio"
+                            name={`${ids}-owner-${group.key}`}
+                            checked={group.owner === choice.value}
+                            disabled={readOnly || taken}
+                            onChange={() => setOwner(group.key, choice.value)}
+                          />
+                          <span>{choice.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
+
+                {group.owner ? (
+                  <p className="alloc-owner-note">
+                    {`${OWNER_LABELS[group.owner]} 몫으로 적은 지출은 분류와 상관없이 모두 이 항목으로 들어가요.`}
+                  </p>
+                ) : (
+                  <div className="alloc-chips">
+                    {group.categoryIds.length > 0 ? (
+                      group.categoryIds.map((id) => chip(id, group.key))
+                    ) : (
+                      <span className="alloc-chips-empty">묶인 분류 없음</span>
+                    )}
+                  </div>
+                )}
                 {picker(group.key)}
               </li>
             )

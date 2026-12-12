@@ -1,5 +1,4 @@
 import { DEFAULT_CATEGORIES } from '../defaultCategories.js'
-import { DAILY_DEFAULT_GROUP } from './allocation.js'
 import { CATEGORY_LIMIT_ERROR, INCOME_LIMIT_ERROR } from './categoryLimit.js'
 import {
   CATEGORY_COLOR_ERROR,
@@ -24,13 +23,11 @@ import { CATEGORY_NAME_MAX } from './limits.js'
 import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
 import {
-  ALLOCATION_OWNER_ERROR,
+  ALLOCATION_LINES,
+  ALLOCATION_LINE_ERROR,
   DEFAULT_OWNER,
   OWNER_ERROR,
-  OWNER_LABELS,
-  isAllocationOwner,
   isOwner,
-  type AllocationOwner,
   type Owner,
 } from './owner.js'
 import {
@@ -44,8 +41,7 @@ import {
 import { SEARCH_LIMIT, searchMatcher, searchQueryError } from './search.js'
 import type {
   Allocation,
-  AllocationGroup,
-  AllocationGroupInput,
+  AllocationLine,
   Category,
   CategoryPatch,
   CategoryReferences,
@@ -118,19 +114,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const TOO_MANY_DRAFTS = `한 번에 ${DRAFTS_MAX}건까지 할 수 있어요.`
 const STAMP_ERROR = '기록 시각을 확인하세요.'
 
-/** 분배를 시작할 때 만드는 기본 항목과, 이름으로 찾아 묶을 지출 분류 */
-const DEFAULT_ALLOCATION: { name: string; categories: string[] }[] = [
-  {
-    name: '생활비',
-    categories: ['식비', '외식', '생활', '교통', '의료', '쇼핑', '문화·여가', '교육', '경조사', '기타'],
-  },
-  { name: '고정비', categories: ['주거·관리비', '통신'] },
-  { name: '저축', categories: ['저축'] },
-  { name: '투자', categories: ['투자'] },
-  { name: '용돈', categories: ['용돈'] },
-]
-
-/** 분배를 시작할 때 같은 이름의 지출 분류가 없으면 만든다. 보내 둔 돈을 기록할 자리다 */
+/** 분배를 시작할 때 같은 이름의 지출 분류가 없으면 만든다. 보내 둔 돈을 기록할 자리다(내역에 쓰는 분류) */
 const ALLOCATION_CATEGORIES = [
   { name: '투자', excludeFromTotal: true },
   { name: '용돈', excludeFromTotal: false },
@@ -276,9 +260,34 @@ function checkStamp(value: string): string {
 }
 
 /**
- * 장부의 모든 id(분류·내역·반복·분배 항목)를 새로 만들고, 서로의 참조를 새 id로 잇는다.
- * 같은 옛 id는 같은 새 id가 된다: 목록에서 지운 반복의 회차들은 함께 같은 새 반복 id를,
- * 여러 달 분배에 걸친 같은 항목은 같은 새 항목 id를 갖는다
+ * 분배 줄 검증. 분배 저장과 옛 기록 가져오기가 같이 쓴다.
+ * 공용·진우·이서·저축·투자 네 줄이 줄마다 한 번씩 있어야 하고(순서는 상관없이 받아 ALLOCATION_LINES 순서로 둔다),
+ * 계획 금액은 0 이상 정수(금액 상한 이하). 하루 금액 보기는 공용·진우·이서 줄만 두고 빠지면 꺼짐, 저축·투자 줄에는 없다
+ */
+function checkLines(lines: readonly AllocationLine[]): AllocationLine[] {
+  if (!Array.isArray(lines) || lines.length !== ALLOCATION_LINES.length) {
+    throw new LedgerError(ALLOCATION_LINE_ERROR)
+  }
+  const byLine = new Map(lines.map((l) => [l.line, l]))
+  return ALLOCATION_LINES.map((line) => {
+    const given = byLine.get(line)
+    if (!given) throw new LedgerError(ALLOCATION_LINE_ERROR)
+    const { amount, daily } = given
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_AMOUNT) {
+      throw new LedgerError('계획 금액을 확인하세요.')
+    }
+    const dailyError = isOwner(line)
+      ? daily !== undefined && typeof daily !== 'boolean'
+      : daily !== undefined && daily !== false
+    if (dailyError) throw new LedgerError('하루 금액 보기 여부를 확인하세요.')
+    return isOwner(line) ? { line, amount, daily: daily === true } : { line, amount }
+  })
+}
+
+/**
+ * 장부의 모든 id(분류·내역·반복)를 새로 만들고, 서로의 참조를 새 id로 잇는다.
+ * 같은 옛 id는 같은 새 id가 된다: 목록에서 지운 반복의 회차들은 함께 같은 새 반복 id를 갖는다.
+ * 분배 줄은 id·분류를 갖지 않아 그대로 옮긴다
  */
 function withNewIds(state: LedgerState, newId: () => string): LedgerState {
   const mapper = () => {
@@ -294,7 +303,6 @@ function withNewIds(state: LedgerState, newId: () => string): LedgerState {
   }
   const category = mapper()
   const rule = mapper()
-  const group = mapper()
   const categories = state.categories.map((c) => ({ ...c, id: category(c.id) }))
   const recurringRules = state.recurringRules.map((r) => ({
     ...r,
@@ -309,7 +317,7 @@ function withNewIds(state: LedgerState, newId: () => string): LedgerState {
   }))
   const allocations = state.allocations.map((a) => ({
     from: a.from,
-    groups: a.groups.map((g) => ({ ...g, id: group(g.id), categoryIds: g.categoryIds.map(category) })),
+    lines: a.lines.map((l) => ({ ...l })),
   }))
   return { version: 1, categories, transactions, recurringRules, allocations }
 }
@@ -567,55 +575,6 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     rule.updatedAt = stamp
   }
 
-  /** 분배 항목 검증. 새 항목(id가 null)은 id를 받는다. 분배 저장과 옛 기록 가져오기가 같이 쓴다 */
-  function validateGroups(state: LedgerState, groups: AllocationGroupInput[]): AllocationGroup[] {
-    const expenseIds = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id))
-    const names = new Set<string>()
-    const bound = new Set<string>()
-    const owners = new Set<AllocationOwner>()
-    return groups.map((g) => {
-      const name = g.name.trim()
-      if (name === '') throw new LedgerError('항목 이름을 입력하세요.')
-      if ([...name].length > CATEGORY_NAME_MAX) {
-        throw new LedgerError(`항목 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
-      }
-      if (names.has(nameKey(name))) throw new LedgerError('같은 이름의 항목이 있어요.')
-      names.add(nameKey(name))
-      if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
-        throw new LedgerError('계획 금액을 확인하세요.')
-      }
-      // 누구 몫 항목(진우·이서)은 그 사람 몫 지출을 분류와 상관없이 센다(합계 제외 분류는 분류로, groupForEntry).
-      // 그래서 한 사람에 항목 하나만 두고, 분류는 묶지 않는다
-      if (g.owner !== undefined) {
-        if (!isAllocationOwner(g.owner)) throw new LedgerError(ALLOCATION_OWNER_ERROR)
-        if (owners.has(g.owner)) {
-          throw new LedgerError(`${OWNER_LABELS[g.owner]} 몫 항목은 하나만 둘 수 있어요.`)
-        }
-        owners.add(g.owner)
-        if (g.categoryIds.length > 0) throw new LedgerError('누구 몫 항목에는 분류를 묶지 않아요.')
-      }
-      for (const id of g.categoryIds) {
-        if (!expenseIds.has(id)) throw new LedgerError('지출 분류만 묶을 수 있어요.')
-        if (bound.has(id)) throw new LedgerError('분류 하나는 항목 하나에만 묶을 수 있어요.')
-        bound.add(id)
-      }
-      if (g.daily !== undefined && typeof g.daily !== 'boolean') {
-        throw new LedgerError('하루 금액 보기 여부를 확인하세요.')
-      }
-      const group: AllocationGroup = {
-        id: g.id ?? newId(),
-        name,
-        amount: g.amount,
-        categoryIds: [...g.categoryIds],
-      }
-      // 하루 금액 보기는 보낸 항목만 적는다. 값이 없으면 예전 분배처럼 읽는다(showsDaily)
-      if (g.daily !== undefined) group.daily = g.daily
-      // 누구 몫도 보낸 항목만 적는다. 값이 없으면 지금처럼 분류로 센다
-      if (g.owner !== undefined) group.owner = g.owner
-      return group
-    })
-  }
-
   /** 옮겨 올 반복 항목 하나. 내용은 이미 확인한 분류(state)로 본다 */
   function checkImportedRule(state: LedgerState, rule: RecurringRule): RecurringRule {
     if (rule.frequency !== 'monthly' && rule.frequency !== 'yearly') {
@@ -733,7 +692,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         throw new LedgerError('분배 달을 확인하세요.')
       }
       months.add(a.from)
-      state.allocations.push({ from: a.from, groups: validateGroups(state, a.groups) })
+      state.allocations.push({ from: a.from, lines: checkLines(a.lines) })
     }
     return state
   }
@@ -825,12 +784,6 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         }
       }
       state.categories = state.categories.filter((c) => c.id !== id)
-      // 지난달 분배에서도 뺀다. 옮겨 간 내역은 달마다 옮겨 받은 분류의 항목으로 잡힌다
-      for (const allocation of state.allocations) {
-        for (const group of allocation.groups) {
-          group.categoryIds = group.categoryIds.filter((c) => c !== id)
-        }
-      }
       await save(state)
     },
 
@@ -843,15 +796,15 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     },
 
     /**
-     * 기본 항목으로 분배를 시작한다. 투자·용돈 지출 분류가 없으면 만들고,
-     * 기본 분류를 이름으로 찾아 묶는다(이름이 바뀌었거나 지운 분류는 건너뜀). 하루 금액 보기는 생활비만 켠다.
+     * 분배를 시작한다: 네 줄(공용·진우·이서·저축·투자) 모두 0원, 하루 금액 보기는 공용만 켠다.
+     * 투자·용돈 지출 분류가 없으면 만든다(보내 둔 돈을 내역에 기록할 분류).
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {
       const state = await load()
       if (state.allocations.length > 0) throw new LedgerError('이미 분배를 시작했어요.', 'conflict')
-      const expenseByName = () =>
-        new Map(state.categories.filter((c) => c.type === 'expense').map((c) => [nameKey(c.name), c]))
-      const existing = expenseByName()
+      const existing = new Set(
+        state.categories.filter((c) => c.type === 'expense').map((c) => nameKey(c.name)),
+      )
       for (const extra of ALLOCATION_CATEGORIES) {
         if (existing.has(nameKey(extra.name))) continue
         state.categories.push({
@@ -865,31 +818,22 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
           monthlyLimit: null,
         })
       }
-      const byName = expenseByName()
       const allocation: Allocation = {
         from: monthOf(today),
-        groups: DEFAULT_ALLOCATION.map((g) => ({
-          id: newId(),
-          name: g.name,
-          amount: 0,
-          categoryIds: g.categories.flatMap((n) => {
-            const category = byName.get(nameKey(n))
-            return category ? [category.id] : []
-          }),
-          daily: g.name === DAILY_DEFAULT_GROUP,
-        })),
+        lines: ALLOCATION_LINES.map((line) =>
+          isOwner(line) ? { line, amount: 0, daily: line === 'shared' } : { line, amount: 0 },
+        ),
       }
       state.allocations.push(allocation)
       await save(state)
       return allocation
     },
 
-    /** 이번 달부터 적용할 분배를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
-    async saveAllocation(groups: AllocationGroupInput[], today: IsoDate): Promise<Allocation> {
+    /** 이번 달부터 적용할 분배(네 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
+    async saveAllocation(lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
       const state = await load()
       const month = monthOf(today)
-      const next = validateGroups(state, groups)
-      const allocation: Allocation = { from: month, groups: next }
+      const allocation: Allocation = { from: month, lines: checkLines(lines) }
       // 이번 달 것은 바꾸고, 그보다 뒤 이력은 두지 않는다(미래 달 분배는 만들지 않음)
       state.allocations = [...state.allocations.filter((a) => a.from < month), allocation]
       await save(state)

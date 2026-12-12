@@ -1,7 +1,7 @@
 import {
   msUntilNextKstMidnight,
   todayKST,
-  type AllocationGroupInput,
+  type AllocationLine,
   type Category,
   type CategoryPatch,
   type DraftQuery,
@@ -123,16 +123,15 @@ export function useAllocation(month: YearMonth) {
   })
 }
 
-/** 기본 항목으로 분배 시작 */
+/** 분배 시작(네 줄 모두 0원) */
 export function useStartAllocation() {
   return useLedgerMutation((today: IsoDate) => ledger.startAllocation(today))
 }
 
-/** 이번 달부터 적용할 분배 저장 */
+/** 이번 달부터 적용할 분배(네 줄) 저장 */
 export function useSaveAllocation() {
-  return useLedgerMutation(
-    ({ groups, today }: { groups: AllocationGroupInput[]; today: IsoDate }) =>
-      ledger.saveAllocation(groups, today),
+  return useLedgerMutation(({ lines, today }: { lines: AllocationLine[]; today: IsoDate }) =>
+    ledger.saveAllocation(lines, today),
   )
 }
 

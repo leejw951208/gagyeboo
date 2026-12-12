@@ -5,12 +5,13 @@ import { allocations } from './db/schema/allocations.js'
 import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
 import { transactionOwner, transactions } from './db/schema/transactions.js'
+import { excludedCategoryIds, readAllocationLines } from './ledger/allocation.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
 import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
 import {
-  ALLOCATION_OWNERS,
-  ALLOCATION_OWNER_ERROR,
+  ALLOCATION_LINES,
+  ALLOCATION_LINE_ERROR,
   DEFAULT_OWNER,
   OWNER_ERROR,
 } from './ledger/owner.js'
@@ -208,29 +209,22 @@ export const updateRecurringRuleSchema = createUpdateSchema(recurringRules, {
 export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
 
 /**
- * 분배 항목 하나. 항목은 DB에서 jsonb 한 칸이라 열 정의가 없어 여기서 모양을 정한다. 새 항목은 id가 null.
- * 하루 금액 보기(daily)는 빠지면 값 없이 둔다(예전 분배처럼 이름이 생활비인 항목만 켜진 것으로 읽는다).
- * 누구 몫(owner)은 진우·이서만 받고, 빠지면 값 없이 둔다(분류로 센다). 옛 기록 가져오기도 같은 모양이다
+ * 분배 한 줄(공용·진우·이서·저축·투자). 줄은 DB에서 jsonb 한 칸(allocations.groups)에 담겨 열 정의가 없어
+ * 여기서 모양을 정한다. 하루 금액 보기(daily)는 빠지면 값 없이 받는다(장부 코어가 몫 줄은 꺼짐으로 맞춘다).
+ * 네 줄이 줄마다 한 번인지, 금액 범위는 장부 코어가 본다. 옛 기록 가져오기도 같은 모양이다
  */
-const allocationGroupInputSchema = z
+const allocationLineSchema = z
   .object({
-    id: z.string().nullable().default(null),
-    name: z.string({ error: '항목 이름을 입력하세요.' }),
+    line: z.enum(ALLOCATION_LINES, { error: ALLOCATION_LINE_ERROR }),
     amount: z
       .number({ error: '계획 금액을 확인하세요.' })
       .int({ error: '계획 금액을 확인하세요.' }),
-    categoryIds: z.array(z.string()),
     daily: z.boolean({ error: '하루 금액 보기 여부를 확인하세요.' }).optional(),
-    owner: z.enum(ALLOCATION_OWNERS, { error: ALLOCATION_OWNER_ERROR }).optional(),
   })
   .strict()
 
-/** 분배 저장: 이번 달부터 적용할 항목 전체 */
-export const saveAllocationSchema = createInsertSchema(allocations, {
-  groups: z.array(allocationGroupInputSchema),
-})
-  .pick({ groups: true })
-  .strict()
+/** 분배 저장: 이번 달부터 적용할 네 줄 */
+export const saveAllocationSchema = z.object({ lines: z.array(allocationLineSchema) }).strict()
 export type SaveAllocationBody = z.infer<typeof saveAllocationSchema>
 
 // 옛 기록 가져오기(POST /api/import): 브라우저 저장소에 있던 장부(LedgerState) 전체.
@@ -299,11 +293,23 @@ const importRuleSchema = createSelectSchema(recurringRules, {
   ),
 })
 
-const importAllocationSchema = createSelectSchema(allocations, {
-  groups: z.array(allocationGroupInputSchema.extend({ id: z.string() })),
+/** 예전 분배 항목(분류를 묶던 모양, LegacyAllocationGroup). 옛 장부에는 이 모양만 있다 */
+const legacyAllocationGroupSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount: z.number().int(),
+  categoryIds: z.array(z.string()),
+  daily: z.boolean().optional(),
+  owner: z.enum(['jinwoo', 'iseo']).optional(),
 })
-  .omit({ fromMonth: true })
-  .extend({ from: z.string() })
+
+/** 분배 한 벌: 지금 모양(네 줄) 또는 예전 모양(항목 목록, 아래 ledgerStateSchema가 네 줄로 바꾼다) */
+const importAllocationSchema = z.union([
+  z.object({ from: z.string(), lines: z.array(allocationLineSchema) }),
+  createSelectSchema(allocations, { groups: z.array(legacyAllocationGroupSchema) })
+    .omit({ fromMonth: true })
+    .extend({ from: z.string() }),
+])
 
 const ledgerStateSchema = z.object({
   version: z.literal(1),
@@ -318,6 +324,15 @@ const ledgerStateSchema = z.object({
     .array(importAllocationSchema)
     .nullish()
     .transform((v) => v ?? []),
+}).transform((state) => {
+  // 예전 모양의 분배는 이 장부의 합계 제외 분류로 네 줄로 바꾼다(저장된 분배·옛 브라우저 장부와 같은 readAllocationLines)
+  const excludedIds = excludedCategoryIds(state.categories)
+  return {
+    ...state,
+    allocations: state.allocations.map((a) =>
+      'lines' in a ? a : { from: a.from, lines: readAllocationLines(a.groups, excludedIds) },
+    ),
+  }
 })
 
 /** 옛 기록 가져오기 본문. 모양이 어디서 틀렸든 화면에는 한 문구로 알린다 */

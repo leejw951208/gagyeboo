@@ -271,47 +271,51 @@ describe('반복 입력', () => {
 })
 
 describe('분배 저장', () => {
-  const group = { id: null, name: '생활비', amount: 0, categoryIds: ['expense-1'] }
+  const lines = [
+    { line: 'shared', amount: 1_310_000, daily: true },
+    { line: 'jinwoo', amount: 700_000, daily: false },
+    { line: 'iseo', amount: 500_000, daily: false },
+    { line: 'saving', amount: 1_500_000 },
+  ]
 
-  it('항목 목록을 받는다. 새 항목은 id가 null이고 빠져도 null', () => {
-    const { id: _id, ...noId } = group
-    expect(saveAllocationSchema.parse({ groups: [noId] })).toEqual({ groups: [group] })
+  it('네 줄(공용·진우·이서·저축·투자)을 받는다. 하루 금액 보기는 빠지면 값 없이 둔다', () => {
+    expect(saveAllocationSchema.parse({ lines })).toEqual({ lines })
+    expect(saveAllocationSchema.parse({ lines }).lines[3]).not.toHaveProperty('daily')
+  })
+
+  it('줄 수·같은 줄 두 번은 모양으로 막지 않는다(장부 코어가 막는다)', () => {
+    expect(saveAllocationSchema.safeParse({ lines: lines.slice(0, 2) }).success).toBe(true)
+    expect(saveAllocationSchema.safeParse({ lines: [...lines, lines[0]] }).success).toBe(true)
+  })
+
+  it('모르는 줄은 장부 코어와 같은 문구로 막는다', () => {
+    for (const line of ['invest', '공용', null, 1]) {
+      expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ line, amount: 0 }] })), String(line)).toBe(
+        '분배 줄을 확인하세요.',
+      )
+    }
   })
 
   it('정수가 아닌 계획 금액은 장부 코어와 같은 문구로 막는다', () => {
-    expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...group, amount: 1.5 }] }))).toBe(
+    expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ ...lines[0], amount: 1.5 }] }))).toBe(
       '계획 금액을 확인하세요.',
     )
-    expect(saveAllocationSchema.safeParse([group]).success).toBe(false)
+    expect(saveAllocationSchema.safeParse(lines).success).toBe(false)
   })
 
-  it('하루 금액 보기는 참·거짓으로 받고, 빠지면 값 없이 둔다', () => {
-    expect(saveAllocationSchema.parse({ groups: [{ ...group, daily: true }] })).toEqual({
-      groups: [{ ...group, daily: true }],
-    })
-    expect(saveAllocationSchema.parse({ groups: [{ ...group, daily: false }] }).groups[0].daily).toBe(false)
-    expect(saveAllocationSchema.parse({ groups: [group] }).groups[0]).not.toHaveProperty('daily')
+  it('하루 금액 보기는 참·거짓만 받는다', () => {
     for (const daily of ['true', 1, null]) {
-      expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...group, daily }] })), String(daily)).toBe(
+      expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ ...lines[0], daily }] })), String(daily)).toBe(
         '하루 금액 보기 여부를 확인하세요.',
       )
     }
   })
 
-  it('누구 몫은 진우·이서만 받고, 빠지면 값 없이 둔다(분류로 센다)', () => {
-    const person = { id: null, name: '진우 용돈', amount: 0, categoryIds: [] }
-    for (const owner of ['jinwoo', 'iseo'] as const) {
-      expect(saveAllocationSchema.parse({ groups: [{ ...person, owner }] })).toEqual({
-        groups: [{ ...person, owner }],
-      })
-    }
-    expect(saveAllocationSchema.parse({ groups: [group] }).groups[0]).not.toHaveProperty('owner')
-    // 공용은 고를 수 없다(공용 지출은 분류로 센다)
-    for (const owner of ['shared', 'mom', '진우', null, 1]) {
-      expect(firstMessage(saveAllocationSchema.safeParse({ groups: [{ ...person, owner }] })), String(owner)).toBe(
-        '누구 몫을 확인하세요.',
-      )
-    }
+  it('예전 모양(항목·분류·누구 몫)과 모르는 칸은 받지 않는다', () => {
+    const group = { id: null, name: '생활비', amount: 0, categoryIds: ['expense-1'] }
+    expect(saveAllocationSchema.safeParse({ groups: [group] }).success).toBe(false)
+    expect(saveAllocationSchema.safeParse({ lines: [{ ...lines[0], categoryIds: [] }] }).success).toBe(false)
+    expect(saveAllocationSchema.safeParse({ lines: [{ ...lines[1], owner: 'jinwoo' }] }).success).toBe(false)
   })
 })
 
@@ -371,7 +375,12 @@ describe('옛 기록 가져오기', () => {
   }
   const allocation = {
     from: '2026-11',
-    groups: [{ id: 'old-3', name: '생활비', amount: 0, categoryIds: ['expense-1'], daily: true }],
+    lines: [
+      { line: 'shared', amount: 1_000_000, daily: true },
+      { line: 'jinwoo', amount: 0, daily: false },
+      { line: 'iseo', amount: 0, daily: false },
+      { line: 'saving', amount: 0 },
+    ],
   }
   const current = {
     version: 1,
@@ -404,21 +413,54 @@ describe('옛 기록 가져오기', () => {
     })
   })
 
-  it('하루 금액 보기 칸이 없는 옛 분배 항목은 값 없이 그대로 둔다', () => {
-    const { daily: _d, ...oldGroup } = allocation.groups[0]
-    const parsed = importLedgerSchema.parse({ ...current, allocations: [{ ...allocation, groups: [oldGroup] }] })
-    expect(parsed.allocations[0].groups[0]).toEqual(oldGroup)
-    expect(parsed.allocations[0].groups[0]).not.toHaveProperty('daily')
-  })
-
-  it('누구 몫 칸이 없는 옛 분배 항목은 값 없이 그대로 두고, 둔 몫은 그대로 받는다', () => {
-    expect(importLedgerSchema.parse(current).allocations[0].groups[0]).not.toHaveProperty('owner')
-    const person = { id: 'old-9', name: '진우 용돈', amount: 0, categoryIds: [], owner: 'jinwoo' }
-    const parsed = importLedgerSchema.parse({
+  describe('예전 모양의 분배(분류를 묶던 항목)는 네 줄로 바꿔 읽는다', () => {
+    const saving = { ...category, id: 'expense-12', name: '저축', excludeFromTotal: true, monthlyLimit: null }
+    const legacyGroups = [
+      { id: 'g1', name: '생활비', amount: 500_000, categoryIds: ['expense-1'] },
+      { id: 'g2', name: '고정비', amount: 810_000, categoryIds: [], daily: false },
+      { id: 'g3', name: '저축', amount: 1_500_000, categoryIds: ['expense-12'], daily: true },
+      { id: 'g4', name: '진우 용돈', amount: 700_000, categoryIds: [], owner: 'jinwoo' },
+      { id: 'g5', name: '이서 용돈', amount: 500_000, categoryIds: [], owner: 'iseo', daily: true },
+    ]
+    const legacy = {
       ...current,
-      allocations: [{ ...allocation, groups: [...allocation.groups, person] }],
+      categories: [category, saving, salary],
+      allocations: [{ from: '2026-12', groups: legacyGroups }],
+    }
+
+    it('몫 항목은 그 사람 줄, 합계 제외 분류만 묶은 항목은 저축·투자, 나머지는 공용. 금액은 더하고 하루 금액 보기는 하나라도 켜져 있으면', () => {
+      expect(importLedgerSchema.parse(legacy).allocations).toEqual([
+        {
+          from: '2026-12',
+          lines: [
+            // 생활비(값 없음 → 이름이 생활비라 켜짐) + 고정비
+            { line: 'shared', amount: 1_310_000, daily: true },
+            { line: 'jinwoo', amount: 700_000, daily: false },
+            { line: 'iseo', amount: 500_000, daily: true },
+            // 저축·투자 줄에는 하루 금액 보기가 없다
+            { line: 'saving', amount: 1_500_000 },
+          ],
+        },
+      ])
     })
-    expect(parsed.allocations[0].groups[1]).toEqual(person)
+
+    it('지금 모양과 예전 모양이 섞여 있어도 달마다 읽는다', () => {
+      const parsed = importLedgerSchema.parse({ ...legacy, allocations: [allocation, ...legacy.allocations] })
+      expect(parsed.allocations.map((a) => [a.from, a.lines.map((l) => l.amount)])).toEqual([
+        ['2026-11', [1_000_000, 0, 0, 0]],
+        ['2026-12', [1_310_000, 700_000, 500_000, 1_500_000]],
+      ])
+    })
+
+    it('항목이 없는 예전 분배는 네 줄 모두 0원', () => {
+      const parsed = importLedgerSchema.parse({ ...legacy, allocations: [{ from: '2026-12', groups: [] }] })
+      expect(parsed.allocations[0].lines.map((l) => [l.line, l.amount, l.daily ?? null])).toEqual([
+        ['shared', 0, false],
+        ['jinwoo', 0, false],
+        ['iseo', 0, false],
+        ['saving', 0, null],
+      ])
+    })
   })
 
   it('말일 여부 칸이 없는 옛 반복은 말일 반복이 아닌 것(false)으로 맞춘다', () => {
@@ -482,10 +524,20 @@ describe('옛 기록 가져오기', () => {
       { ...current, categories: [{ ...category, color: 'crimson' }] },
       { ...current, categories: [{ ...category, monthlyLimit: '300000' }] },
       { ...current, categories: [{ ...category, monthlyLimit: 1.5 }] },
-      { ...current, allocations: [{ ...allocation, groups: [{ ...allocation.groups[0], daily: 'yes' }] }] },
-      { ...current, allocations: [{ ...allocation, groups: [{ ...allocation.groups[0], owner: 'mom' }] }] },
+      { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], daily: 'yes' }] }] },
+      { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], line: 'invest' }] }] },
+      { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], amount: 1.5 }] }] },
+      { ...current, allocations: [{ from: '2026-11' }] },
       { ...current, recurringRules: [{ ...rule, values: undefined }] },
-      { ...current, allocations: [{ ...allocation, groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
+      { ...current, allocations: [{ from: '2026-11', groups: [{ name: '생활비', amount: 0, categoryIds: [] }] }] },
+      {
+        ...current,
+        allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 0, categoryIds: [], daily: 'yes' }] }],
+      },
+      {
+        ...current,
+        allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 0, categoryIds: [], owner: 'mom' }] }],
+      },
     ]
     for (const value of broken) {
       expect(firstMessage(importLedgerSchema.safeParse(value))).toBe('옮길 기록을 읽을 수 없어요.')

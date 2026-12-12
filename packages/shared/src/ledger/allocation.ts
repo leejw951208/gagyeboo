@@ -1,13 +1,23 @@
 import { daysInMonth, monthOf, type IsoDate, type YearMonth } from './date.js'
-import { isAllocationOwner } from './owner.js'
-import type { Allocation, AllocationGroup, Category, MonthEntry, Transaction } from './types.js'
+import { ALLOCATION_LINES, DEFAULT_OWNER, isOwner, type AllocationLineKey } from './owner.js'
+import type {
+  Allocation,
+  AllocationLine,
+  Category,
+  LegacyAllocationGroup,
+  MonthEntry,
+  Transaction,
+} from './types.js'
 
-/** 하루 금액 보기 값이 없는 예전 분배에서 켜진 것으로 보는 항목 이름. 분배를 시작할 때도 이 항목만 켠다 */
-export const DAILY_DEFAULT_GROUP = '생활비'
+// 분배(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md): 한 달 분배는 공용·진우·이서·저축·투자 네 줄.
+// 지출을 줄에 넣는 규칙(lineForEntry)을 분배 칸·하루에 써도 되는 금액·계획 80%·100% 알림이 같이 쓴다
+
+/** 예전 분배 항목에 하루 금액 보기 값이 없을 때 켜진 것으로 보던 항목 이름 */
+const LEGACY_DAILY_GROUP = '생활비'
 
 export interface AllocationRow {
-  group: AllocationGroup
-  /** 그 달 기록된 지출 중 이 항목에 들어가는 것(groupForEntry)의 합 */
+  line: AllocationLine
+  /** 그 달 기록된 지출 중 이 줄에 들어가는 것(lineForEntry)의 합 */
   actual: number
   /** 아직 기록되지 않은 예정 반복 지출의 합. 실제에는 넣지 않는다 */
   planned: number
@@ -20,12 +30,11 @@ export interface AllocationSummary {
   allocated: number
   /** 수입 − 계획 합계. 음수면 계획이 수입보다 많다 */
   unallocated: number
+  /** 분배의 네 줄(ALLOCATION_LINES 순서) */
   rows: AllocationRow[]
-  /** 기록된 지출 중 어느 항목에도 들어가지 않는 것의 합 */
-  unmapped: number
 }
 
-/** 지출 합계에서 빼는(합계 제외) 분류 id. groupForEntry·summarizeAllocation에 넘긴다 */
+/** 지출 합계에서 빼는(합계 제외) 분류 id. lineForEntry·summarizeAllocation·readAllocationLines에 넘긴다 */
 export function excludedCategoryIds(
   categories: Iterable<Pick<Category, 'id' | 'excludeFromTotal'>>,
 ): ReadonlySet<string> {
@@ -35,76 +44,95 @@ export function excludedCategoryIds(
 }
 
 /**
- * 지출 하나가 들어갈 분배 항목. 분배 칸(실제·예정·묶지 않은 지출), 하루에 써도 되는 금액,
- * 분배 계획 80%·100% 알림이 모두 이 규칙을 쓴다.
- * 1. 몫이 진우·이서이고 그 사람의 항목이 있으면 그 항목(분류는 보지 않는다).
- *    단 합계 제외 분류(저축·투자 등, excludedIds)는 사람 몫이어도 용돈이 아니라 분류로 센다
- * 2. 아니면(공용이거나, 그 사람의 항목이 없거나, 합계 제외 분류면) 그 분류를 묶은 항목
- * 3. 둘 다 없으면 null(묶지 않은 지출)
+ * 지출 하나가 들어갈 분배 줄. 분배 칸(실제·예정), 하루에 써도 되는 금액, 분배 계획 80%·100% 알림이 모두 이 규칙을 쓴다.
+ * 합계 제외 분류(저축·투자 등, excludedIds)의 지출은 누구 몫과 상관없이 저축·투자 줄,
+ * 그 밖의 지출은 그 지출의 누구 몫 줄(공용·진우·이서. 몫이 없는 내역은 공용). 어느 줄에도 들지 않는 지출은 없다
  */
-export function groupForEntry<G extends Pick<AllocationGroup, 'categoryIds' | 'owner'>>(
-  groups: readonly G[],
+export function lineForEntry(
   entry: Pick<Transaction, 'categoryId' | 'owner'>,
   excludedIds: ReadonlySet<string>,
-): G | null {
-  if (isAllocationOwner(entry.owner) && !excludedIds.has(entry.categoryId)) {
-    const own = groups.find((g) => g.owner === entry.owner)
-    if (own) return own
-  }
-  return groups.find((g) => g.categoryIds.includes(entry.categoryId)) ?? null
+): AllocationLineKey {
+  if (excludedIds.has(entry.categoryId)) return 'saving'
+  return isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
 }
 
 /**
- * 그 달 내역(예정 포함)을 분배 항목별로 나눈다. 지출을 어느 항목에 넣을지는 groupForEntry.
- * excludedIds는 합계 제외 분류 id(excludedCategoryIds)
+ * 그 달 내역(예정 포함)을 분배 줄별로 나눈다. 지출을 어느 줄에 넣을지는 lineForEntry.
+ * 수입은 '수입(예정 포함)'에만 더한다. excludedIds는 합계 제외 분류 id(excludedCategoryIds)
  */
 export function summarizeAllocation(
   allocation: Allocation,
   entries: readonly MonthEntry[],
   excludedIds: ReadonlySet<string>,
 ): AllocationSummary {
-  const rows: AllocationRow[] = allocation.groups.map((group) => ({ group, actual: 0, planned: 0 }))
-  const rowByGroup = new Map(rows.map((row) => [row.group, row]))
+  const rows: AllocationRow[] = allocation.lines.map((line) => ({ line, actual: 0, planned: 0 }))
+  const rowByLine = new Map(rows.map((row) => [row.line.line, row]))
 
   let income = 0
-  let unmapped = 0
   for (const entry of entries) {
     if (entry.type === 'income') {
       income += entry.amount
       continue
     }
-    const group = groupForEntry(allocation.groups, entry, excludedIds)
-    const row = group ? rowByGroup.get(group) : undefined
-    if (entry.planned) {
-      if (row) row.planned += entry.amount
-    } else if (row) {
-      row.actual += entry.amount
-    } else {
-      unmapped += entry.amount
-    }
+    const row = rowByLine.get(lineForEntry(entry, excludedIds))
+    if (!row) continue
+    if (entry.planned) row.planned += entry.amount
+    else row.actual += entry.amount
   }
 
-  const allocated = allocation.groups.reduce((sum, g) => sum + g.amount, 0)
-  return { income, allocated, unallocated: income - allocated, rows, unmapped }
+  const allocated = allocation.lines.reduce((sum, l) => sum + l.amount, 0)
+  return { income, allocated, unallocated: income - allocated, rows }
 }
 
-/** 이 항목 줄에 하루에 써도 되는 금액을 보일지. 값이 없는 예전 분배는 이름이 생활비인 항목만 켜진 것으로 본다 */
-export function showsDaily(group: Pick<AllocationGroup, 'name' | 'daily'>): boolean {
-  return group.daily ?? group.name === DAILY_DEFAULT_GROUP
+/** 예전 항목이 들어갈 줄: 몫이 진우·이서면 그 줄, 묶은 분류가 있고 모두 합계 제외 분류면 저축·투자, 나머지는 공용 */
+function legacyLineOf(group: LegacyAllocationGroup, excludedIds: ReadonlySet<string>): AllocationLineKey {
+  if (group.owner === 'jinwoo' || group.owner === 'iseo') return group.owner
+  if (group.categoryIds.length > 0 && group.categoryIds.every((id) => excludedIds.has(id))) {
+    return 'saving'
+  }
+  return 'shared'
+}
+
+/**
+ * 저장된 분배 한 벌을 네 줄(ALLOCATION_LINES 순서)로 읽는다. 지금 모양(줄)은 그대로 읽고,
+ * 예전 모양(분류를 묶던 항목, LegacyAllocationGroup)은 네 줄로 바꾼다. 이미 저장된 분배(DB), 옛 기록 가져오기,
+ * 옛 브라우저 장부가 모두 이 함수로 읽는다. excludedIds는 그 장부의 합계 제외 분류 id(excludedCategoryIds).
+ * - 예전 항목은 legacyLineOf의 줄로 가고, 같은 줄에 든 항목의 금액은 더한다
+ * - 하루 금액 보기는 그 줄의 항목 중 하나라도 켜져 있으면 켠다(값이 없는 예전 항목은 이름이 생활비일 때 켜진 것)
+ * - 저축·투자 줄에는 하루 금액 보기가 없다
+ */
+export function readAllocationLines(
+  stored: readonly (AllocationLine | LegacyAllocationGroup)[],
+  excludedIds: ReadonlySet<string>,
+): AllocationLine[] {
+  const amounts = new Map<AllocationLineKey, number>()
+  const daily = new Set<AllocationLineKey>()
+  for (const item of stored) {
+    const isLine = 'line' in item
+    const key = isLine ? item.line : legacyLineOf(item, excludedIds)
+    amounts.set(key, (amounts.get(key) ?? 0) + item.amount)
+    const shows = isLine ? item.daily === true : (item.daily ?? item.name === LEGACY_DAILY_GROUP)
+    if (shows) daily.add(key)
+  }
+  return ALLOCATION_LINES.map((line) => {
+    const amount = amounts.get(line) ?? 0
+    return isOwner(line) ? { line, amount, daily: daily.has(line) } : { line, amount }
+  })
 }
 
 /**
  * 하루에 써도 되는 금액(원): (계획 − 기록된 지출 − 이번 달 남은 예정 반복 지출) ÷ 오늘부터 말일까지 남은 날 수(오늘 포함).
- * 원 단위로 내린다. 이번 달(오늘이 든 달)이 아니거나 0 이하면 null(보이지 않는다. 이미 '넘음'·'다 씀'이 보인다).
+ * 원 단위로 내린다. 하루 금액 보기를 켠 줄(공용·진우·이서)만, 이번 달(오늘이 든 달)만 보인다.
+ * 아니거나 0 이하면 null(보이지 않는다. 이미 '넘음'·'다 씀'이 보인다).
  * 예정 반복 지출은 날짜가 오기 전의 회차라, 곧 나갈 돈이 남은 돈처럼 보이지 않게 미리 뺀다
  */
 export function dailyAllowance(
-  row: Pick<AllocationRow, 'group' | 'actual' | 'planned'>,
+  row: Pick<AllocationRow, 'line' | 'actual' | 'planned'>,
   month: YearMonth,
   today: IsoDate,
 ): number | null {
-  if (monthOf(today) !== month) return null
-  const left = row.group.amount - row.actual - row.planned
+  if (row.line.daily !== true || monthOf(today) !== month) return null
+  const left = row.line.amount - row.actual - row.planned
   if (left <= 0) return null
   const [y, m, d] = today.split('-').map(Number)
   const perDay = Math.floor(left / (daysInMonth(y, m) - d + 1))

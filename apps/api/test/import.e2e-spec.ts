@@ -1,9 +1,10 @@
 import type { INestApplication } from '@nestjs/common'
-import { transactions } from '@gagyeboo/shared'
+import { allocations, transactions } from '@gagyeboo/shared'
 import {
   freshLedgerState,
   type Category,
   type LedgerState,
+  type LegacyAllocationGroup,
   type MonthAllocation,
   type MonthEntry,
   type RecurringRule,
@@ -18,9 +19,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CONFLICT = '서버 장부에 이미 기록이 있어 옮길 수 없어요.'
 const stamp = (day: number) => new Date(Date.UTC(2026, 9, day)).toISOString()
 
+/** 옛 브라우저 저장소의 장부. 분배는 예전 모양(분류를 묶던 항목)이다 */
+type OldLedger = Omit<LedgerState, 'allocations'> & {
+  allocations: { from: string; groups: LegacyAllocationGroup[] }[]
+}
+
 /** 화면 저장소의 기본 분류 id('expense-1')와 화면이 만든 다른 id를 그대로 둔 옛 장부 */
-function oldLedger(): LedgerState {
-  const state = freshLedgerState((type, index) => `${type}-${index + 1}`)
+function oldLedger(): OldLedger {
+  const state: OldLedger = { ...freshLedgerState((type, index) => `${type}-${index + 1}`), allocations: [] }
   state.categories.push({
     id: 'cat-pet',
     type: 'expense',
@@ -133,8 +139,11 @@ function oldLedger(): LedgerState {
           amount: 1_200_000,
           categoryIds: ['expense-1', 'expense-2', 'cat-pet'],
         },
-        // 하루 금액 보기는 둔 값만 옮긴다(나머지 항목은 칸이 없는 예전 분배 그대로)
+        // 하루 금액 보기를 켠 항목(나머지 항목은 칸이 없는 예전 분배)
         { id: 'g-fixed', name: '고정비', amount: 500_000, categoryIds: ['expense-5'], daily: true },
+        // 저축(합계 제외 분류)만 묶은 항목, 진우 몫 항목
+        { id: 'g-save', name: '저축', amount: 300_000, categoryIds: ['expense-12'] },
+        { id: 'g-jinwoo', name: '진우 용돈', amount: 200_000, categoryIds: [], owner: 'jinwoo' },
       ],
     },
   )
@@ -231,29 +240,32 @@ describe('옛 기록 가져오기 API', () => {
       { amount: 3_000, categoryId: id('식비'), deletedAt: new Date(stamp(20)) },
     ])
 
-    // 분배 항목은 새 uuid를 받고, 달이 바뀌어도 같은 항목이면 같은 id다. 묶은 분류도 새 id로
-    const october = (await allocation('2026-10')).allocation!
-    const nov = (await allocation('2026-11')).allocation!
-    expect(october.groups.every((g) => UUID.test(g.id))).toBe(true)
-    expect(nov.groups.map((g) => g.id)).toEqual(october.groups.map((g) => g.id))
-    expect(nov.groups).toEqual([
-      {
-        id: october.groups[0].id,
-        name: '생활비',
-        amount: 1_200_000,
-        categoryIds: [id('식비'), id('외식'), id('반려동물')],
+    // 예전 모양의 분배는 달마다 네 줄로 바꿔 옮긴다: 진우 몫 항목은 진우, 저축만 묶은 항목은 저축·투자, 나머지는 공용.
+    // 하루 금액 보기는 줄의 항목 중 하나라도 켜져 있으면(값이 없으면 이름이 생활비인 항목) 켠다
+    expect(await allocation('2026-10')).toEqual({
+      allocation: {
+        from: '2026-10',
+        lines: [
+          { line: 'shared', amount: 1_500_000, daily: true },
+          { line: 'jinwoo', amount: 0, daily: false },
+          { line: 'iseo', amount: 0, daily: false },
+          { line: 'saving', amount: 0 },
+        ],
       },
-      {
-        id: october.groups[1].id,
-        name: '고정비',
-        amount: 500_000,
-        categoryIds: [id('주거·관리비')],
-        daily: true,
-      },
-    ])
-    // 하루 금액 보기 칸이 없던 항목은 값 없이 옮긴다(화면은 이름이 생활비인 항목만 켜진 것으로 본다)
-    expect(nov.groups[0]).not.toHaveProperty('daily')
-    expect(october.groups.every((g) => !('daily' in g))).toBe(true)
+      started: true,
+    })
+    expect((await allocation('2026-11')).allocation).toEqual({
+      from: '2026-11',
+      lines: [
+        { line: 'shared', amount: 1_700_000, daily: true },
+        { line: 'jinwoo', amount: 200_000, daily: false },
+        { line: 'iseo', amount: 0, daily: false },
+        { line: 'saving', amount: 300_000 },
+      ],
+    })
+    // DB에도 네 줄 모양으로 저장된다
+    const allocationRows = await db.select().from(allocations)
+    expect(allocationRows.map((r) => r.groups.length)).toEqual([4, 4])
     expect(list.find((c) => c.name === '반려동물')).toMatchObject({ monthlyLimit: 50_000 })
   })
 

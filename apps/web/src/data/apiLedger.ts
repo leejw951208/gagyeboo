@@ -105,7 +105,7 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
 
     allocationFor: (month) => get(`/allocations/${seg(month)}`),
     startAllocation: () => call('POST', '/allocations/start'),
-    saveAllocation: (groups) => call('PUT', '/allocations', { groups }),
+    saveAllocation: (lines) => call('PUT', '/allocations', { lines }),
 
     listRecurringRules: () => get('/recurring-rules'),
     createRecurringRule: (input) => call('POST', '/recurring-rules', input),

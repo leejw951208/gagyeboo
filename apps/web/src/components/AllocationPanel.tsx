@@ -1,8 +1,8 @@
 import {
+  ALLOCATION_LINE_LABELS,
   dailyAllowance,
   excludedCategoryIds,
   formatWon,
-  showsDaily,
   summarizeAllocation,
   type AllocationRow,
   type CategoryMap,
@@ -12,7 +12,6 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useState } from 'react'
 import { useAllocation, useStartAllocation } from '../data/queries'
-import { OwnerTag } from './OwnerTag'
 
 interface Props {
   month: YearMonth
@@ -20,29 +19,26 @@ interface Props {
   today: IsoDate
   /** 그 달 내역(예정 반복 포함) */
   entries: readonly MonthEntry[]
-  /** 분류. 합계 제외 분류는 사람 몫이어도 분류로 센다(groupForEntry) */
+  /** 분류. 합계 제외 분류의 지출은 누구 몫과 상관없이 저축·투자 줄로 센다(lineForEntry) */
   categories: CategoryMap
   onOpenSettings: () => void
 }
 
-function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth; today: IsoDate }) {
-  const { group, actual, planned } = row
-  const hasPlan = group.amount > 0
-  const left = group.amount - actual
+function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; today: IsoDate }) {
+  const { line, actual, planned } = row
+  const hasPlan = line.amount > 0
+  const left = line.amount - actual
   const over = hasPlan && left < 0
-  const ratio = hasPlan ? Math.min(actual / group.amount, 1) : 0
-  // 하루에 써도 되는 금액: 켠 항목만, 이번 달만. 남는 돈이 없으면 null(이미 넘음·다 씀이 보인다)
-  const daily = showsDaily(group) ? dailyAllowance(row, month, today) : null
+  const ratio = hasPlan ? Math.min(actual / line.amount, 1) : 0
+  // 하루에 써도 되는 금액: 하루 금액 보기를 켠 줄만, 이번 달만. 남는 돈이 없으면 null(이미 넘음·다 씀이 보인다)
+  const daily = dailyAllowance(row, month, today)
   return (
     <li className="allocation-row" data-over={over}>
       <div className="allocation-row-head">
-        <span className="allocation-title">
-          <span className="allocation-name">{group.name}</span>
-          {group.owner && <OwnerTag owner={group.owner} />}
-        </span>
+        <span className="allocation-name">{ALLOCATION_LINE_LABELS[line.line]}</span>
         <span className="allocation-figures amount">
           {formatWon(actual)}
-          {hasPlan && <span className="allocation-plan"> / {formatWon(group.amount)}</span>}
+          {hasPlan && <span className="allocation-plan"> / {formatWon(line.amount)}</span>}
         </span>
       </div>
       {hasPlan && (
@@ -69,10 +65,10 @@ function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth;
 }
 
 /**
- * 분배 탭: 항목마다 이번 달 계획 대비 실제. 실제는 항목에 묶은 분류의 기록으로 세고,
- * 누구 몫 항목(진우·이서, 이름 옆 표시)은 그 사람 몫 기록을 분류와 상관없이 센다(합계 제외 분류는 분류로, groupForEntry).
- * 분배는 달마다 따로 남아서, 지난달은 그때의 항목·계획·묶음으로 보여 준다.
- * 이번 달은 하루 금액 보기를 켠 항목에 하루에 써도 되는 금액을 덧붙인다.
+ * 분배 탭: 공용·진우·이서·저축·투자 네 줄마다 계획 대비 실제. 지출은 누구 몫 줄로 세고,
+ * 합계 제외 분류(저축·투자 등)의 지출은 누구 몫과 상관없이 저축·투자 줄로 센다(lineForEntry).
+ * 분배는 달마다 따로 남아서, 지난달은 그때의 계획으로 보여 준다.
+ * 이번 달은 하루 금액 보기를 켠 줄에 하루에 써도 되는 금액을 덧붙인다.
  */
 export function AllocationPanel({
   month,
@@ -94,8 +90,8 @@ export function AllocationPanel({
     if (!started && month >= currentMonth) {
       return (
         <div className="empty allocation-start">
-          <p>수입을 항목별로 나눠 계획해 보세요.</p>
-          <p>생활비·고정비·저축처럼 나눠 두면, 항목마다 이번 달 계획대로 쓰고 있는지 볼 수 있어요.</p>
+          <p>수입을 공용·진우·이서·저축·투자로 나눠 계획해 보세요.</p>
+          <p>내역의 누구 몫으로 세어, 사람마다 이번 달 계획대로 쓰고 있는지 볼 수 있어요.</p>
           <button
             type="button"
             className="primary-button"
@@ -107,7 +103,7 @@ export function AllocationPanel({
               })
             }
           >
-            기본 항목으로 시작
+            분배 시작
           </button>
           <p className="inline-error" role="alert">
             {error}
@@ -149,25 +145,11 @@ export function AllocationPanel({
         </p>
       )}
 
-      {summary.rows.length > 0 ? (
-        <ol className="allocation-rows">
-          {summary.rows.map((row) => (
-            <GroupRow key={row.group.id} row={row} month={month} today={today} />
-          ))}
-        </ol>
-      ) : (
-        <p className="allocation-empty-groups">항목이 없어요. 분배 설정에서 항목을 추가하세요.</p>
-      )}
-
-      {summary.unmapped > 0 && (
-        <div className="allocation-unmapped">
-          <span>묶지 않은 지출</span>
-          <span className="amount">{formatWon(summary.unmapped)}</span>
-          <button type="button" className="text-button" onClick={onOpenSettings}>
-            분배 설정에서 묶기
-          </button>
-        </div>
-      )}
+      <ol className="allocation-rows">
+        {summary.rows.map((row) => (
+          <LineRow key={row.line.line} row={row} month={month} today={today} />
+        ))}
+      </ol>
     </div>
   )
 }

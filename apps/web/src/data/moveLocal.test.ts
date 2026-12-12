@@ -76,13 +76,24 @@ describe('옮길 옛 기록 찾기', () => {
     expect(recordsToMove(storage)).toMatchObject({ count: 2 })
   })
 
-  it('반복이나 분배만 있어도 묻는다(내역 수는 0)', () => {
-    store(
-      ledgerWith({
-        allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 1, categoryIds: [] }] }],
-      }),
-    )
-    expect(recordsToMove(storage)).toMatchObject({ count: 0 })
+  it('반복이나 분배만 있어도 묻는다(내역 수는 0). 예전 모양 분배는 네 줄로 바꿔 보낸다', () => {
+    store({
+      ...ledgerWith({}),
+      allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 1, categoryIds: [] }] }],
+    })
+    const found = recordsToMove(storage)
+    expect(found).toMatchObject({ count: 0 })
+    expect(found?.state.allocations).toEqual([
+      {
+        from: '2026-11',
+        lines: [
+          { line: 'shared', amount: 1, daily: true },
+          { line: 'jinwoo', amount: 0, daily: false },
+          { line: 'iseo', amount: 0, daily: false },
+          { line: 'saving', amount: 0 },
+        ],
+      },
+    ])
   })
 
   it('예전 모양(반복·분배 칸 없음, 숨김 칸, 분류 아이콘·색·한도 칸 없음, 내역 가맹점 칸 없음)도 지금 모양으로 맞춰 읽는다', () => {

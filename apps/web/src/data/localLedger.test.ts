@@ -94,6 +94,41 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
     expect(read).not.toHaveProperty('hidden')
   })
 
+  it('예전 모양의 분배(분류를 묶던 항목)는 이 장부의 합계 제외 분류로 네 줄로 바꿔 읽는다', () => {
+    const categories = defaultCategories()
+    const id = (name: string) => categories.find((c) => c.type === 'expense' && c.name === name)!.id
+    const state = readLocalLedger(
+      JSON.stringify({
+        version: 1,
+        categories,
+        transactions: [],
+        allocations: [
+          {
+            from: '2026-11',
+            groups: [
+              // 하루 금액 보기 칸이 없던 예전 분배: 이름이 생활비인 항목만 켜진 것으로 본다
+              { id: 'g1', name: '생활비', amount: 500_000, categoryIds: [id('식비'), id('외식')] },
+              { id: 'g2', name: '고정비', amount: 810_000, categoryIds: [id('주거·관리비')] },
+              { id: 'g3', name: '저축', amount: 1_500_000, categoryIds: [id('저축')] },
+              { id: 'g4', name: '진우 용돈', amount: 700_000, categoryIds: [], owner: 'jinwoo' },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(state?.allocations).toEqual([
+      {
+        from: '2026-11',
+        lines: [
+          { line: 'shared', amount: 1_310_000, daily: true },
+          { line: 'jinwoo', amount: 700_000, daily: false },
+          { line: 'iseo', amount: 0, daily: false },
+          { line: 'saving', amount: 1_500_000 },
+        ],
+      },
+    ])
+  })
+
   it('반복 항목 칸이 null이어도 읽는다', () => {
     const state = readLocalLedger(
       JSON.stringify({ version: 1, categories: defaultCategories(), transactions: [], recurringRules: null }),

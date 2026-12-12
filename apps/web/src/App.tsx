@@ -259,7 +259,7 @@ export default function App() {
           >
             반복 항목
           </button>
-          {/* 그 달에 분배가 없으면 누를 수 없다. 시작은 분배 칸의 '기본 항목으로 시작'에서 한다 */}
+          {/* 그 달에 분배가 없으면 누를 수 없다. 시작은 분배 칸의 '분배 시작'에서 한다 */}
           <button
             type="button"
             className="text-button"
@@ -579,7 +579,6 @@ export default function App() {
       {allocating && monthAllocation && (
         <AllocationSettings
           allocation={monthAllocation}
-          categories={categories.data ?? []}
           readOnly={month < currentMonth}
           today={today}
           onClose={() => setAllocating(false)}

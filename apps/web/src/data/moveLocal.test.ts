@@ -76,7 +76,7 @@ describe('옮길 옛 기록 찾기', () => {
     expect(recordsToMove(storage)).toMatchObject({ count: 2 })
   })
 
-  it('반복이나 분배만 있어도 묻는다(내역 수는 0). 예전 모양 분배는 네 줄로 바꿔 보낸다', () => {
+  it('반복이나 분배만 있어도 묻는다(내역 수는 0). 예전 모양 분배는 다섯 줄로 바꿔 보낸다', () => {
     store({
       ...ledgerWith({}),
       allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 1, categoryIds: [] }] }],
@@ -90,6 +90,7 @@ describe('옮길 옛 기록 찾기', () => {
           { line: 'shared', amount: 1, daily: true },
           { line: 'jinwoo', amount: 0, daily: false },
           { line: 'iseo', amount: 0, daily: false },
+          { line: 'fixed', amount: 0 },
           { line: 'saving', amount: 0 },
         ],
       },

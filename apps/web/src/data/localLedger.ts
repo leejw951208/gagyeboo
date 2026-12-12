@@ -46,7 +46,8 @@ function isLedgerState(value: unknown): value is StoredLedger {
  * 없앤 숨기기 칸(hidden)은 걷어 낸다. 숨긴 분류는 되살릴 방법이 없으니 모두 보이게 된다.
  * 브라우저 저장소 시절에는 분류 아이콘·색·한도와 내역의 가맹점이 없었다(= 기본 모양·한도 없음·가맹점 없음, null).
  * 내역과 반복 이력의 누구 몫도 없었다(= 공용).
- * 분배는 예전 모양(분류를 묶던 항목)이었다. 이 장부의 합계 제외 분류로 네 줄로 바꿔 읽는다(readAllocationLines).
+ * 분배는 예전 모양(분류를 묶던 항목)이었다. 이 장부의 합계 제외 분류로 다섯 줄로 바꿔 읽는다(readAllocationLines).
+ * 고정 줄 전의 네 줄로 남은 분배도 같은 함수로 읽어 고정 줄을 0원으로 채운다.
  */
 function normalize(state: StoredLedger): LedgerState {
   const categories = state.categories.map(

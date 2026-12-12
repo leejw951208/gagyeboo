@@ -3,7 +3,8 @@ import type { Owner } from './owner.js'
 import type { Allocation, AllocationLine, LegacyAllocationGroup, MonthEntry } from './types.js'
 import { dailyAllowance, lineForEntry, readAllocationLines, summarizeAllocation } from './allocation.js'
 
-// 분배는 공용·진우·이서·저축·투자 네 줄(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md)
+// 분배는 공용·진우·이서·고정·저축·투자 다섯 줄(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md,
+// docs/superpowers/specs/2026-12-12-allocation-fixed-line-design.md)
 
 let seq = 0
 function entry(
@@ -12,6 +13,8 @@ function entry(
   amount: number,
   planned = false,
   owner: Owner = 'shared',
+  /** 반복 항목 id. 예정은 늘 지금 있는 반복(r1)의 회차다 */
+  recurringRuleId: string | null = planned ? 'r1' : null,
 ): MonthEntry {
   seq += 1
   return {
@@ -27,44 +30,76 @@ function entry(
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt: null,
-    recurringRuleId: planned ? 'r1' : null,
-    occurrenceDate: planned ? '2026-11-25' : null,
+    recurringRuleId,
+    occurrenceDate: recurringRuleId === null ? null : '2026-11-25',
     planned,
   }
 }
 
 /** 지출 합계에서 빼는(합계 제외) 분류. 누구 몫과 상관없이 저축·투자 줄로 센다 */
 const EXCLUDED: ReadonlySet<string> = new Set(['save', 'invest'])
-const summarize = (a: Allocation, es: readonly MonthEntry[]) => summarizeAllocation(a, es, EXCLUDED)
+/** 지금 있는 반복 항목 id. 'gone'은 지워져 내역에 연결만 남은 반복이라 여기 없다 */
+const RULES: ReadonlySet<string> = new Set(['r1', 'rent'])
+const summarize = (a: Allocation, es: readonly MonthEntry[]) => summarizeAllocation(a, es, EXCLUDED, RULES)
 
-const lines = (shared: number, jinwoo: number, iseo: number, saving: number): AllocationLine[] => [
+const lines = (shared: number, jinwoo: number, iseo: number, fixed: number, saving: number): AllocationLine[] => [
   { line: 'shared', amount: shared, daily: true },
   { line: 'jinwoo', amount: jinwoo, daily: false },
   { line: 'iseo', amount: iseo, daily: false },
+  { line: 'fixed', amount: fixed },
   { line: 'saving', amount: saving },
 ]
 
-const allocation: Allocation = { from: '2026-11', lines: lines(300, 100, 100, 200) }
+const allocation: Allocation = { from: '2026-11', lines: lines(300, 100, 100, 150, 200) }
 
 describe('지출을 분배 줄에 넣는 규칙(lineForEntry)', () => {
-  const lineOf = (owner: Owner, categoryId: string) => lineForEntry({ owner, categoryId }, EXCLUDED)
+  const lineOf = (owner: Owner, categoryId: string, recurringRuleId: string | null = null) =>
+    lineForEntry({ owner, categoryId, recurringRuleId }, EXCLUDED, RULES)
 
-  it('합계 제외 분류가 아닌 지출은 그 지출의 누구 몫 줄로 간다(분류와 상관없이)', () => {
+  it('합계 제외 분류가 아닌 일반 지출은 그 지출의 누구 몫 줄로 간다(분류와 상관없이)', () => {
     expect(lineOf('shared', 'food')).toBe('shared')
     expect(lineOf('jinwoo', 'food')).toBe('jinwoo')
     expect(lineOf('iseo', 'food')).toBe('iseo')
     expect(lineOf('iseo', 'anything')).toBe('iseo')
   })
 
-  it('합계 제외 분류(저축·투자)의 지출은 누구 몫과 상관없이 저축·투자 줄로 간다', () => {
+  it('합계 제외 분류(저축·투자)의 지출은 누구 몫·반복과 상관없이 저축·투자 줄로 간다', () => {
     for (const owner of ['shared', 'jinwoo', 'iseo'] as const) {
       expect(lineOf(owner, 'save')).toBe('saving')
       expect(lineOf(owner, 'invest')).toBe('saving')
+      // 공용 반복 저축이어도 고정이 아니라 저축·투자
+      expect(lineOf(owner, 'save', 'rent')).toBe('saving')
     }
   })
 
-  it('몫이 없는 내역은 공용으로 센다', () => {
-    expect(lineForEntry({ owner: undefined as unknown as Owner, categoryId: 'food' }, EXCLUDED)).toBe('shared')
+  it('공용 몫이고 지금 있는 반복 항목의 회차면 고정 줄로 간다(분류와 상관없이)', () => {
+    expect(lineOf('shared', 'house', 'rent')).toBe('fixed')
+    expect(lineOf('shared', 'food', 'r1')).toBe('fixed')
+  })
+
+  it('반복 항목이 지워져 연결만 남은 공용 내역은 일반 내역처럼 공용 줄로 간다', () => {
+    expect(lineOf('shared', 'house', 'gone')).toBe('shared')
+  })
+
+  it('진우·이서 몫 반복(통신비·구독 등)은 그 사람 줄에 남는다', () => {
+    expect(lineOf('jinwoo', 'phone', 'rent')).toBe('jinwoo')
+    expect(lineOf('iseo', 'phone', 'r1')).toBe('iseo')
+  })
+
+  it('몫이 없는 내역은 공용으로 센다(지금 있는 반복의 회차면 고정)', () => {
+    const noOwner = undefined as unknown as Owner
+    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: null }, EXCLUDED, RULES)).toBe(
+      'shared',
+    )
+    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: 'rent' }, EXCLUDED, RULES)).toBe(
+      'fixed',
+    )
+  })
+
+  it('지금 있는 반복이 없으면(빈 목록) 공용 반복 내역도 공용 줄로 간다', () => {
+    expect(lineForEntry({ owner: 'shared', categoryId: 'house', recurringRuleId: 'rent' }, EXCLUDED, new Set())).toBe(
+      'shared',
+    )
   })
 })
 
@@ -75,21 +110,44 @@ describe('분배 칸 집계(summarizeAllocation)', () => {
     expect(s.rows.every((r) => r.actual === 0 && r.planned === 0)).toBe(true)
   })
 
-  it('늘 네 줄(공용·진우·이서·저축·투자). 기록된 지출은 실제, 예정 반복 지출은 예정', () => {
+  it('늘 다섯 줄(공용·진우·이서·고정·저축·투자). 기록된 지출은 실제, 예정 반복 지출은 예정', () => {
     const s = summarize(allocation, [
       entry('expense', 'food', 40, false, 'shared'),
       entry('expense', 'food', 10, false, 'jinwoo'),
       entry('expense', 'life', 5, false, 'jinwoo'),
       entry('expense', 'food', 20, false, 'iseo'),
-      entry('expense', 'food', 50, true, 'shared'),
       entry('expense', 'food', 30, true, 'jinwoo'),
       entry('expense', 'food', 7, true, 'iseo'),
     ])
     expect(s.rows.map((r) => [r.line.line, r.actual, r.planned])).toEqual([
-      ['shared', 40, 50],
+      ['shared', 40, 0],
       ['jinwoo', 15, 30],
       ['iseo', 20, 7],
+      ['fixed', 0, 0],
       ['saving', 0, 0],
+    ])
+  })
+
+  it('공용 몫 반복의 회차는 고정 줄로 센다: 기록된 회차는 실제, 예정 회차는 예정', () => {
+    const s = summarize(allocation, [
+      entry('expense', 'house', 800, false, 'shared', 'rent'),
+      entry('expense', 'house', 50, true, 'shared'),
+      entry('expense', 'food', 40, false, 'shared'),
+      // 반복이 지워져 연결만 남은 공용 내역은 공용 줄
+      entry('expense', 'house', 9, false, 'shared', 'gone'),
+      // 진우·이서 몫 반복은 그 사람 줄
+      entry('expense', 'phone', 60, false, 'jinwoo', 'rent'),
+      entry('expense', 'phone', 30, true, 'iseo'),
+      // 합계 제외 분류는 공용 반복이어도 저축·투자 줄
+      entry('expense', 'save', 500, false, 'shared', 'rent'),
+      entry('expense', 'save', 100, true, 'shared'),
+    ])
+    expect(s.rows.map((r) => [r.line.line, r.actual, r.planned])).toEqual([
+      ['shared', 49, 0],
+      ['jinwoo', 60, 0],
+      ['iseo', 0, 30],
+      ['fixed', 800, 50],
+      ['saving', 500, 100],
     ])
   })
 
@@ -103,14 +161,15 @@ describe('분배 칸 집계(summarizeAllocation)', () => {
       ['shared', 0, 0],
       ['jinwoo', 0, 0],
       ['iseo', 0, 0],
+      ['fixed', 0, 0],
       ['saving', 75, 25],
     ])
   })
 
-  it('나눈 돈은 네 줄 계획의 합, 안 나눈 돈은 수입에서 뺀 것이고 음수도 된다', () => {
+  it('나눈 돈은 다섯 줄 계획의 합, 안 나눈 돈은 수입에서 뺀 것이고 음수도 된다', () => {
     const s = summarize(allocation, [entry('income', 'pay', 500)])
-    expect(s.allocated).toBe(700)
-    expect(s.unallocated).toBe(-200)
+    expect(s.allocated).toBe(850)
+    expect(s.unallocated).toBe(-350)
   })
 })
 
@@ -127,13 +186,33 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
     { id: 'g6', name: '이서 용돈', amount: 500_000, categoryIds: [], daily: false, owner: 'iseo' },
   ]
 
-  it('8080의 12월 분배 → 공용 131만 · 진우 70만 · 이서 50만 · 저축·투자 150만', () => {
+  it('8080의 12월 분배 → 공용 131만 · 진우 70만 · 이서 50만 · 고정 0원 · 저축·투자 150만', () => {
+    // 예전 고정비 항목도 공용으로 읽는다. 고정 줄은 0원이고 다음 저장 때 사람이 나눈다
     expect(readAllocationLines(legacy, EXCLUDED)).toEqual([
       { line: 'shared', amount: 1_310_000, daily: true },
       { line: 'jinwoo', amount: 700_000, daily: false },
       { line: 'iseo', amount: 500_000, daily: false },
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 1_500_000 },
     ])
+  })
+
+  it('네 줄로 저장된 분배(고정 줄 전)는 그대로 읽고 고정 줄은 0원으로 채운다', () => {
+    const fourLines = [
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: true },
+      { line: 'saving', amount: 1_500_000 },
+    ] satisfies AllocationLine[]
+    const read = readAllocationLines(fourLines, EXCLUDED)
+    expect(read).toEqual([
+      { line: 'shared', amount: 1_310_000, daily: true },
+      { line: 'jinwoo', amount: 700_000, daily: false },
+      { line: 'iseo', amount: 500_000, daily: true },
+      { line: 'fixed', amount: 0 },
+      { line: 'saving', amount: 1_500_000 },
+    ])
+    expect(read[3]).not.toHaveProperty('daily')
   })
 
   it('몫이 진우·이서인 항목은 그 줄로 간다(묶은 분류는 보지 않는다)', () => {
@@ -145,6 +224,7 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       ['shared', 0],
       ['jinwoo', 100],
       ['iseo', 30],
+      ['fixed', 0],
       ['saving', 0],
     ])
   })
@@ -162,6 +242,7 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       ['shared', 32],
       ['jinwoo', 0],
       ['iseo', 0],
+      ['fixed', 0],
       ['saving', 100],
     ])
   })
@@ -177,22 +258,55 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       ...over,
     })
     // 값이 없는 예전 분배: 생활비만 켜진 것으로 본다
-    expect(daily([g('생활비'), g('고정비')])).toEqual([true, false, false, null])
-    expect(daily([g('생활비', { daily: false }), g('고정비')])).toEqual([false, false, false, null])
+    expect(daily([g('생활비'), g('고정비')])).toEqual([true, false, false, null, null])
+    expect(daily([g('생활비', { daily: false }), g('고정비')])).toEqual([false, false, false, null, null])
     // 공용 줄에 든 항목 중 하나라도 켜져 있으면 켠다
-    expect(daily([g('생활비', { daily: false }), g('여행', { daily: true })])).toEqual([true, false, false, null])
-    expect(daily([g('진우', { owner: 'jinwoo', categoryIds: [], daily: true })])).toEqual([false, true, false, null])
+    expect(daily([g('생활비', { daily: false }), g('여행', { daily: true })])).toEqual([
+      true,
+      false,
+      false,
+      null,
+      null,
+    ])
+    expect(daily([g('진우', { owner: 'jinwoo', categoryIds: [], daily: true })])).toEqual([
+      false,
+      true,
+      false,
+      null,
+      null,
+    ])
     // 저축·투자 줄에는 하루 금액 보기가 없다(켜져 있던 저축 항목이어도)
     const saving = readAllocationLines([g('저축', { categoryIds: ['save'], daily: true })], EXCLUDED)
-    expect(saving.map((l) => l.daily ?? null)).toEqual([false, false, false, null])
-    expect(saving[3]).not.toHaveProperty('daily')
+    expect(saving.map((l) => l.daily ?? null)).toEqual([false, false, false, null, null])
+    expect(saving[4]).not.toHaveProperty('daily')
   })
 
-  it('항목이 없는 예전 분배는 네 줄 모두 0원, 하루 금액 보기는 모두 꺼짐', () => {
+  it('고정·저축·투자 줄에는 하루 금액 보기가 없다(저장된 줄에 켜져 있어도)', () => {
+    const stored = [
+      { line: 'shared', amount: 1, daily: false },
+      { line: 'jinwoo', amount: 2, daily: false },
+      { line: 'iseo', amount: 3, daily: false },
+      { line: 'fixed', amount: 4, daily: true },
+      { line: 'saving', amount: 5, daily: true },
+    ] satisfies AllocationLine[]
+    const read = readAllocationLines(stored, EXCLUDED)
+    expect(read.map((l) => [l.line, l.amount])).toEqual([
+      ['shared', 1],
+      ['jinwoo', 2],
+      ['iseo', 3],
+      ['fixed', 4],
+      ['saving', 5],
+    ])
+    expect(read[3]).not.toHaveProperty('daily')
+    expect(read[4]).not.toHaveProperty('daily')
+  })
+
+  it('항목이 없는 예전 분배는 다섯 줄 모두 0원, 하루 금액 보기는 모두 꺼짐', () => {
     expect(readAllocationLines([], EXCLUDED)).toEqual([
       { line: 'shared', amount: 0, daily: false },
       { line: 'jinwoo', amount: 0, daily: false },
       { line: 'iseo', amount: 0, daily: false },
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 0 },
     ])
   })
@@ -206,12 +320,13 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       { line: 'shared', amount: 0, daily: false },
       { line: 'jinwoo', amount: 0, daily: false },
       { line: 'iseo', amount: 0, daily: false },
+      { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 500 },
     ])
   })
 
-  it('지금 모양(네 줄)은 그대로 읽는다', () => {
-    const current = lines(1, 2, 3, 4)
+  it('지금 모양(다섯 줄)은 그대로 읽는다', () => {
+    const current = lines(1, 2, 3, 4, 5)
     expect(readAllocationLines(current, EXCLUDED)).toEqual(current)
     expect(readAllocationLines(current, new Set())).toEqual(current)
   })
@@ -257,33 +372,42 @@ describe('하루에 써도 되는 금액', () => {
     expect(dailyAllowance(row(28, 0), '2026-12', '2026-12-04')).toBe(1)
   })
 
-  it('하루 금액 보기를 끈 줄과 저축·투자 줄은 보이지 않는다', () => {
+  it('하루 금액 보기를 끈 줄과 고정·저축·투자 줄은 보이지 않는다', () => {
     expect(dailyAllowance({ line: line(310_000, false), actual: 0, planned: 0 }, '2026-12', '2026-12-01')).toBeNull()
+    const fixed: AllocationLine = { line: 'fixed', amount: 310_000 }
+    expect(dailyAllowance({ line: fixed, actual: 0, planned: 0 }, '2026-12', '2026-12-01')).toBeNull()
     const saving: AllocationLine = { line: 'saving', amount: 310_000 }
     expect(dailyAllowance({ line: saving, actual: 0, planned: 0 }, '2026-12', '2026-12-01')).toBeNull()
   })
 
-  it('summarizeAllocation의 줄(실제·예정)을 그대로 받는다. 줄마다 그 몫의 지출로 계산한다', () => {
+  it('summarizeAllocation의 줄(실제·예정)을 그대로 받는다. 줄마다 그 줄의 지출로 계산한다', () => {
     const december: Allocation = {
       from: '2026-12',
       lines: [
         { line: 'shared', amount: 310_000, daily: true },
         { line: 'jinwoo', amount: 310_000, daily: true },
         { line: 'iseo', amount: 310_000, daily: false },
+        { line: 'fixed', amount: 310_000 },
         { line: 'saving', amount: 310_000 },
       ],
     }
-    const [shared, jinwoo, iseo, saving] = summarize(december, [
+    const [shared, jinwoo, iseo, fixed, saving] = summarize(december, [
       { ...entry('expense', 'food', 10_000, false, 'shared'), date: '2026-12-01' },
-      { ...entry('expense', 'food', 31_000, true, 'shared'), date: '2026-12-25' },
+      // 공용 반복(월세)의 기록·예정 회차는 고정 줄이라 공용의 하루 금액에서 빼지 않는다
+      { ...entry('expense', 'house', 100_000, false, 'shared', 'rent'), date: '2026-12-01' },
+      { ...entry('expense', 'house', 31_000, true, 'shared'), date: '2026-12-25' },
       { ...entry('expense', 'food', 50_000, false, 'jinwoo'), date: '2026-12-02' },
+      // 진우 몫 반복의 예정 회차는 진우 줄이라 미리 뺀다
+      { ...entry('expense', 'phone', 20_000, true, 'jinwoo'), date: '2026-12-20' },
       { ...entry('expense', 'save', 100_000, false, 'jinwoo'), date: '2026-12-02' },
     ]).rows
-    // 공용: (310,000 − 10,000 − 31,000) ÷ 28일
-    expect(dailyAllowance(shared, '2026-12', '2026-12-04')).toBe(Math.floor(269_000 / 28))
-    // 진우: 진우 몫 저축은 저축·투자 줄이라 빼지 않는다
-    expect(dailyAllowance(jinwoo, '2026-12', '2026-12-04')).toBe(Math.floor(260_000 / 28))
+    // 공용: (310,000 − 10,000) ÷ 28일
+    expect(dailyAllowance(shared, '2026-12', '2026-12-04')).toBe(Math.floor(300_000 / 28))
+    // 진우: (310,000 − 50,000 − 예정 20,000) ÷ 28일. 진우 몫 저축은 저축·투자 줄이라 빼지 않는다
+    expect(dailyAllowance(jinwoo, '2026-12', '2026-12-04')).toBe(Math.floor(240_000 / 28))
     expect(dailyAllowance(iseo, '2026-12', '2026-12-04')).toBeNull()
+    expect([fixed.actual, fixed.planned]).toEqual([100_000, 31_000])
+    expect(dailyAllowance(fixed, '2026-12', '2026-12-04')).toBeNull()
     expect(dailyAllowance(saving, '2026-12', '2026-12-04')).toBeNull()
   })
 })

@@ -219,13 +219,14 @@ describe('분류 한도 알림', () => {
 })
 
 describe('분배 계획 알림', () => {
-  /** 네 줄 분배. 하루 금액 보기는 알림과 상관없다 */
-  const allocation = (shared: number, jinwoo = 0, iseo = 0, saving = 0): Allocation => ({
+  /** 다섯 줄 분배. 하루 금액 보기는 알림과 상관없다 */
+  const allocation = (shared: number, jinwoo = 0, iseo = 0, fixed = 0, saving = 0): Allocation => ({
     from: '2026-11',
     lines: [
       { line: 'shared', amount: shared, daily: true },
       { line: 'jinwoo', amount: jinwoo, daily: false },
       { line: 'iseo', amount: iseo, daily: false },
+      { line: 'fixed', amount: fixed },
       { line: 'saving', amount: saving },
     ],
   })
@@ -276,9 +277,33 @@ describe('분배 계획 알림', () => {
     const result = alerts({
       entries: [entry(kst('2026-12-01', '09:00'), { amount: 100_000, categoryId: 'save', owner: 'iseo' })],
       categories: [category('save', { excludeFromTotal: true })],
-      allocation: allocation(100_000, 100_000, 100_000, 100_000),
+      allocation: allocation(100_000, 100_000, 100_000, 100_000, 100_000),
     })
     expect(result).toEqual([])
+  })
+
+  it('공용 반복의 회차는 고정 줄이라 공용 계획에 세지 않고, 고정 줄은 넘어도 알림을 내지 않는다', () => {
+    const entries = [
+      // 1일 0시에 월세(공용 반복)가 자동 기록: 고정 줄 계획 500,000원을 넘지만 알림이 없다
+      occurrence('rent', '2026-12-01', kst('2026-12-01'), { amount: 800_000, categoryId: 'house' }),
+      // 반복 항목이 지워져 연결만 남은 공용 내역은 공용 줄로 센다: 80,000 = 80%
+      occurrence('gone', '2026-12-02', kst('2026-12-02', '09:00'), { amount: 80_000, categoryId: 'house' }),
+      // 진우 몫 반복(통신비)은 진우 줄: 100,000 = 다 씀
+      occurrence('phone', '2026-12-03', kst('2026-12-03'), {
+        amount: 100_000,
+        categoryId: 'phone',
+        owner: 'jinwoo',
+      }),
+    ]
+    const result = alerts({
+      entries,
+      rules: [rule('rent'), rule('phone')],
+      allocation: allocation(100_000, 100_000, 0, 500_000),
+    })
+    expect(result.filter((a) => a.key.startsWith('plan:')).map((a) => [a.key, a.at, a.message])).toEqual([
+      ['plan:jinwoo:full', kst('2026-12-03'), '진우 계획을 다 썼어요 · 100,000원/100,000원'],
+      ['plan:shared:near', kst('2026-12-02', '09:00'), '공용 계획의 80%를 썼어요 · 80,000원/100,000원'],
+    ])
   })
 
   it('계획이 0인 줄은 건너뛰고, 분배가 없으면 계획 알림이 없다', () => {

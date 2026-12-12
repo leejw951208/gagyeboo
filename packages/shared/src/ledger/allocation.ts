@@ -9,7 +9,8 @@ import type {
   Transaction,
 } from './types.js'
 
-// 분배(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md): 한 달 분배는 공용·진우·이서·저축·투자 네 줄.
+// 분배(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md, 2026-12-12-allocation-fixed-line-design.md):
+// 한 달 분배는 공용·진우·이서·고정·저축·투자 다섯 줄.
 // 지출을 줄에 넣는 규칙(lineForEntry)을 분배 칸·하루에 써도 되는 금액·계획 80%·100% 알림이 같이 쓴다
 
 /** 예전 분배 항목에 하루 금액 보기 값이 없을 때 켜진 것으로 보던 항목 이름 */
@@ -30,7 +31,7 @@ export interface AllocationSummary {
   allocated: number
   /** 수입 − 계획 합계. 음수면 계획이 수입보다 많다 */
   unallocated: number
-  /** 분배의 네 줄(ALLOCATION_LINES 순서) */
+  /** 분배의 다섯 줄(ALLOCATION_LINES 순서) */
   rows: AllocationRow[]
 }
 
@@ -45,25 +46,35 @@ export function excludedCategoryIds(
 
 /**
  * 지출 하나가 들어갈 분배 줄. 분배 칸(실제·예정), 하루에 써도 되는 금액, 분배 계획 80%·100% 알림이 모두 이 규칙을 쓴다.
- * 합계 제외 분류(저축·투자 등, excludedIds)의 지출은 누구 몫과 상관없이 저축·투자 줄,
- * 그 밖의 지출은 그 지출의 누구 몫 줄(공용·진우·이서. 몫이 없는 내역은 공용). 어느 줄에도 들지 않는 지출은 없다
+ * 위에서부터 처음 맞는 줄로 간다. 어느 줄에도 들지 않는 지출은 없다.
+ * 1. 합계 제외 분류(저축·투자 등, excludedIds)의 지출 → 저축·투자 줄(누구 몫·반복과 상관없이)
+ * 2. 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차 → 고정 줄. 반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다
+ *    (목록의 '반복' 표시·통계의 고정·변동과 같은 기준). 진우·이서 몫 반복은 그 사람 줄에 남는다
+ * 3. 그 밖의 지출 → 그 지출의 누구 몫 줄(공용·진우·이서. 몫이 없는 내역은 공용)
  */
 export function lineForEntry(
-  entry: Pick<Transaction, 'categoryId' | 'owner'>,
+  entry: Pick<Transaction, 'categoryId' | 'owner' | 'recurringRuleId'>,
   excludedIds: ReadonlySet<string>,
+  ruleIds: ReadonlySet<string>,
 ): AllocationLineKey {
   if (excludedIds.has(entry.categoryId)) return 'saving'
-  return isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
+  const owner = isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
+  if (owner === 'shared' && entry.recurringRuleId !== null && ruleIds.has(entry.recurringRuleId)) {
+    return 'fixed'
+  }
+  return owner
 }
 
 /**
  * 그 달 내역(예정 포함)을 분배 줄별로 나눈다. 지출을 어느 줄에 넣을지는 lineForEntry.
- * 수입은 '수입(예정 포함)'에만 더한다. excludedIds는 합계 제외 분류 id(excludedCategoryIds)
+ * 수입은 '수입(예정 포함)'에만 더한다. excludedIds는 합계 제외 분류 id(excludedCategoryIds),
+ * ruleIds는 지금 있는 반복 항목 id(공용 몫 회차를 고정 줄로 센다)
  */
 export function summarizeAllocation(
   allocation: Allocation,
   entries: readonly MonthEntry[],
   excludedIds: ReadonlySet<string>,
+  ruleIds: ReadonlySet<string>,
 ): AllocationSummary {
   const rows: AllocationRow[] = allocation.lines.map((line) => ({ line, actual: 0, planned: 0 }))
   const rowByLine = new Map(rows.map((row) => [row.line.line, row]))
@@ -74,7 +85,7 @@ export function summarizeAllocation(
       income += entry.amount
       continue
     }
-    const row = rowByLine.get(lineForEntry(entry, excludedIds))
+    const row = rowByLine.get(lineForEntry(entry, excludedIds, ruleIds))
     if (!row) continue
     if (entry.planned) row.planned += entry.amount
     else row.actual += entry.amount
@@ -94,12 +105,13 @@ function legacyLineOf(group: LegacyAllocationGroup, excludedIds: ReadonlySet<str
 }
 
 /**
- * 저장된 분배 한 벌을 네 줄(ALLOCATION_LINES 순서)로 읽는다. 지금 모양(줄)은 그대로 읽고,
- * 예전 모양(분류를 묶던 항목, LegacyAllocationGroup)은 네 줄로 바꾼다. 이미 저장된 분배(DB), 옛 기록 가져오기,
- * 옛 브라우저 장부가 모두 이 함수로 읽는다. excludedIds는 그 장부의 합계 제외 분류 id(excludedCategoryIds).
- * - 예전 항목은 legacyLineOf의 줄로 가고, 같은 줄에 든 항목의 금액은 더한다
+ * 저장된 분배 한 벌을 다섯 줄(ALLOCATION_LINES 순서)로 읽는다. 줄 모양은 그대로 읽고 없는 줄은 0원으로 채운다
+ * (고정 줄 전에 네 줄로 저장된 분배는 고정 줄이 0원). 예전 모양(분류를 묶던 항목, LegacyAllocationGroup)은
+ * 다섯 줄로 바꾼다. 이미 저장된 분배(DB), 옛 기록 가져오기, 옛 브라우저 장부가 모두 이 함수로 읽는다.
+ * excludedIds는 그 장부의 합계 제외 분류 id(excludedCategoryIds).
+ * - 예전 항목은 legacyLineOf의 줄로 가고(고정 줄로는 가지 않는다), 같은 줄에 든 항목의 금액은 더한다
  * - 하루 금액 보기는 그 줄의 항목 중 하나라도 켜져 있으면 켠다(값이 없는 예전 항목은 이름이 생활비일 때 켜진 것)
- * - 저축·투자 줄에는 하루 금액 보기가 없다
+ * - 고정·저축·투자 줄에는 하루 금액 보기가 없다
  */
 export function readAllocationLines(
   stored: readonly (AllocationLine | LegacyAllocationGroup)[],
@@ -122,7 +134,7 @@ export function readAllocationLines(
 
 /**
  * 하루에 써도 되는 금액(원): (계획 − 기록된 지출 − 이번 달 남은 예정 반복 지출) ÷ 오늘부터 말일까지 남은 날 수(오늘 포함).
- * 원 단위로 내린다. 하루 금액 보기를 켠 줄(공용·진우·이서)만, 이번 달(오늘이 든 달)만 보인다.
+ * 원 단위로 내린다. 하루 금액 보기를 켠 줄(공용·진우·이서)만, 이번 달(오늘이 든 달)만 보인다. 고정·저축·투자 줄에는 없다.
  * 아니거나 0 이하면 null(보이지 않는다. 이미 '넘음'·'다 씀'이 보인다).
  * 예정 반복 지출은 날짜가 오기 전의 회차라, 곧 나갈 돈이 남은 돈처럼 보이지 않게 미리 뺀다
  */

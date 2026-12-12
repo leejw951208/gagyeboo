@@ -261,8 +261,8 @@ function checkStamp(value: string): string {
 
 /**
  * 분배 줄 검증. 분배 저장과 옛 기록 가져오기가 같이 쓴다.
- * 공용·진우·이서·저축·투자 네 줄이 줄마다 한 번씩 있어야 하고(순서는 상관없이 받아 ALLOCATION_LINES 순서로 둔다),
- * 계획 금액은 0 이상 정수(금액 상한 이하). 하루 금액 보기는 공용·진우·이서 줄만 두고 빠지면 꺼짐, 저축·투자 줄에는 없다
+ * 공용·진우·이서·고정·저축·투자 다섯 줄이 줄마다 한 번씩 있어야 하고(순서는 상관없이 받아 ALLOCATION_LINES 순서로 둔다),
+ * 계획 금액은 0 이상 정수(금액 상한 이하). 하루 금액 보기는 공용·진우·이서 줄만 두고 빠지면 꺼짐, 고정·저축·투자 줄에는 없다
  */
 function checkLines(lines: readonly AllocationLine[]): AllocationLine[] {
   if (!Array.isArray(lines) || lines.length !== ALLOCATION_LINES.length) {
@@ -796,7 +796,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     },
 
     /**
-     * 분배를 시작한다: 네 줄(공용·진우·이서·저축·투자) 모두 0원, 하루 금액 보기는 공용만 켠다.
+     * 분배를 시작한다: 다섯 줄(공용·진우·이서·고정·저축·투자) 모두 0원, 하루 금액 보기는 공용만 켠다.
      * 투자·용돈 지출 분류가 없으면 만든다(보내 둔 돈을 내역에 기록할 분류).
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {
@@ -829,7 +829,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return allocation
     },
 
-    /** 이번 달부터 적용할 분배(네 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
+    /** 이번 달부터 적용할 분배(다섯 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
     async saveAllocation(lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
       const state = await load()
       const month = monthOf(today)

@@ -28,11 +28,13 @@ export function isOwner(value: unknown): value is Owner {
 }
 
 /**
- * 분배 줄. 한 달 분배는 늘 이 네 줄이고 화면에 보이는 순서이기도 하다.
- * 공용·진우·이서 줄은 그 몫의 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다(allocation.ts의 lineForEntry)
+ * 분배 줄. 한 달 분배는 늘 이 다섯 줄이고 화면에 보이는 순서이기도 하다.
+ * 공용·진우·이서 줄은 그 몫의 지출을, 고정 줄은 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
+ * (allocation.ts의 lineForEntry)
  */
-export const ALLOCATION_LINES = ['shared', 'jinwoo', 'iseo', 'saving'] as const satisfies readonly (
+export const ALLOCATION_LINES = ['shared', 'jinwoo', 'iseo', 'fixed', 'saving'] as const satisfies readonly (
   | Owner
+  | 'fixed'
   | 'saving'
 )[]
 
@@ -41,10 +43,11 @@ export type AllocationLineKey = (typeof ALLOCATION_LINES)[number]
 /** 분배 줄의 이름표. 공용·진우·이서는 몫 이름표 그대로다 */
 export const ALLOCATION_LINE_LABELS: Readonly<Record<AllocationLineKey, string>> = {
   ...OWNER_LABELS,
+  fixed: '고정',
   saving: '저축·투자',
 }
 
-/** 분배가 네 줄(줄마다 한 번)이 아닐 때. 장부 코어와 요청 검증이 같은 문구를 쓴다 */
+/** 분배가 다섯 줄(줄마다 한 번)이 아닐 때. 장부 코어와 요청 검증이 같은 문구를 쓴다 */
 export const ALLOCATION_LINE_ERROR = '분배 줄을 확인하세요.'
 
 /**

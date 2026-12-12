@@ -240,7 +240,7 @@ describe('옛 기록 가져오기 API', () => {
       { amount: 3_000, categoryId: id('식비'), deletedAt: new Date(stamp(20)) },
     ])
 
-    // 예전 모양의 분배는 달마다 네 줄로 바꿔 옮긴다: 진우 몫 항목은 진우, 저축만 묶은 항목은 저축·투자, 나머지는 공용.
+    // 예전 모양의 분배는 달마다 다섯 줄로 바꿔 옮긴다: 진우 몫 항목은 진우, 저축만 묶은 항목은 저축·투자, 나머지는 공용(고정 줄은 0원).
     // 하루 금액 보기는 줄의 항목 중 하나라도 켜져 있으면(값이 없으면 이름이 생활비인 항목) 켠다
     expect(await allocation('2026-10')).toEqual({
       allocation: {
@@ -249,6 +249,7 @@ describe('옛 기록 가져오기 API', () => {
           { line: 'shared', amount: 1_500_000, daily: true },
           { line: 'jinwoo', amount: 0, daily: false },
           { line: 'iseo', amount: 0, daily: false },
+          { line: 'fixed', amount: 0 },
           { line: 'saving', amount: 0 },
         ],
       },
@@ -260,12 +261,13 @@ describe('옛 기록 가져오기 API', () => {
         { line: 'shared', amount: 1_700_000, daily: true },
         { line: 'jinwoo', amount: 200_000, daily: false },
         { line: 'iseo', amount: 0, daily: false },
+        { line: 'fixed', amount: 0 },
         { line: 'saving', amount: 300_000 },
       ],
     })
-    // DB에도 네 줄 모양으로 저장된다
+    // DB에도 다섯 줄 모양으로 저장된다
     const allocationRows = await db.select().from(allocations)
-    expect(allocationRows.map((r) => r.groups.length)).toEqual([4, 4])
+    expect(allocationRows.map((r) => r.groups.length)).toEqual([5, 5])
     expect(list.find((c) => c.name === '반려동물')).toMatchObject({ monthlyLimit: 50_000 })
   })
 

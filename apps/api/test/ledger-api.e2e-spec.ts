@@ -1308,17 +1308,18 @@ describe('장부 API', () => {
   describe('분배', () => {
     const allocationOf = async (month: string) =>
       (await http().get(`/api/allocations/${month}`).expect(200)).body
-    /** 네 줄 분배 */
-    const lines = (shared: number, jinwoo = 0, iseo = 0, saving = 0): AllocationLine[] => [
+    /** 다섯 줄 분배 */
+    const lines = (shared: number, jinwoo = 0, iseo = 0, fixed = 0, saving = 0): AllocationLine[] => [
       { line: 'shared', amount: shared, daily: true },
       { line: 'jinwoo', amount: jinwoo, daily: false },
       { line: 'iseo', amount: iseo, daily: false },
+      { line: 'fixed', amount: fixed },
       { line: 'saving', amount: saving },
     ]
     const stored = async (month: string) =>
       (await db.select().from(allocations).where(eq(allocations.fromMonth, month)))[0].groups
 
-    it('시작 전에는 없고, 시작하면 201로 네 줄(모두 0원, 공용만 하루 금액 보기), 두 번 시작은 409', async () => {
+    it('시작 전에는 없고, 시작하면 201로 다섯 줄(모두 0원, 공용만 하루 금액 보기), 두 번 시작은 409', async () => {
       expect(await allocationOf('2026-11')).toEqual({ allocation: null, started: false })
       const res = await http().post('/api/allocations/start').send({}).expect(201)
       const started: Allocation = res.body
@@ -1333,19 +1334,20 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
 
-    it('저장하면 200, DB에 네 줄 모양으로 남고 다시 읽어도 같다. 다음 달 저장은 지난달을 남긴다', async () => {
+    it('저장하면 200, DB에 다섯 줄 모양으로 남고 다시 읽어도 같다. 다음 달 저장은 지난달을 남긴다', async () => {
       await http().post('/api/allocations/start').send({}).expect(201)
-      const november = lines(1_000_000, 700_000, 500_000, 1_500_000)
+      const november = lines(500_000, 700_000, 500_000, 810_000, 1_500_000)
       const saved: Allocation = (await http().put('/api/allocations').send({ lines: november }).expect(200)).body
       expect(saved).toEqual({ from: '2026-11', lines: november })
-      // DB jsonb 칸(groups)에 네 줄 그대로. 저축·투자 줄에는 하루 금액 보기 칸이 없다
+      // DB jsonb 칸(groups)에 다섯 줄 그대로. 고정·저축·투자 줄에는 하루 금액 보기 칸이 없다
       expect(await stored('2026-11')).toEqual(november)
-      expect((await stored('2026-11'))[3]).not.toHaveProperty('daily')
+      expect((await stored('2026-11'))[3]).toEqual({ line: 'fixed', amount: 810_000 })
+      expect((await stored('2026-11'))[4]).not.toHaveProperty('daily')
       expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
       expect(await allocationOf('2027-03')).toEqual({ allocation: saved, started: true })
 
       today = '2026-12-03'
-      const december = lines(1_310_000, 700_000, 500_000, 1_500_000).map((l) =>
+      const december = lines(1_310_000, 700_000, 500_000, 0, 1_500_000).map((l) =>
         l.line === 'jinwoo' ? { ...l, daily: true } : l,
       )
       const dec: Allocation = (await http().put('/api/allocations').send({ lines: december }).expect(200)).body
@@ -1354,7 +1356,7 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-12')).toEqual({ allocation: dec, started: true })
     })
 
-    it('예전 모양(분류를 묶던 항목)으로 DB에 남은 분배는 네 줄로 바꿔 읽고, 다시 저장하면 네 줄 모양으로 저장된다', async () => {
+    it('예전 모양(분류를 묶던 항목)으로 DB에 남은 분배는 다섯 줄(고정 0원)로 바꿔 읽고, 다시 저장하면 다섯 줄 모양으로 저장된다', async () => {
       // 8080 장부의 12월 분배와 같은 모양을 DB에 바로 넣는다
       today = '2026-12-12'
       const invest = (await http().post('/api/categories').send({ type: 'expense', name: '투자', excludeFromTotal: true }).expect(201))
@@ -1378,11 +1380,12 @@ describe('장부 API', () => {
           { line: 'shared', amount: 1_310_000, daily: true },
           { line: 'jinwoo', amount: 700_000, daily: false },
           { line: 'iseo', amount: 500_000, daily: false },
+          { line: 'fixed', amount: 0 },
           { line: 'saving', amount: 1_500_000 },
         ],
       }
       expect(await allocationOf('2026-12')).toEqual({ allocation: converted, started: true })
-      // 읽기만 하면 DB 줄은 그대로, 다시 저장하면(바꾼 것이 없어도) 네 줄 모양으로 저장된다
+      // 읽기만 하면 DB 줄은 그대로, 다시 저장하면(바꾼 것이 없어도) 다섯 줄 모양으로 저장된다
       expect(await stored('2026-12')).toEqual(legacy)
       const saved: Allocation = (await http().put('/api/allocations').send({ lines: converted.lines }).expect(200))
         .body
@@ -1391,17 +1394,44 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-12')).toEqual({ allocation: converted, started: true })
     })
 
+    it('고정 줄 전의 네 줄로 DB에 남은 분배는 고정 줄을 0원으로 채워 읽고, 다시 저장하면 다섯 줄로 저장된다', async () => {
+      today = '2026-12-12'
+      const fourLines = [
+        { line: 'shared', amount: 1_310_000, daily: true },
+        { line: 'jinwoo', amount: 700_000, daily: false },
+        { line: 'iseo', amount: 500_000, daily: false },
+        { line: 'saving', amount: 1_500_000 },
+      ]
+      await db.execute(
+        sql`insert into allocations (from_month, groups) values ('2026-12', ${JSON.stringify(fourLines)}::jsonb)`,
+      )
+      const read = lines(1_310_000, 700_000, 500_000, 0, 1_500_000)
+      expect(await allocationOf('2026-12')).toEqual({ allocation: { from: '2026-12', lines: read }, started: true })
+      expect(await stored('2026-12')).toEqual(fourLines)
+      // 8080 계획처럼 공용 131만을 공용 50만·고정 81만으로 나눠 저장한다
+      const split = lines(500_000, 700_000, 500_000, 810_000, 1_500_000)
+      expect((await http().put('/api/allocations').send({ lines: split }).expect(200)).body).toEqual({
+        from: '2026-12',
+        lines: split,
+      })
+      expect(await stored('2026-12')).toEqual(split)
+    })
+
     it('잘못된 분배는 400과 장부 코어와 같은 문구, 잘못된 달은 400', async () => {
       await http().post('/api/allocations/start').send({}).expect(201)
-      const [shared, jinwoo, iseo, saving] = lines(0)
+      const [shared, jinwoo, iseo, fixed, saving] = lines(0)
       const cases: [object[], string][] = [
-        [[shared, jinwoo, iseo], '분배 줄을 확인하세요.'],
-        [[shared, shared, iseo, saving], '분배 줄을 확인하세요.'],
-        [[shared, jinwoo, iseo, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
-        [[{ ...shared, amount: 1.5 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
-        [[{ ...shared, amount: -1 }, jinwoo, iseo, saving], '계획 금액을 확인하세요.'],
-        [[{ ...shared, daily: 'yes' }, jinwoo, iseo, saving], '하루 금액 보기 여부를 확인하세요.'],
-        [[shared, jinwoo, iseo, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
+        [[shared, jinwoo, iseo, fixed], '분배 줄을 확인하세요.'],
+        // 고정 줄이 없는 네 줄(예전 모양)은 받지 않는다
+        [[shared, jinwoo, iseo, saving], '분배 줄을 확인하세요.'],
+        [[shared, shared, iseo, fixed, saving], '분배 줄을 확인하세요.'],
+        [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
+        [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
+        [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
+        [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '계획 금액을 확인하세요.'],
+        [[{ ...shared, daily: 'yes' }, jinwoo, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
+        [[shared, jinwoo, iseo, { ...fixed, daily: true }, saving], '하루 금액 보기 여부를 확인하세요.'],
+        [[shared, jinwoo, iseo, fixed, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
       ]
       for (const [next, message] of cases) {
         await fails(http().put('/api/allocations').send({ lines: next }), 400, message)

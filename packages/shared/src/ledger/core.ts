@@ -584,7 +584,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (!Number.isSafeInteger(g.amount) || g.amount < 0 || g.amount > MAX_AMOUNT) {
         throw new LedgerError('계획 금액을 확인하세요.')
       }
-      // 누구 몫 항목(진우·이서)은 그 사람 몫 지출을 분류와 상관없이 모두 센다(groupForEntry).
+      // 누구 몫 항목(진우·이서)은 그 사람 몫 지출을 분류와 상관없이 센다(합계 제외 분류는 분류로, groupForEntry).
       // 그래서 한 사람에 항목 하나만 두고, 분류는 묶지 않는다
       if (g.owner !== undefined) {
         if (!isAllocationOwner(g.owner)) throw new LedgerError(ALLOCATION_OWNER_ERROR)

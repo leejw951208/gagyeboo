@@ -193,7 +193,7 @@ export interface AllocationGroup {
    */
   daily?: boolean
   /**
-   * 누구 몫 항목(진우·이서). 그 사람 몫 지출은 분류와 상관없이 모두 이 항목으로 센다(groupForEntry).
+   * 누구 몫 항목(진우·이서). 그 사람 몫 지출은 분류와 상관없이 이 항목으로 센다. 합계 제외 분류는 분류로 센다(groupForEntry).
    * 값이 없으면 묶은 분류로 센다. 한 사람의 항목은 하나만이고, 몫을 고른 항목에는 분류를 묶지 않는다
    */
   owner?: AllocationOwner

@@ -1,9 +1,11 @@
 import {
   dailyAllowance,
+  excludedCategoryIds,
   formatWon,
   showsDaily,
   summarizeAllocation,
   type AllocationRow,
+  type CategoryMap,
   type IsoDate,
   type MonthEntry,
   type YearMonth,
@@ -18,6 +20,8 @@ interface Props {
   today: IsoDate
   /** 그 달 내역(예정 반복 포함) */
   entries: readonly MonthEntry[]
+  /** 분류. 합계 제외 분류는 사람 몫이어도 분류로 센다(groupForEntry) */
+  categories: CategoryMap
   onOpenSettings: () => void
 }
 
@@ -66,11 +70,18 @@ function GroupRow({ row, month, today }: { row: AllocationRow; month: YearMonth;
 
 /**
  * 분배 탭: 항목마다 이번 달 계획 대비 실제. 실제는 항목에 묶은 분류의 기록으로 세고,
- * 누구 몫 항목(진우·이서, 이름 옆 표시)은 그 사람 몫 기록을 분류와 상관없이 센다(groupForEntry).
+ * 누구 몫 항목(진우·이서, 이름 옆 표시)은 그 사람 몫 기록을 분류와 상관없이 센다(합계 제외 분류는 분류로, groupForEntry).
  * 분배는 달마다 따로 남아서, 지난달은 그때의 항목·계획·묶음으로 보여 준다.
  * 이번 달은 하루 금액 보기를 켠 항목에 하루에 써도 되는 금액을 덧붙인다.
  */
-export function AllocationPanel({ month, currentMonth, today, entries, onOpenSettings }: Props) {
+export function AllocationPanel({
+  month,
+  currentMonth,
+  today,
+  entries,
+  categories,
+  onOpenSettings,
+}: Props) {
   const query = useAllocation(month)
   const start = useStartAllocation()
   const [error, setError] = useState<string | null>(null)
@@ -111,7 +122,7 @@ export function AllocationPanel({ month, currentMonth, today, entries, onOpenSet
     )
   }
 
-  const summary = summarizeAllocation(allocation, entries)
+  const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()))
   return (
     <div className="allocation">
       <dl className="allocation-head">

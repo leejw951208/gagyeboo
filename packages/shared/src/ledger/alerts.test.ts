@@ -285,6 +285,18 @@ describe('분배 계획 알림', () => {
     ])
   })
 
+  it('합계 제외 분류(저축)는 사람 몫이어도 분류를 묶은 항목으로 센다(분배 칸과 같은 규칙)', () => {
+    const result = alerts({
+      entries: [entry(kst('2026-12-01', '09:00'), { amount: 100_000, categoryId: 'save', owner: 'iseo' })],
+      categories: [category('save', { excludeFromTotal: true })],
+      allocation: allocation([
+        { id: 'g1', name: '저축', amount: 100_000, categoryIds: ['save'] },
+        { id: 'g2', name: '이서 용돈', amount: 100_000, categoryIds: [], owner: 'iseo' },
+      ]),
+    })
+    expect(result.map((a) => a.key)).toEqual(['plan:g1:full'])
+  })
+
   it('계획이 0인 항목은 건너뛰고, 분배가 없으면 계획 알림이 없다', () => {
     const entries = [entry(kst('2026-12-01'), { amount: 50_000, categoryId: 'fun' })]
     expect(

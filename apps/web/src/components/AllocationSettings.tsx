@@ -193,7 +193,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
   }
 
   /**
-   * 누구 몫을 고른다. 진우·이서를 고르면 그 사람 몫 지출이 분류와 상관없이 모두 이 항목으로 들어가므로,
+   * 누구 몫을 고른다. 진우·이서를 고르면 그 사람 몫 지출이 분류와 상관없이(합계 제외 분류는 빼고) 이 항목으로 들어가므로,
    * 묶여 있던 분류는 '묶지 않은 분류'로 내려온다
    */
   function setOwner(key: string, owner: AllocationOwner | null) {
@@ -426,7 +426,7 @@ export function AllocationSettings({ allocation, categories, readOnly, today, on
 
                 {group.owner ? (
                   <p className="alloc-owner-note">
-                    {`${OWNER_LABELS[group.owner]} 몫으로 적은 지출은 분류와 상관없이 모두 이 항목으로 들어가요.`}
+                    {`${OWNER_LABELS[group.owner]} 몫으로 적은 지출은 분류와 상관없이 이 항목으로 들어가요. 합계 제외 분류(저축 등)는 분류대로 들어가요.`}
                   </p>
                 ) : (
                   <div className="alloc-chips">

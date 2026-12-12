@@ -31,6 +31,10 @@ function entry(
   }
 }
 
+/** 지출 합계에서 빼는(합계 제외) 분류. 누구 몫과 상관없이 분류로 센다 */
+const EXCLUDED: ReadonlySet<string> = new Set(['c-save', 'save', 'invest'])
+const summarize = (a: Allocation, es: readonly MonthEntry[]) => summarizeAllocation(a, es, EXCLUDED)
+
 const allocation: Allocation = {
   from: '2026-11',
   groups: [
@@ -41,7 +45,7 @@ const allocation: Allocation = {
 
 describe('항목별 분배', () => {
   it('수입은 기록과 예정 반복 수입을 더한다', () => {
-    const s = summarizeAllocation(allocation, [
+    const s = summarize(allocation, [
       entry('income', 'i1', 100),
       entry('income', 'i1', 200, true),
     ])
@@ -49,7 +53,7 @@ describe('항목별 분배', () => {
   })
 
   it('항목 실제는 묶인 분류의 기록 지출, 예정 지출은 따로', () => {
-    const s = summarizeAllocation(allocation, [
+    const s = summarize(allocation, [
       entry('expense', 'c1', 50),
       entry('expense', 'c2', 30, true),
     ])
@@ -58,12 +62,12 @@ describe('항목별 분배', () => {
   })
 
   it('합계 제외 분류도 묶이면 실제에 들어간다', () => {
-    const s = summarizeAllocation(allocation, [entry('expense', 'c-save', 80)])
+    const s = summarize(allocation, [entry('expense', 'c-save', 80)])
     expect(s.rows[1]).toMatchObject({ actual: 80, planned: 0 })
   })
 
   it('묶지 않은 분류의 기록 지출은 unmapped, 예정 지출은 넣지 않는다', () => {
-    const s = summarizeAllocation(allocation, [
+    const s = summarize(allocation, [
       entry('expense', 'c9', 12),
       entry('expense', 'c9', 99, true),
     ])
@@ -72,7 +76,7 @@ describe('항목별 분배', () => {
   })
 
   it('안 나눈 돈은 수입에서 계획 합계를 빼고 음수도 된다', () => {
-    const s = summarizeAllocation(allocation, [entry('income', 'i1', 300)])
+    const s = summarize(allocation, [entry('income', 'i1', 300)])
     expect(s.allocated).toBe(500)
     expect(s.unallocated).toBe(-200)
   })
@@ -87,14 +91,21 @@ describe('지출을 분배 항목에 넣는 규칙(groupForEntry)', () => {
     { id: 'g-iseo', name: '이서 용돈', amount: 0, categoryIds: [], owner: 'iseo' },
   ]
   const idOf = (owner: Owner, categoryId: string, from = groups) =>
-    groupForEntry(from, { owner, categoryId })?.id ?? null
+    groupForEntry(from, { owner, categoryId }, EXCLUDED)?.id ?? null
 
   it('진우·이서 몫 지출은 분류와 상관없이 그 사람 항목으로 간다', () => {
     expect(idOf('jinwoo', 'food')).toBe('g-jinwoo')
     expect(idOf('iseo', 'food')).toBe('g-iseo')
-    // 다른 항목에 묶인 분류(저축)나 어디에도 묶이지 않은 분류도 사람 항목이 먼저다
-    expect(idOf('jinwoo', 'save')).toBe('g-jinwoo')
+    // 다른 항목에 묶인 분류나 어디에도 묶이지 않은 분류도 사람 항목이 먼저다
+    expect(idOf('jinwoo', 'life')).toBe('g-jinwoo')
     expect(idOf('iseo', 'nowhere')).toBe('g-iseo')
+  })
+
+  it('합계 제외 분류(저축·투자)는 몫과 상관없이 분류를 묶은 항목으로 간다', () => {
+    expect(idOf('iseo', 'save')).toBe('g-save')
+    expect(idOf('jinwoo', 'save')).toBe('g-save')
+    // 어느 항목에도 묶이지 않은 합계 제외 분류는 사람 몫이어도 묶지 않은 지출
+    expect(idOf('jinwoo', 'invest')).toBeNull()
   })
 
   it('공용 지출은 분류를 묶은 항목으로 간다', () => {
@@ -130,7 +141,7 @@ describe('누구 몫 항목이 있는 분배', () => {
   }
 
   it('기록된 지출: 진우·이서 몫은 그 사람 항목, 공용은 분류를 묶은 항목', () => {
-    const s = summarizeAllocation(split, [
+    const s = summarize(split, [
       entry('expense', 'c1', 10, false, 'jinwoo'),
       entry('expense', 'c1', 20, false, 'iseo'),
       entry('expense', 'c1', 40, false, 'shared'),
@@ -145,8 +156,25 @@ describe('누구 몫 항목이 있는 분배', () => {
     expect(s.unmapped).toBe(0)
   })
 
+  it('합계 제외 분류는 사람 몫이어도 분류를 묶은 항목으로 센다(이서 몫 저축 → 저축)', () => {
+    const withSave: Allocation = {
+      ...split,
+      groups: [...split.groups, { id: 'g-save', name: '저축', amount: 100, categoryIds: ['c-save'] }],
+    }
+    const s = summarize(withSave, [
+      entry('expense', 'c-save', 60, false, 'iseo'),
+      entry('expense', 'c-save', 25, true, 'jinwoo'),
+    ])
+    expect(s.rows.map((r) => [r.group.id, r.actual, r.planned])).toEqual([
+      ['g-life', 0, 0],
+      ['g-jinwoo', 0, 0],
+      ['g-iseo', 0, 0],
+      ['g-save', 60, 25],
+    ])
+  })
+
   it('예정 반복 지출도 같은 규칙으로 예정에 넣는다', () => {
-    const s = summarizeAllocation(split, [
+    const s = summarize(split, [
       entry('expense', 'c1', 30, true, 'jinwoo'),
       entry('expense', 'c9', 7, true, 'iseo'),
       entry('expense', 'c1', 50, true, 'shared'),
@@ -160,7 +188,7 @@ describe('누구 몫 항목이 있는 분배', () => {
 
   it('묶지 않은 지출: 공용이고 분류가 묶이지 않은 기록, 또는 항목이 없는 사람의 묶이지 않은 분류', () => {
     const onlyJinwoo: Allocation = { ...split, groups: split.groups.slice(0, 2) }
-    const s = summarizeAllocation(onlyJinwoo, [
+    const s = summarize(onlyJinwoo, [
       entry('expense', 'c9', 3, false, 'shared'),
       entry('expense', 'c9', 4, false, 'iseo'),
       // 이서 항목이 없으면 이서 몫도 분류로 센다
@@ -179,7 +207,7 @@ describe('누구 몫 항목이 있는 분배', () => {
       from: '2026-12',
       groups: [{ id: 'g-jinwoo', name: '진우 용돈', amount: 310_000, categoryIds: [], owner: 'jinwoo', daily: true }],
     }
-    const [jinwoo] = summarizeAllocation(december, [
+    const [jinwoo] = summarize(december, [
       { ...entry('expense', 'c1', 10_000, false, 'jinwoo'), date: '2026-12-01' },
       { ...entry('expense', 'c2', 31_000, true, 'jinwoo'), date: '2026-12-25' },
       { ...entry('expense', 'c1', 50_000, false, 'iseo'), date: '2026-12-02' },
@@ -236,7 +264,7 @@ describe('하루에 써도 되는 금액', () => {
 
   it('summarizeAllocation의 줄(실제·예정)을 그대로 받는다', () => {
     const december: Allocation = { from: '2026-12', groups: [group(310_000)] }
-    const [life] = summarizeAllocation(december, [
+    const [life] = summarize(december, [
       { ...entry('expense', 'c1', 10_000), date: '2026-12-01' },
       { ...entry('expense', 'c1', 31_000, true), date: '2026-12-25' },
     ]).rows

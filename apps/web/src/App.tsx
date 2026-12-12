@@ -434,6 +434,7 @@ export default function App() {
               currentMonth={currentMonth}
               today={today}
               entries={entries}
+              categories={categories.byId}
               onOpenSettings={() => setAllocating(true)}
             />
           </section>

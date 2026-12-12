@@ -1,4 +1,4 @@
-import { groupForEntry } from './allocation.js'
+import { excludedCategoryIds, groupForEntry } from './allocation.js'
 import { limitStatus } from './categoryLimit.js'
 import { isInMonth, kstStartOfDay, monthOf, type IsoDate } from './date.js'
 import { formatWon } from './money.js'
@@ -97,9 +97,10 @@ export function monthAlerts({
   }
 
   const groups = allocation?.groups ?? []
+  const excludedIds = excludedCategoryIds(categories)
   for (const g of groups) {
     if (g.amount <= 0) continue
-    const spent = expenses.filter((e) => groupForEntry(groups, e) === g)
+    const spent = expenses.filter((e) => groupForEntry(groups, e, excludedIds) === g)
     alerts.push(...reachedAlerts(`plan:${g.id}`, `${g.name} 계획`, '을', g.amount, spent))
   }
 

@@ -297,6 +297,7 @@ describe('서버 장부 저장소', () => {
 
     const saved = await service.run((l) =>
       l.saveAllocation(
+        '2026-11',
         started.lines.map((line) =>
           line.line === 'shared'
             ? { ...line, amount: 1_000, daily: false }

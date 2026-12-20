@@ -1432,7 +1432,8 @@ describe('장부 API', () => {
     it('저장하면 200, DB에 다섯 줄 모양으로 남고 다시 읽어도 같다. 다음 달 저장은 지난달을 남긴다', async () => {
       await http().post('/api/allocations/start').send({}).expect(201)
       const november = lines(500_000, 700_000, 500_000, 810_000, 1_500_000)
-      const saved: Allocation = (await http().put('/api/allocations').send({ lines: november }).expect(200)).body
+      const saved: Allocation = (await http().put('/api/allocations/2026-11').send({ lines: november }).expect(200))
+        .body
       expect(saved).toEqual({ from: '2026-11', lines: november })
       // DB jsonb 칸(groups)에 다섯 줄 그대로. 고정·저축·투자 줄에는 하루 금액 보기 칸이 없다
       expect(await stored('2026-11')).toEqual(november)
@@ -1445,10 +1446,28 @@ describe('장부 API', () => {
       const december = lines(1_310_000, 700_000, 500_000, 0, 1_500_000).map((l) =>
         l.line === 'jinwoo' ? { ...l, daily: true } : l,
       )
-      const dec: Allocation = (await http().put('/api/allocations').send({ lines: december }).expect(200)).body
+      const dec: Allocation = (await http().put('/api/allocations/2026-12').send({ lines: december }).expect(200)).body
       expect(dec).toEqual({ from: '2026-12', lines: december })
       expect(await allocationOf('2026-11')).toEqual({ allocation: saved, started: true })
       expect(await allocationOf('2026-12')).toEqual({ allocation: dec, started: true })
+    })
+
+    it('앞으로의 달에 저장하면 그 달부터 적용되고, 따로 정해 둔 뒤 달은 앞 달을 저장해도 그대로다. 지난달은 400', async () => {
+      const started: Allocation = (await http().post('/api/allocations/start').send({}).expect(201)).body
+      const january = lines(700_000, 300_000)
+      const jan: Allocation = (await http().put('/api/allocations/2027-01').send({ lines: january }).expect(200)).body
+      expect(jan).toEqual({ from: '2027-01', lines: january })
+      expect(await allocationOf('2026-12')).toEqual({ allocation: started, started: true })
+      expect(await allocationOf('2027-02')).toEqual({ allocation: jan, started: true })
+
+      const nov: Allocation = (await http().put('/api/allocations/2026-11').send({ lines: lines(1_000_000) }).expect(200))
+        .body
+      expect(await allocationOf('2026-12')).toEqual({ allocation: nov, started: true })
+      expect(await allocationOf('2027-01')).toEqual({ allocation: jan, started: true })
+      expect((await db.select().from(allocations)).map((a) => a.fromMonth).sort()).toEqual(['2026-11', '2027-01'])
+
+      await fails(http().put('/api/allocations/2026-10').send({ lines: lines(1) }), 400, '지난달 분배는 바꿀 수 없어요.')
+      expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
 
     it('예전 모양(분류를 묶던 항목)으로 DB에 남은 분배는 다섯 줄(고정 0원)로 바꿔 읽고, 다시 저장하면 다섯 줄 모양으로 저장된다', async () => {
@@ -1482,7 +1501,7 @@ describe('장부 API', () => {
       expect(await allocationOf('2026-12')).toEqual({ allocation: converted, started: true })
       // 읽기만 하면 DB 줄은 그대로, 다시 저장하면(바꾼 것이 없어도) 다섯 줄 모양으로 저장된다
       expect(await stored('2026-12')).toEqual(legacy)
-      const saved: Allocation = (await http().put('/api/allocations').send({ lines: converted.lines }).expect(200))
+      const saved: Allocation = (await http().put('/api/allocations/2026-12').send({ lines: converted.lines }).expect(200))
         .body
       expect(saved).toEqual(converted)
       expect(await stored('2026-12')).toEqual(converted.lines)
@@ -1505,7 +1524,7 @@ describe('장부 API', () => {
       expect(await stored('2026-12')).toEqual(fourLines)
       // 8080 계획처럼 공용 131만을 공용 50만·고정 81만으로 나눠 저장한다
       const split = lines(500_000, 700_000, 500_000, 810_000, 1_500_000)
-      expect((await http().put('/api/allocations').send({ lines: split }).expect(200)).body).toEqual({
+      expect((await http().put('/api/allocations/2026-12').send({ lines: split }).expect(200)).body).toEqual({
         from: '2026-12',
         lines: split,
       })
@@ -1529,19 +1548,22 @@ describe('장부 API', () => {
         [[shared, jinwoo, iseo, fixed, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
       ]
       for (const [next, message] of cases) {
-        await fails(http().put('/api/allocations').send({ lines: next }), 400, message)
+        await fails(http().put('/api/allocations/2026-11').send({ lines: next }), 400, message)
       }
-      await http().put('/api/allocations').send(lines(0)).expect(400)
-      await http().put('/api/allocations').send({}).expect(400)
+      await http().put('/api/allocations/2026-11').send(lines(0)).expect(400)
+      await http().put('/api/allocations/2026-11').send({}).expect(400)
       // 예전 모양(항목·분류)은 받지 않는다
       await http()
-        .put('/api/allocations')
+        .put('/api/allocations/2026-11')
         .send({ groups: [{ id: null, name: '생활비', amount: 0, categoryIds: [] }] })
         .expect(400)
       expect(await allocationOf('2026-11')).toEqual({ allocation: { from: '2026-11', lines: lines(0) }, started: true })
       for (const month of ['2026-13', 'abc', '2026-1']) {
         await fails(http().get(`/api/allocations/${month}`), 400, '날짜를 확인하세요.')
+        await fails(http().put(`/api/allocations/${month}`).send({ lines: lines(0) }), 400, '날짜를 확인하세요.')
       }
+      // 달 없이 저장하던 주소는 없다
+      await http().put('/api/allocations').send({ lines: lines(0) }).expect(404)
     })
   })
 

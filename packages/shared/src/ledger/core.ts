@@ -842,13 +842,19 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return allocation
     },
 
-    /** 이번 달부터 적용할 분배(다섯 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다. 지난달은 그대로 */
-    async saveAllocation(lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
+    /**
+     * 그 달(이번 달이나 앞으로의 달)부터 적용할 분배(다섯 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다.
+     * 다른 달에 저장한 분배는 그대로라, 따로 정해 둔 뒤 달은 바뀌지 않고 따로 정하지 않은 뒤 달만 이 분배를 이어받는다.
+     * 지난달은 바꾸지 않는다
+     */
+    async saveAllocation(month: YearMonth, lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
+      if (month < monthOf(today)) throw new LedgerError('지난달 분배는 바꿀 수 없어요.')
       const state = await load()
-      const month = monthOf(today)
       const allocation: Allocation = { from: month, lines: checkLines(lines) }
-      // 이번 달 것은 바꾸고, 그보다 뒤 이력은 두지 않는다(미래 달 분배는 만들지 않음)
-      state.allocations = [...state.allocations.filter((a) => a.from < month), allocation]
+      // allocationFor가 그 달이나 그 이전의 마지막 분배를 고르므로 달 순서로 둔다
+      state.allocations = [...state.allocations.filter((a) => a.from !== month), allocation].sort((a, b) =>
+        a.from < b.from ? -1 : a.from > b.from ? 1 : 0,
+      )
       await save(state)
       return allocation
     },

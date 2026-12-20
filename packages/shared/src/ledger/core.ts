@@ -455,15 +455,11 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
 
   /**
-   * 저장된 내역에 예정 표시를 붙이는 함수. 지금 있는 반복의 회차이고 날짜가 오늘보다 뒤면 예정이다.
-   * 반복 항목이 지워져 연결만 남은 내역은 일반 내역처럼 센다(예정으로 빼지 않는다). 월 목록과 검색이 같이 쓴다
+   * 저장된 내역에 예정 표시를 붙이는 함수. 날짜가 오늘보다 뒤면 예정이다: 반복 회차든 직접 적은 내역이든,
+   * 반복 항목이 지워져 연결만 남은 내역이든 같다. 날짜가 되면 저장 없이 실제 기록이 된다. 월 목록·최근 달 합계·검색이 같이 쓴다
    */
-  function markPlanned(state: LedgerState, today: IsoDate): (t: Transaction) => MonthEntry {
-    const liveRules = new Set(state.recurringRules.map((r) => r.id))
-    return (t) => ({
-      ...t,
-      planned: t.recurringRuleId !== null && liveRules.has(t.recurringRuleId) && t.date > today,
-    })
+  function markPlanned(today: IsoDate): (t: Transaction) => MonthEntry {
+    return (t) => ({ ...t, planned: t.date > today })
   }
 
   /**
@@ -928,7 +924,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const stored = alive(state)
         .filter((t) => isInMonth(t.date, month))
-        .map(markPlanned(state, today))
+        .map(markPlanned(today))
       const existing = new Set(
         state.transactions
           .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
@@ -964,13 +960,13 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
     /**
      * endMonth와 그 앞 달들(모두 count개월)의 달별 수입·지출 합계. 오래된 달부터.
-     * 월 요약(summarize)과 같은 규칙이고, 예정 표시는 월 목록과 같다(markPlanned).
-     * 저장된 내역만 세므로 계산한 예정 회차는 들어가지 않고, 앞으로의 달은 예정이 빠져 0에 가깝다
+     * 월 요약(summarize)과 같은 규칙이고, 예정 표시는 월 목록과 같다(markPlanned: 날짜가 오늘보다 뒤면 예정).
+     * 저장된 내역만 세고 예정은 빼므로, 앞으로의 달은 0이다
      */
     async monthTotals(endMonth: YearMonth, count: number, today: IsoDate): Promise<MonthTotals[]> {
       const state = await load()
       const categories = new Map(state.categories.map((c) => [c.id, c]))
-      const planned = markPlanned(state, today)
+      const planned = markPlanned(today)
       const months = Array.from({ length: count }, (_, i) => addMonths(endMonth, i - count + 1))
       const byMonth = new Map<YearMonth, Transaction[]>(months.map((m) => [m, []]))
       for (const t of alive(state)) {
@@ -1004,7 +1000,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
             (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0),
         )
       return {
-        items: found.slice(0, SEARCH_LIMIT).map(markPlanned(state, today)),
+        items: found.slice(0, SEARCH_LIMIT).map(markPlanned(today)),
         total: found.length,
       }
     },

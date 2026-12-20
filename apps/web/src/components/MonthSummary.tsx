@@ -30,7 +30,8 @@ function plannedNote(planned: Totals): string | null {
     planned.income > 0 ? `수입 ${formatWon(planned.income)}` : null,
     planned.expense > 0 ? `지출 ${formatWon(planned.expense)}` : null,
   ].filter(Boolean)
-  return parts.length > 0 ? `예정 반복 ${parts.join(' · ')}` : null
+  // 날짜가 오기 전의 내역(반복 회차·직접 적은 것)
+  return parts.length > 0 ? `예정 ${parts.join(' · ')}` : null
 }
 
 export function MonthSummary({ totals, previous, planned, excludedNames, ownerTotals }: Props) {
@@ -48,7 +49,7 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
           <dd className="amount">{formatWon(totals.expense)}</dd>
         </div>
         {withPlanned !== null && (
-          // 지금까지 쓴 지출 + 앞으로 나갈 예정 반복 지출. 남은 돈 계산에는 넣지 않아 지출 아래 옅은 줄로 둔다
+          // 지금까지 쓴 지출 + 날짜가 오기 전의 예정 지출. 남은 돈 계산에는 넣지 않아 지출 아래 옅은 줄로 둔다
           <div className="sum-row sum-sub">
             <dt>예정 포함 지출</dt>
             <dd className="amount">{formatWon(withPlanned)}</dd>

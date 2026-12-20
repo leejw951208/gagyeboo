@@ -14,7 +14,7 @@ export function isPendingEntry(entry: MonthEntry): entry is PendingEntry {
   return 'pending' in entry
 }
 
-/** 합계에 넣는 내역인지: 예정(날짜가 오기 전의 반복 회차)도 보내기 전도 아닌 것 */
+/** 합계에 넣는 내역인지: 예정(날짜가 오늘보다 뒤)도 보내기 전도 아닌 것 */
 export const countsInTotals = (entry: MonthEntry) => !entry.planned && !isPendingEntry(entry)
 
 /** 서버가 저장할 때처럼 앞뒤 공백을 빼고, 비면 null(화면에 빈 조각이 보이지 않게) */

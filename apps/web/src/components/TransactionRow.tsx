@@ -2,11 +2,12 @@ import { dayLabel, formatWon, type CategoryMap, type MonthEntry } from '@gagyebo
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
 import { isPendingEntry } from '../lib/pending'
+import { isPickable } from '../lib/picking'
 import { CategoryBadge } from './CategoryBadge'
 import { OwnerTag } from './OwnerTag'
 
 interface Props {
-  /** 예정(planned) 반복 회차면 흐리게, 보내기 전 내역(보낼 줄)이면 '보내기 전' 표시로 보인다 */
+  /** 예정(planned, 날짜가 오늘보다 뒤)이면 흐리게, 보내기 전 내역(보낼 줄)이면 '보내기 전' 표시로 보인다 */
   entry: MonthEntry
   categories: CategoryMap
   /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
@@ -16,7 +17,7 @@ interface Props {
   showDate?: boolean
   /**
    * 여러 건 지우기로 고르는 중이면 이 줄을 골랐는지. 체크 칸이 생기고, 줄을 누르면 고치기 대신 고르기가 바뀐다.
-   * 예정 내역은 고를 수 없다. undefined면 고르는 중이 아니다
+   * 저장되지 않은 예정 회차·보내기 전 내역은 고를 수 없다(lib/picking). undefined면 고르는 중이 아니다
    */
   picked?: boolean
   onTogglePick?: (entry: MonthEntry) => void
@@ -87,7 +88,7 @@ export function TransactionRow({
             type="checkbox"
             className="row-check"
             checked={picked}
-            disabled={tx.planned || pending !== null}
+            disabled={!isPickable(tx)}
             onChange={() => onTogglePick?.(tx)}
           />
           {content}

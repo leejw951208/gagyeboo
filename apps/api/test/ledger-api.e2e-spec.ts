@@ -1606,11 +1606,11 @@ describe('장부 API', () => {
         { month: '2026-12', income: 0, expense: 50_000 + 55_000, excludedExpense: 0 },
         { month: '2027-01', income: 0, expense: 20_000, excludedExpense: 0 },
       ])
-      // 앞으로의 달은 저장된 예정이 빠져 기록된 것만
+      // 앞으로의 달은 날짜가 오기 전이라 직접 적은 내역(2월 1일)도 예정으로 빠진다
       expect((await months('2027-02')).at(-1)).toEqual({
         month: '2027-02',
         income: 0,
-        expense: 9_999,
+        expense: 0,
         excludedExpense: 0,
       })
     })

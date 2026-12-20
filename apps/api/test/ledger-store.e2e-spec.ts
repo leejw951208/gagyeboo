@@ -97,8 +97,9 @@ describe('서버 장부 저장소', () => {
     expect(await service.run((l) => l.listMonthEntries('2026-11', today))).toEqual([
       { ...nov, planned: false },
     ])
+    // 날짜가 오늘보다 뒤인 내역은 직접 적은 것도 예정이다
     expect(await service.run((l) => l.listMonthEntries('2026-12', today))).toEqual([
-      { ...dec, planned: false },
+      { ...dec, planned: true },
     ])
   })
 

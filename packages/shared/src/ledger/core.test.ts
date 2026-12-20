@@ -797,13 +797,16 @@ describe('반복 회차 고치기·삭제', () => {
     expect(await ledger.listMonthEntries('2027-04', today)).toHaveLength(1)
   })
 
-  it('반복 항목을 지운 뒤 남은 미래 날짜 내역은 예정이 아니라 일반 내역처럼 센다', async () => {
+  it('반복 항목을 지운 뒤 남은 미래 날짜 내역도 다른 내역처럼 날짜가 오기 전에는 예정이다', async () => {
     // 11월 회차를 '이 내역만'으로 12월 20일로 옮겨 둔 뒤 반복을 끝내고 목록에서 지운 경우
     await ledger.saveOccurrence(rule.id, '2026-11-25', { ...salary, date: '2026-12-20' })
     await ledger.endRule(rule.id, today)
     await ledger.removeRule(rule.id, today)
     expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
-      expect.objectContaining({ date: '2026-12-20', recurringRuleId: rule.id, planned: false }),
+      expect.objectContaining({ date: '2026-12-20', recurringRuleId: rule.id, planned: true }),
+    ])
+    expect(await ledger.listMonthEntries('2026-12', '2026-12-20')).toEqual([
+      expect.objectContaining({ date: '2026-12-20', planned: false }),
     ])
   })
 
@@ -1060,6 +1063,25 @@ describe('예정 내역', () => {
     expect(isVirtualEntry(planned)).toBe(true)
   })
 
+  it('직접 적은 내역도 날짜가 오늘보다 뒤면 예정이고, 날짜가 되면 저장 없이 실제가 된다', async () => {
+    const store = new MemoryStore()
+    const ledger = createLedger(store)
+    const ktx = await ledger.createTransaction({ ...lunch, date: '2026-12-25', amount: 35_800, memo: 'KTX' })
+    await ledger.createTransaction({ ...lunch, date: '2026-11-29', amount: 5_000 })
+    // 오늘 날짜로 적은 내역은 예정이 아니다
+    expect((await ledger.listMonthEntries('2026-11', today)).map((e) => [e.date, e.planned])).toEqual([
+      ['2026-11-29', false],
+    ])
+    expect((await ledger.listMonthEntries('2026-12', today)).map((e) => [e.id, e.planned])).toEqual([[ktx.id, true]])
+    expect((await ledger.searchEntries('KTX', today)).items[0].planned).toBe(true)
+    // 최근 달 합계도 날짜가 오기 전에는 세지 않는다
+    expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(0)
+    const saved = copy(store.state)
+    expect((await ledger.listMonthEntries('2026-12', '2026-12-25'))[0].planned).toBe(false)
+    expect((await ledger.monthTotals('2026-12', 1, '2026-12-25'))[0].expense).toBe(35_800)
+    // 날짜가 와도 저장된 내용은 그대로다(예정은 계산한 표시)
+    expect(store.state).toEqual(saved)
+  })
 })
 
 describe('분류 삭제', () => {
@@ -1279,7 +1301,7 @@ describe('휴지통과 여러 건 지우기', () => {
     ])
   })
 
-  it('반복 항목이 지워진 뒤 되살린 회차는 일반 내역으로 보인다(미래 날짜여도 예정이 아니다)', async () => {
+  it('반복 항목이 지워진 뒤 되살린 회차는 일반 내역으로 보이고, 날짜가 오기 전이면 예정이다', async () => {
     const rule = await ledger.createRecurringRule(
       { frequency: 'monthly', endMonth: null, transaction: salary },
       today,
@@ -1291,7 +1313,7 @@ describe('휴지통과 여러 건 지우기', () => {
     expect(await trashIds()).toEqual([dec.id])
     await ledger.restoreTransactions([dec.id])
     expect(await ledger.listMonthEntries('2026-12', today)).toEqual([
-      expect.objectContaining({ id: dec.id, recurringRuleId: rule.id, planned: false }),
+      expect.objectContaining({ id: dec.id, recurringRuleId: rule.id, planned: true }),
     ])
   })
 
@@ -2824,7 +2846,7 @@ describe('검색', () => {
     expect(items[0]).toEqual(december)
   })
 
-  it('반복 항목이 지워져 연결만 남은 내역은 날짜가 미래여도 예정이 아니다', async () => {
+  it('반복 항목이 지워져 연결만 남은 내역도 날짜가 미래면 예정이다', async () => {
     const rule = await ledger.createRecurringRule(
       {
         frequency: 'monthly',
@@ -2843,7 +2865,7 @@ describe('검색', () => {
     ])
     await ledger.removeRule(rule.id, '2026-12-31')
     expect(await plannedOf()).toEqual([
-      ['2026-12-10', false],
+      ['2026-12-10', true],
       ['2026-11-10', false],
     ])
   })
@@ -2936,7 +2958,7 @@ describe('최근 달 합계(monthTotals)', () => {
     }
   })
 
-  it('반복 항목이 지워져 연결만 남은 내역은 날짜가 미래여도 센다(예정 표시 규칙과 같다)', async () => {
+  it('반복 항목이 지워져 연결만 남은 내역도 날짜가 오기 전에는 세지 않는다(예정 표시 규칙과 같다)', async () => {
     const today = '2026-11-29'
     const rule = await ledger.createRecurringRule(
       {
@@ -2949,6 +2971,7 @@ describe('최근 달 합계(monthTotals)', () => {
     await ledger.saveOccurrence(rule.id, '2026-12-10', { ...lunch, date: '2026-12-10', amount: 300_000 })
     expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(0)
     await ledger.removeRule(rule.id, '2026-12-31')
-    expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(300_000)
+    expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(0)
+    expect((await ledger.monthTotals('2026-12', 1, '2026-12-10'))[0].expense).toBe(300_000)
   })
 })

@@ -20,12 +20,12 @@ export interface AllocationRow {
   line: AllocationLine
   /** 그 달 기록된 지출 중 이 줄에 들어가는 것(lineForEntry)의 합 */
   actual: number
-  /** 아직 기록되지 않은 예정 반복 지출의 합. 실제에는 넣지 않는다 */
+  /** 날짜가 오기 전의 예정 지출(반복 회차·직접 적은 것)의 합. 실제에는 넣지 않는다 */
   planned: number
 }
 
 export interface AllocationSummary {
-  /** 기록된 수입 + 예정 반복 수입 */
+  /** 기록된 수입 + 예정 수입 */
   income: number
   /** 계획 합계 */
   allocated: number
@@ -136,10 +136,10 @@ export function readAllocationLines(
 }
 
 /**
- * 하루에 써도 되는 금액(원): (계획 − 기록된 지출 − 이번 달 남은 예정 반복 지출) ÷ 오늘부터 말일까지 남은 날 수(오늘 포함).
+ * 하루에 써도 되는 금액(원): (계획 − 기록된 지출 − 이번 달 남은 예정 지출) ÷ 오늘부터 말일까지 남은 날 수(오늘 포함).
  * 원 단위로 내린다. 하루 금액 보기를 켠 줄(공용·진우·이서)만, 이번 달(오늘이 든 달)만 보인다. 고정·저축·투자 줄에는 없다.
  * 아니거나 0 이하면 null(보이지 않는다. 이미 '넘음'·'다 씀'이 보인다).
- * 예정 반복 지출은 날짜가 오기 전의 회차라, 곧 나갈 돈이 남은 돈처럼 보이지 않게 미리 뺀다
+ * 예정 지출은 날짜가 오기 전의 내역(반복 회차·직접 적은 것)이라, 곧 나갈 돈이 남은 돈처럼 보이지 않게 미리 뺀다
  */
 export function dailyAllowance(
   row: Pick<AllocationRow, 'line' | 'actual' | 'planned'>,

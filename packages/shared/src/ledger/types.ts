@@ -166,7 +166,7 @@ export interface NewRecurringInput {
   transaction: TransactionInput
 }
 
-/** 월 목록에 보이는 내역. planned면 날짜가 오기 전의 반복 회차라 합계에서 뺀다 */
+/** 월 목록에 보이는 내역. planned면 날짜가 오늘보다 뒤인 내역(반복 회차·직접 적은 것)이라 합계에서 뺀다 */
 export interface MonthEntry extends Transaction {
   planned: boolean
 }

@@ -10,9 +10,12 @@ import type { MonthEntry, MonthTotals } from './types.js'
 export const STATS_MONTHS = 6
 
 /** 통계가 보는 내역의 모양. 월 목록 내역(MonthEntry)이 맞는다 */
-type StatEntry = Pick<MonthEntry, 'type' | 'amount' | 'date' | 'categoryId' | 'recurringRuleId' | 'planned'>
+type StatEntry = Pick<
+  MonthEntry,
+  'type' | 'amount' | 'date' | 'categoryId' | 'excludeFromTotal' | 'recurringRuleId' | 'planned'
+>
 
-/** 지출 합계에 드는 기록된 지출인지(수입·합계 제외 분류·예정은 아님) */
+/** 지출 합계에 드는 기록된 지출인지(수입·합계 제외(분류·지출 1건)·예정은 아님) */
 const countedExpense = (e: StatEntry, categories: CategoryMap) =>
   e.type === 'expense' && !e.planned && !isExcluded(e, categories)
 

@@ -1379,6 +1379,7 @@ describe('이 회차만 건너뛰기', () => {
       memo: '월급',
       merchant: null,
       owner: 'shared',
+      excludeFromTotal: false,
       recurringRuleId: rule.id,
       occurrenceDate: '2027-02-25',
       createdAt: skipped.deletedAt,
@@ -2285,6 +2286,156 @@ describe('누구 몫', () => {
       ),
     ).toEqual(OWNER_ERROR)
     expect(store.state).toEqual(before)
+  })
+})
+
+describe('지출 1건 합계 제외', () => {
+  const today = '2026-11-29'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  let ids: number
+
+  beforeEach(() => {
+    ids = 0
+    let clock = 0
+    store = new MemoryStore()
+    ledger = createLedger(store, {
+      now: () => new Date(Date.UTC(2026, 10, 29, 0, 0, clock++)),
+      newId: () => `id-${++ids}`,
+    })
+  })
+
+  const salary: TransactionInput = {
+    type: 'income',
+    amount: 3_500_000,
+    date: '2026-11-25',
+    categoryId: 'income-1',
+    paymentMethod: null,
+    memo: '월급',
+  }
+  /** 대신 내 주고 돌려받는 월세(식비 분류지만 우리 지출이 아님) */
+  const rent: TransactionInput = {
+    type: 'expense',
+    amount: 500_000,
+    date: '2026-09-25',
+    categoryId: 'expense-1',
+    paymentMethod: null,
+    memo: '대신 낸 월세',
+  }
+  const content = (patch: Partial<RuleContent> = {}): RuleContent => ({
+    type: 'expense',
+    amount: 500_000,
+    categoryId: 'expense-1',
+    paymentMethod: null,
+    memo: '대신 낸 월세',
+    ...patch,
+  })
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
+    )
+  const EXCLUDE_ERROR = { message: '합계 제외 여부를 확인하세요.', kind: 'invalid' }
+  /** 그 반복의 저장된 회차(휴지통 포함) → 합계 제외 */
+  const excludedOf = (ruleId: string) =>
+    Object.fromEntries(
+      store
+        .state!.transactions.filter((t) => t.recurringRuleId === ruleId)
+        .map((t) => [t.occurrenceDate, t.excludeFromTotal]),
+    )
+
+  it('새 내역은 고른 값으로 만들고 빠지면 false. 수입은 늘 false, boolean이 아니면 막는다', async () => {
+    expect((await ledger.createTransaction(lunch)).excludeFromTotal).toBe(false)
+    expect((await ledger.createTransaction({ ...lunch, excludeFromTotal: true })).excludeFromTotal).toBe(true)
+    expect((await ledger.createTransaction({ ...salary, excludeFromTotal: true })).excludeFromTotal).toBe(false)
+    const before = copy(store.state)
+    for (const bad of ['yes', 1, null]) {
+      expect(await failure(ledger.createTransaction({ ...lunch, excludeFromTotal: bad as unknown as boolean }))).toEqual(
+        EXCLUDE_ERROR,
+      )
+    }
+    expect(store.state).toEqual(before)
+  })
+
+  it('고칠 때 빠지면(예전 화면) 그대로 두고, 있으면 바꾼다. 수입으로 바꾸면 꺼진다', async () => {
+    const tx = await ledger.createTransaction({ ...lunch, excludeFromTotal: true })
+    expect(await ledger.updateTransaction(tx.id, { ...lunch, amount: 15_000 })).toMatchObject({
+      amount: 15_000,
+      excludeFromTotal: true,
+    })
+    expect((await ledger.updateTransaction(tx.id, { ...lunch, excludeFromTotal: false })).excludeFromTotal).toBe(false)
+    await ledger.updateTransaction(tx.id, { ...lunch, excludeFromTotal: true })
+    expect((await ledger.updateTransaction(tx.id, { ...salary, date: lunch.date })).excludeFromTotal).toBe(false)
+  })
+
+  it('반복 항목 내용에도 들어가고, 채운·예정·건너뛴 회차가 따른다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...rent, excludeFromTotal: true } },
+      today,
+    )
+    expect(rule.values[0]).toMatchObject({ from: '2026-09-25', excludeFromTotal: true })
+    expect(excludedOf(rule.id)).toEqual({ '2026-09-25': true, '2026-10-25': true, '2026-11-25': true })
+    expect((await ledger.listMonthEntries('2026-12', today))[0]).toMatchObject({ planned: true, excludeFromTotal: true })
+    expect((await ledger.skipOccurrence(rule.id, '2027-01-25')).excludeFromTotal).toBe(true)
+    await ledger.runRecurring('2026-12-25')
+    expect(excludedOf(rule.id)['2026-12-25']).toBe(true)
+  })
+
+  it("'이 내역만'은 그 회차만 바꾸고, 빠지면 저장된 회차는 그 값·예정 회차는 반복의 값", async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...rent, excludeFromTotal: true } },
+      today,
+    )
+    const october = { ...rent, date: '2026-10-25' }
+    expect((await ledger.saveOccurrence(rule.id, '2026-10-25', { ...october, excludeFromTotal: false })).excludeFromTotal).toBe(
+      false,
+    )
+    expect((await ledger.saveOccurrence(rule.id, '2026-10-25', { ...october, memo: '10월' })).excludeFromTotal).toBe(false)
+    expect((await ledger.saveOccurrence(rule.id, '2026-12-25', { ...rent, date: '2026-12-25' })).excludeFromTotal).toBe(true)
+    expect(store.state!.recurringRules[0].values.map((v) => v.excludeFromTotal)).toEqual([true])
+  })
+
+  it("'이후 모두'·반복 고치기로 그 회차부터 바꾼다. 지난 회차는 그대로, 빠지면 그 회차의 값을 그대로 둔다", async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...rent, excludeFromTotal: true } },
+      today,
+    )
+    const changed = await ledger.updateFromOccurrence(rule.id, '2026-10-25', content({ excludeFromTotal: false }))
+    expect(changed.values.map((v) => [v.from, v.excludeFromTotal])).toEqual([
+      ['2026-09-25', true],
+      ['2026-10-25', false],
+    ])
+    expect(excludedOf(rule.id)).toEqual({ '2026-09-25': true, '2026-10-25': false, '2026-11-25': false })
+    const amountOnly = await ledger.updateFromOccurrence(rule.id, '2026-11-25', content({ amount: 600_000 }))
+    expect(amountOnly.values.at(-1)).toMatchObject({ from: '2026-11-25', amount: 600_000, excludeFromTotal: false })
+    const updated = await ledger.updateRule(rule.id, { content: content({ excludeFromTotal: true }), endMonth: null }, today)
+    expect(updated.values.at(-1)).toMatchObject({ from: '2026-12-25', excludeFromTotal: true })
+    expect((await ledger.listMonthEntries('2026-12', today))[0]).toMatchObject({ planned: true, excludeFromTotal: true })
+    expect(
+      await failure(ledger.updateFromOccurrence(rule.id, '2026-12-25', content({ excludeFromTotal: 'x' as unknown as boolean }))),
+    ).toEqual(EXCLUDE_ERROR)
+  })
+
+  it('일반 내역을 반복으로 바꾸면 값이 반복 내용이 된다. 빠지면 그 내역의 값을 쓴다', async () => {
+    const tx = await ledger.createTransaction({ ...rent, date: '2026-11-25', excludeFromTotal: true })
+    const input = { frequency: 'monthly' as const, endMonth: null, transaction: { ...rent, date: '2026-11-25' } }
+    const rule = await ledger.makeRecurring(tx.id, input, today)
+    expect(rule.values[0].excludeFromTotal).toBe(true)
+    expect(store.state!.transactions.find((t) => t.id === tx.id)?.excludeFromTotal).toBe(true)
+    expect((await ledger.listMonthEntries('2026-12', today))[0]).toMatchObject({ planned: true, excludeFromTotal: true })
+  })
+
+  it('붙여넣기 한 번에 저장은 초안마다 값을 담고, 빠지면 false', async () => {
+    const created = await ledger.applyDrafts({ create: [{ ...lunch, excludeFromTotal: true }, lunch], trash: [], reduce: [] })
+    expect(created.map((t) => t.excludeFromTotal)).toEqual([true, false])
+  })
+
+  it('최근 달 합계는 지출 1건 합계 제외를 지출에서 빼고 합계 제외 지출로 센다', async () => {
+    await ledger.createTransaction({ ...lunch, date: '2026-11-10' })
+    await ledger.createTransaction({ ...lunch, date: '2026-11-11', excludeFromTotal: true })
+    expect(await ledger.monthTotals('2026-11', 1, today)).toEqual([
+      { month: '2026-11', income: 0, expense: 12_000, excludedExpense: 12_000 },
+    ])
   })
 })
 

@@ -28,6 +28,7 @@ import {
   type UnrecognizedCard,
 } from '../lib/pasteDrafts'
 import { parsePaste } from '../lib/smsParse'
+import { ExcludeCheck } from './ExcludeCheck'
 import { OwnerPicker } from './OwnerPicker'
 
 interface Props {
@@ -155,7 +156,7 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
       return
     }
     setError(null)
-    const body = toApply(cards)
+    const body = toApply(cards, categories)
     apply.mutate(body, {
       onSuccess: (created) => {
         // 새 내역을 만들었으면 마지막 카드에서 고른 몫을 이 기기의 다음 새 내역 처음 값으로 기억한다
@@ -266,6 +267,13 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
             />
           </label>
         </div>
+        {card.type === 'expense' && (
+          <ExcludeCheck
+            checked={card.excludeFromTotal}
+            category={categories.find((c) => c.id === card.categoryId)}
+            onChange={(excludeFromTotal) => update(card.key, { excludeFromTotal })}
+          />
+        )}
         <p className="inline-error" role="alert">
           {errors.get(card.key) ?? null}
         </p>

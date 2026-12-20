@@ -1,0 +1,2 @@
+ALTER TABLE "recurring_rule_values" ADD COLUMN "exclude_from_total" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "transactions" ADD COLUMN "exclude_from_total" boolean DEFAULT false NOT NULL;

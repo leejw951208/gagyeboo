@@ -64,7 +64,11 @@ function normalize(state: StoredLedger): LedgerState {
     categories,
     recurringRules: (state.recurringRules ?? []).map((r) => ({
       ...r,
-      values: r.values.map((v) => ({ ...v, owner: v.owner ?? DEFAULT_OWNER })),
+      values: r.values.map((v) => ({
+        ...v,
+        owner: v.owner ?? DEFAULT_OWNER,
+        excludeFromTotal: v.excludeFromTotal ?? false,
+      })),
     })),
     allocations: (state.allocations ?? []).map((a) => ({
       from: a.from,
@@ -76,6 +80,7 @@ function normalize(state: StoredLedger): LedgerState {
       occurrenceDate: t.occurrenceDate ?? null,
       merchant: t.merchant ?? null,
       owner: t.owner ?? DEFAULT_OWNER,
+      excludeFromTotal: t.excludeFromTotal ?? false,
     })),
   }
 }

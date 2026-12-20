@@ -55,7 +55,7 @@ export const ALLOCATION_LINE_ERROR = '분배 줄을 확인하세요.'
  * 예정·휴지통 내역은 부르는 쪽이 빼고 넘긴다(월 요약과 같은 목록을 넘긴다). 몫이 없는 내역은 공용으로 센다
  */
 export function expenseByOwner(
-  txs: readonly Pick<Transaction, 'type' | 'categoryId' | 'amount' | 'owner'>[],
+  txs: readonly Pick<Transaction, 'type' | 'categoryId' | 'excludeFromTotal' | 'amount' | 'owner'>[],
   categories: CategoryMap,
 ): Record<Owner, number> {
   const sums: Record<Owner, number> = { jinwoo: 0, iseo: 0, shared: 0 }

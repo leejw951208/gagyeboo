@@ -1,4 +1,10 @@
-import { DEFAULT_OWNER, OWNER_LABELS, type CategoryMap, type Transaction } from '@gagyeboo/shared/ledger'
+import {
+  DEFAULT_OWNER,
+  OWNER_LABELS,
+  isExcluded,
+  type CategoryMap,
+  type Transaction,
+} from '@gagyeboo/shared/ledger'
 
 const BOM = '﻿'
 const HEADER = ['날짜', '구분', '분류', '금액', '사람', '결제수단', '가맹점', '메모', '지출 합계 제외']
@@ -25,7 +31,8 @@ export function transactionsToCsv(txs: readonly Transaction[], categories: Categ
         tx.paymentMethod ?? '',
         tx.merchant ?? '',
         tx.memo ?? '',
-        category?.excludeFromTotal ? '예' : '',
+        // 분류가 합계 제외이거나 그 지출만 합계 제외
+        isExcluded(tx, categories) ? '예' : '',
       ]
     })
   return BOM + [HEADER, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'

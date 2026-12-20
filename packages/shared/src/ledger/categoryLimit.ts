@@ -47,7 +47,7 @@ export interface CategoryLimitStatus extends LimitStatus {
 /**
  * 그 달 분류별 한도 상태. 한도가 있는 지출 분류만, 분류 순서대로 준다(지출이 없어도 나온다).
  * 지출은 그 달 기록된 지출만 센다: 예정 반복(planned)·휴지통·수입·다른 달 내역은 뺀다.
- * 지출 합계에서 뺀 분류(저축 등)도 그 분류의 한도로 센다.
+ * 지출 합계에서 뺀 분류(저축 등)도 그 분류의 한도로 센다. 지출 1건 합계 제외 내역은 세지 않는다.
  */
 export function monthLimitStatuses(
   categories: readonly Category[],
@@ -56,7 +56,9 @@ export function monthLimitStatuses(
 ): CategoryLimitStatus[] {
   const spent = new Map<string, number>()
   for (const e of entries) {
-    if (e.type !== 'expense' || e.planned || e.deletedAt !== null || !isInMonth(e.date, month)) continue
+    if (e.type !== 'expense' || e.planned || e.excludeFromTotal || e.deletedAt !== null || !isInMonth(e.date, month)) {
+      continue
+    }
     spent.set(e.categoryId, (spent.get(e.categoryId) ?? 0) + e.amount)
   }
   return categories

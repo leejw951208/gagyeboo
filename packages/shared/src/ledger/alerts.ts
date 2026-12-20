@@ -49,6 +49,7 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   일반 내역을 반복으로 바꾼 첫 회차(반복 항목보다 먼저 저장)는 사람이 적은 것이라 빠진다.
  * - 분류 한도·분배 계획 80%·100%: 이번 달 기록된 지출을 저장 시각 순으로 더해 가다 처음 닿은 내역의 저장 시각.
  *   80%·100% 판단은 분류별 지출 화면과 같은 limitStatus를 쓴다. 한 내역으로 80% 아래에서 100%에 닿으면 100%만 알린다.
+ *   지출 1건 합계 제외 내역은 분류 한도(monthLimitStatuses와 같다)에도 분배 줄에도 세지 않는다.
  *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자,
  *   공용 몫인 지금 있는 반복의 회차는 고정, 나머지는 누구 몫 줄).
  *   계획 알림은 공용·진우·이서 줄만 낸다. 고정 줄(반복으로 정해진 돈이라 매달 같은 알림이 된다)과
@@ -96,7 +97,7 @@ export function monthAlerts({
     )
     .sort((a, b) => a.sortOrder - b.sortOrder)
   for (const c of limited) {
-    const spent = expenses.filter((e) => e.categoryId === c.id)
+    const spent = expenses.filter((e) => e.categoryId === c.id && !e.excludeFromTotal)
     alerts.push(...reachedAlerts(`limit:${c.id}`, `${c.name} 한도`, '를', c.monthlyLimit, spent))
   }
 

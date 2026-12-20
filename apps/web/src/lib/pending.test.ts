@@ -28,6 +28,7 @@ const saved = (id: string, patch: Partial<MonthEntry> = {}): MonthEntry => ({
   paymentMethod: null,
   merchant: null,
   owner: 'shared',
+  excludeFromTotal: false,
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,
@@ -75,6 +76,8 @@ describe('보내기 전 내역', () => {
         merchant: '스타벅스',
         // 몫을 담지 않은 줄(몫 칸이 생기기 전에 넣은 것)은 서버처럼 공용으로 보인다
         owner: 'shared',
+        // 합계 제외 칸이 없는 줄은 서버처럼 합계에 넣음
+        excludeFromTotal: false,
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: '2026-12-04T09:00:00.000Z',

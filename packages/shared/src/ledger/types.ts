@@ -64,6 +64,11 @@ export interface TransactionInput {
    * 고칠 때 빠지면 그대로 둔다(몫 칸이 없는 예전 화면). 반복 항목 내용에도 들어간다
    */
   owner?: Owner
+  /**
+   * 이 지출만 지출 합계에서 뺀다(분류의 합계 제외와 따로, ledger.ts isExcluded). 새로 만들 때 빠지면 false,
+   * 고칠 때 빠지면 그대로 둔다(칸이 없는 예전 화면). 수입은 늘 false로 저장된다. 반복 항목 내용에도 들어간다
+   */
+  excludeFromTotal?: boolean
 }
 
 export interface Transaction extends TransactionInput {
@@ -71,6 +76,8 @@ export interface Transaction extends TransactionInput {
   merchant: string | null
   /** 누구 몫. 이미 있던 내역·옛 기록은 공용 */
   owner: Owner
+  /** 이 지출만 합계 제외. 이미 있던 내역·옛 기록은 false */
+  excludeFromTotal: boolean
   id: string
   /** 반복 항목에서 만들어졌으면 그 반복 항목 id */
   recurringRuleId: string | null
@@ -130,6 +137,8 @@ export interface RuleValues extends RuleContent {
   from: IsoDate
   /** 이 내용으로 만드는 회차의 몫. 이미 있던 반복은 공용 */
   owner: Owner
+  /** 이 내용으로 만드는 회차의 지출 1건 합계 제외. 이미 있던 반복은 false */
+  excludeFromTotal: boolean
 }
 
 export interface RecurringRule {

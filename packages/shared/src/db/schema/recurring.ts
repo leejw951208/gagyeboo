@@ -41,6 +41,8 @@ export const recurringRuleValues = pgTable(
     memo: text(),
     /** 이 내용으로 만드는 회차의 몫. 이미 있던 반복은 공용으로 채워진다 */
     owner: transactionOwner().notNull().default(DEFAULT_OWNER),
+    /** 이 내용으로 만드는 회차의 지출 1건 합계 제외. 이미 있던 반복은 false로 채워진다 */
+    excludeFromTotal: boolean('exclude_from_total').notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.from] })],
 )

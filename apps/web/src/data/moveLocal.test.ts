@@ -35,6 +35,7 @@ const tx = (id: string, deletedAt: string | null = null): Transaction => ({
   paymentMethod: null,
   merchant: null,
   owner: 'shared',
+  excludeFromTotal: false,
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,

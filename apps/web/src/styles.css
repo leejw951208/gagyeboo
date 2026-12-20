@@ -926,6 +926,57 @@ button:disabled {
   margin-top: 4px;
 }
 
+/* ── 설명 표시(HelpTip) ───────────────────── */
+
+/* 제목·줄 이름 옆의 작은 '?'. 마우스를 올리거나 키보드로 고르면 아래에 먹색 설명이 뜬다 */
+.help-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.help-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+.help-tip-text {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -8px;
+  z-index: 20;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 48px));
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--on-accent);
+  box-shadow: var(--float-shadow);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: normal;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.help-tip:hover .help-tip-text,
+.help-tip:focus-within .help-tip-text {
+  visibility: visible;
+}
+
 /* ── 통계 ─────────────────────────────────── */
 
 /* 분류별 지출 · 최근 6개월 · 고정·변동 지출 · 살림 습관을 위에서부터 쌓는다 */
@@ -938,6 +989,13 @@ button:disabled {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* 제목 바로 옆에 설명 표시(고정·변동 지출) */
+.stats-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
 /* 제목 줄 오른쪽에 범례(최근 6개월) */

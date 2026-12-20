@@ -31,6 +31,7 @@ function entry(
     memo: null,
     merchant: null,
     owner: 'shared',
+    excludeFromTotal: false,
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt,
@@ -121,6 +122,22 @@ describe('그 달 분류별 한도 상태', () => {
     expect(byId.get('dining')).toMatchObject({ spent: 120_000, over: 20_000, exceeded: true })
     expect(byId.get('save')).toMatchObject({ spent: 500_000, left: 0, exceeded: false })
     expect(byId.has('living')).toBe(false)
+  })
+
+  it('지출 1건 합계 제외 내역은 그 분류 한도에 세지 않는다(합계 제외 분류는 센다)', () => {
+    const statuses = monthLimitStatuses(
+      categories,
+      [
+        entry('food', 100_000),
+        { ...entry('food', 250_000), excludeFromTotal: true },
+        entry('save', 200_000),
+        { ...entry('save', 100_000), excludeFromTotal: true },
+      ],
+      '2026-12',
+    )
+    const byId = new Map(statuses.map((s) => [s.categoryId, s]))
+    expect(byId.get('food')).toMatchObject({ spent: 100_000, nearLimit: false })
+    expect(byId.get('save')).toMatchObject({ spent: 200_000 })
   })
 
   it('수입 분류는 한도가 있어도(잘못 들어온 값) 보지 않는다', () => {

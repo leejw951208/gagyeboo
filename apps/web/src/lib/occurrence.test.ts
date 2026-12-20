@@ -17,6 +17,7 @@ const rule = (endMonth: string | null): RecurringRule => ({
       paymentMethod: null,
       memo: null,
       owner: 'shared',
+      excludeFromTotal: false,
     },
   ],
   createdAt: '',

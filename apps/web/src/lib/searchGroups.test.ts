@@ -27,6 +27,7 @@ const entry = (id: string, date: string, patch: Partial<MonthEntry> = {}): Month
   paymentMethod: null,
   merchant: null,
   owner: 'shared',
+  excludeFromTotal: false,
   memo: null,
   recurringRuleId: null,
   occurrenceDate: null,

@@ -53,9 +53,10 @@ import {
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
-import { entryInputError } from '../lib/entryInput'
+import { entryExclude, entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
 import { recurringDate } from '../lib/recurringDate'
+import { ExcludeCheck } from './ExcludeCheck'
 import { OwnerPicker } from './OwnerPicker'
 import { RecurringFields, type ScheduleChoice } from './RecurringFields'
 
@@ -133,6 +134,8 @@ interface Draft {
   memo: string
   merchant: string
   owner: Owner
+  /** 이 지출만 합계 제외로 체크했는지 */
+  excludeFromTotal: boolean
 }
 
 /** lastOwner: 새 내역의 몫 처음 값(이 기기에서 마지막으로 고른 몫). 고치기는 그 내역·반복의 몫으로 시작한다 */
@@ -149,6 +152,7 @@ function initialDraft(target: EntryTarget, today: IsoDate, lastOwner: () => Owne
       merchant: input.merchant ?? '',
       // 몫 칸이 생기기 전에 줄에 넣은 내역은 서버가 만들 때처럼 공용
       owner: input.owner ?? DEFAULT_OWNER,
+      excludeFromTotal: input.excludeFromTotal ?? false,
     }
   }
   if (target.kind === 'entry') {
@@ -162,6 +166,7 @@ function initialDraft(target: EntryTarget, today: IsoDate, lastOwner: () => Owne
       memo: entry.memo ?? '',
       merchant: entry.merchant ?? '',
       owner: entry.owner,
+      excludeFromTotal: entry.excludeFromTotal,
     }
   }
   if (target.kind === 'rule') {
@@ -178,6 +183,7 @@ function initialDraft(target: EntryTarget, today: IsoDate, lastOwner: () => Owne
       memo: values.memo ?? '',
       merchant: '',
       owner: values.owner,
+      excludeFromTotal: values.excludeFromTotal,
     }
   }
   // 달력에서 '이 날 기록'으로 열면 그 날짜로, 인식하지 못한 문자의 '직접 입력'이면 문자에서 찾은 값으로 시작한다
@@ -192,6 +198,8 @@ function initialDraft(target: EntryTarget, today: IsoDate, lastOwner: () => Owne
     memo: '',
     merchant: prefill?.merchant ?? '',
     owner: lastOwner(),
+    // 새 내역은 늘 합계에 넣는 것으로 시작한다(기억하지 않는다)
+    excludeFromTotal: false,
   }
 }
 
@@ -263,6 +271,8 @@ export function EntrySheet({
   const showsMerchant = draft.merchant !== ''
   const [merchant, setMerchant] = useState(draft.merchant)
   const [owner, setOwner] = useState<Owner>(draft.owner)
+  // 지출 1건 합계 제외 체크. 저장할 값은 고른 분류와 함께 정한다(entryExclude)
+  const [excludeChecked, setExcludeChecked] = useState(draft.excludeFromTotal)
   const [error, setError] = useState<string | null>(null)
   // 최대 금액을 넘게 붙여 넣으면 입력을 받지 않으므로, 왜 안 들어가는지 알려 준다
   const [amountError, setAmountError] = useState<string | null>(null)
@@ -325,6 +335,9 @@ export function EntrySheet({
     () => [...new Set([...paymentMethods, ...SUGGESTED_PAYMENTS])],
     [paymentMethods],
   )
+
+  const selectedCategory = categories.find((c) => c.id === categoryId)
+  const excludeFromTotal = entryExclude(type, excludeChecked, selectedCategory)
 
   const validDate = isValidIsoDate(date)
   // 1년보다 이전이면 저장이 막히므로 건수 대신 그 이유를 보여 준다
@@ -415,6 +428,7 @@ export function EntrySheet({
       paymentMethod,
       memo,
       owner,
+      excludeFromTotal,
     }
     // 가맹점 칸이 없으면 보내지 않는다(서버가 그대로 둔다). 칸을 비우면 지운다(null)
     if (showsMerchant) input.merchant = merchant.trim() === '' ? null : merchant
@@ -455,6 +469,7 @@ export function EntrySheet({
         amount !== draft.amount ||
         categoryId !== draft.categoryId ||
         owner !== draft.owner ||
+        excludeFromTotal !== draft.excludeFromTotal ||
         paymentMethod.trim() !== draft.paymentMethod.trim() ||
         memo.trim() !== draft.memo.trim()
       updateRule.mutate(
@@ -831,6 +846,9 @@ export function EntrySheet({
               {addError}
             </p>
           </div>
+        )}
+        {type === 'expense' && (
+          <ExcludeCheck checked={excludeChecked} category={selectedCategory} onChange={setExcludeChecked} />
         )}
 
         <div className="fields">

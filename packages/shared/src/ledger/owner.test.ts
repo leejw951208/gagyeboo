@@ -23,6 +23,7 @@ function tx(patch: Partial<Transaction> & Pick<Transaction, 'amount'>): Transact
     memo: null,
     merchant: null,
     owner: 'shared',
+    excludeFromTotal: false,
     createdAt: '',
     updatedAt: '',
     recurringRuleId: null,

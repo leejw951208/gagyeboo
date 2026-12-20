@@ -18,7 +18,7 @@ import {
   type IsoDate,
   type YearMonth,
 } from './date.js'
-import { summarize } from './ledger.js'
+import { EXCLUDE_ERROR, summarize } from './ledger.js'
 import { CATEGORY_NAME_MAX } from './limits.js'
 import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
@@ -190,19 +190,23 @@ const latestFirst = (a: Transaction, b: Transaction) =>
   (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
   (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
 
-/** 검증한 반복 회차 내용. 몫까지 정해져 있다 */
-type ValidContent = RuleContent & { owner: Owner }
+/** 검증한 반복 회차 내용. 몫·지출 1건 합계 제외까지 정해져 있다 */
+type ValidContent = RuleContent & { owner: Owner; excludeFromTotal: boolean }
 
-/** 검증한 거래 입력. 가맹점(null이면 없음)과 몫까지 정해져 있다 */
-type ValidInput = TransactionInput & { merchant: string | null; owner: Owner }
+/** 검증한 거래 입력. 가맹점(null이면 없음)·몫·지출 1건 합계 제외까지 정해져 있다 */
+type ValidInput = TransactionInput & { merchant: string | null; owner: Owner; excludeFromTotal: boolean }
 
-/** 입력에 빠진 칸(가맹점·몫)을 채울 지금 값. 새로 만들 때는 가맹점 없음·공용 */
+/** 입력에 빠진 칸(가맹점·몫·합계 제외)을 채울 지금 값. 새로 만들 때는 가맹점 없음·공용·합계에 넣음 */
 interface CurrentValues {
   merchant: string | null
   owner: Owner
+  excludeFromTotal: boolean
 }
 
-const NEW_VALUES: CurrentValues = { merchant: null, owner: DEFAULT_OWNER }
+/** 날짜를 뺀 내용에서 빠진 칸(몫·합계 제외)을 채울 지금 값 */
+type CurrentContent = Pick<CurrentValues, 'owner' | 'excludeFromTotal'>
+
+const NEW_VALUES: CurrentValues = { merchant: null, owner: DEFAULT_OWNER, excludeFromTotal: false }
 
 function cleanText(value: string | null, max: number): string | null {
   const trimmed = value?.trim() ?? ''
@@ -214,6 +218,16 @@ function checkOwner(owner: unknown, current: Owner): Owner {
   if (owner === undefined) return current
   if (!isOwner(owner)) throw new LedgerError(OWNER_ERROR)
   return owner
+}
+
+/**
+ * 지출 1건 합계 제외: 빠지면(undefined) current를 그대로 쓰고, 있으면 boolean만. 수입은 늘 false.
+ * current는 옛 브라우저 장부의 반복 이력처럼 값이 없을 수 있어 true일 때만 켜진 것으로 본다
+ */
+function checkExclude(type: TransactionType, value: unknown, current: boolean): boolean {
+  if (value === undefined) return type === 'expense' && current === true
+  if (typeof value !== 'boolean') throw new LedgerError(EXCLUDE_ERROR)
+  return type === 'expense' && value
 }
 
 /** 매월 말일 반복은 매월만, 첫 날짜는 그달 말일 */
@@ -330,12 +344,13 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
   /**
    * 날짜를 뺀 내용 검증. 거래와 반복 회차가 같이 쓴다.
-   * 몫은 입력에 없으면(몫 칸이 없는 예전 화면) currentOwner를 그대로 쓴다. 새로 만들 때는 공용
+   * 몫·합계 제외는 입력에 없으면(그 칸이 없는 예전 화면) current의 값을 그대로 쓴다. 새로 만들 때는 공용·합계에 넣음.
+   * 합계 제외는 수입이면 늘 false다
    */
   function validateContent(
     state: LedgerState,
     input: RuleContent,
-    currentOwner: Owner = DEFAULT_OWNER,
+    current: CurrentContent = NEW_VALUES,
   ): ValidContent {
     if (input.type !== 'income' && input.type !== 'expense') {
       throw new LedgerError('수입인지 지출인지 고르세요.')
@@ -349,20 +364,21 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       categoryId: input.categoryId,
       paymentMethod: cleanText(input.paymentMethod, PAYMENT_MAX),
       memo: cleanText(input.memo, MEMO_MAX),
-      owner: checkOwner(input.owner, currentOwner),
+      owner: checkOwner(input.owner, current.owner),
+      excludeFromTotal: checkExclude(input.type, input.excludeFromTotal, current.excludeFromTotal),
     }
   }
 
   /**
-   * 거래 입력 검증. 가맹점·몫은 입력에 없으면(undefined) current의 값을 그대로 쓴다.
-   * 가맹점은 있으면 다듬는다(빈칸이면 null). 새로 만들 때는 current가 가맹점 없음·공용이라 빠지면 그 값이 된다
+   * 거래 입력 검증. 가맹점·몫·합계 제외는 입력에 없으면(undefined) current의 값을 그대로 쓴다.
+   * 가맹점은 있으면 다듬는다(빈칸이면 null). 새로 만들 때는 current가 가맹점 없음·공용·합계에 넣음이라 빠지면 그 값이 된다
    */
   function validate(
     state: LedgerState,
     input: TransactionInput,
     current: CurrentValues = NEW_VALUES,
   ): ValidInput {
-    const content = validateContent(state, input, current.owner)
+    const content = validateContent(state, input, current)
     if (!isValidIsoDate(input.date)) throw new LedgerError('날짜를 확인하세요.')
     const merchant =
       input.merchant === undefined ? current.merchant : cleanText(input.merchant, MERCHANT_MAX)
@@ -475,13 +491,13 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
   /**
    * 반복 항목 만들기 입력을 검증해 새 반복 항목을 만든다(상태에는 넣지 않는다).
-   * 몫이 빠지면 currentOwner(새 반복은 공용, 반복으로 바꾸는 내역은 그 내역의 몫)
+   * 몫·합계 제외가 빠지면 current의 값(새 반복은 공용·합계에 넣음, 반복으로 바꾸는 내역은 그 내역의 값)
    */
   function newRule(
     state: LedgerState,
     input: NewRecurringInput,
     today: IsoDate,
-    currentOwner: Owner = DEFAULT_OWNER,
+    current: CurrentContent = NEW_VALUES,
   ): RecurringRule {
     if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
       throw new LedgerError('반복 주기를 고르세요.')
@@ -489,7 +505,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     // 가맹점은 반복 항목 내용에 두지 않는다
     const { date: anchorDate, merchant: _merchant, ...content } = validate(state, input.transaction, {
       merchant: null,
-      owner: currentOwner,
+      owner: current.owner,
+      excludeFromTotal: current.excludeFromTotal,
     })
     const tooOld = firstDateError(anchorDate, today)
     if (tooOld) throw new LedgerError(tooOld)
@@ -875,8 +892,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (tx.recurringRuleId !== null && state.recurringRules.some((r) => r.id === tx.recurringRuleId)) {
         throw new LedgerError('이미 반복 내역이에요.')
       }
-      // 몫이 빠지면(예전 화면) 그 내역의 몫을 그대로 반복 내용으로 쓴다
-      const rule = newRule(state, input, today, tx.owner)
+      // 몫·합계 제외가 빠지면(예전 화면) 그 내역의 값을 그대로 반복 내용으로 쓴다
+      const rule = newRule(state, input, today, tx)
       const { from: _from, ...content } = rule.values[0]
       // 그 내역의 가맹점은 고치기와 같은 규칙(빠지면 그대로, null이면 지움). 반복 내용에는 들어가지 않는다
       const { merchant } = validate(state, input.transaction, tx)
@@ -1012,11 +1029,12 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         )
         if (trashed) throw new LedgerError('이미 지워진 내역입니다.')
       }
-      // 가맹점·몫이 빠지면 저장된 회차는 그 값, 예정 회차는 가맹점 없음·그 회차의 반복 몫(valuesAt)
+      // 가맹점·몫·합계 제외가 빠지면 저장된 회차는 그 값, 예정 회차는 가맹점 없음·그 회차의 반복 내용(valuesAt) 값
+      const ruleValues = valuesAt(rule, occurrenceDate)
       const values = validate(
         state,
         input,
-        stored ?? { merchant: null, owner: valuesAt(rule, occurrenceDate).owner },
+        stored ?? { merchant: null, owner: ruleValues.owner, excludeFromTotal: ruleValues.excludeFromTotal },
       )
       const stamp = now().toISOString()
       if (stored) {
@@ -1047,8 +1065,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const rule = findRule(state, ruleId)
       assertOccurrence(rule, occurrenceDate)
-      // 몫이 빠지면(예전 화면) 그 회차에 쓰던 몫을 그대로 둔다
-      const valid = validateContent(state, content, valuesAt(rule, occurrenceDate).owner)
+      // 몫·합계 제외가 빠지면(예전 화면) 그 회차에 쓰던 값을 그대로 둔다
+      const valid = validateContent(state, content, valuesAt(rule, occurrenceDate))
       applyFrom(state, rule, occurrenceDate, valid)
       await save(state)
       return rule
@@ -1143,8 +1161,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         }
       }
       if (change.content) {
-        // 몫이 빠지면(예전 화면) 다음 회차에 쓰던 몫을 그대로 둔다
-        const valid = validateContent(state, change.content, valuesAt(rule, next).owner)
+        // 몫·합계 제외가 빠지면(예전 화면) 다음 회차에 쓰던 값을 그대로 둔다
+        const valid = validateContent(state, change.content, valuesAt(rule, next))
         applyFrom(state, rule, next, valid, today)
       }
       const previousEnd = rule.endMonth
@@ -1268,7 +1286,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     /**
      * 내용을 고친다. 없는 내역은 not_found, 휴지통에 간 내역(과 계산한 예정 내역)은 고칠 수 없다.
      * 가맹점이 빠진 입력(가맹점 칸이 없는 화면)은 가맹점을 그대로 두고, null이면 지운다.
-     * 몫이 빠진 입력(몫 칸이 없는 예전 화면)도 몫을 그대로 둔다
+     * 몫·합계 제외가 빠진 입력(그 칸이 없는 예전 화면)도 그 값을 그대로 둔다
      */
     async updateTransaction(id: string, input: TransactionInput): Promise<Transaction> {
       const state = await load()

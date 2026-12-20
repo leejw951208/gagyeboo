@@ -27,6 +27,7 @@ function entry(
     memo: null,
     merchant: null,
     owner,
+    excludeFromTotal: false,
     createdAt: 'x',
     updatedAt: 'x',
     deletedAt: null,
@@ -54,7 +55,7 @@ const allocation: Allocation = { from: '2026-11', lines: lines(300, 100, 100, 15
 
 describe('지출을 분배 줄에 넣는 규칙(lineForEntry)', () => {
   const lineOf = (owner: Owner, categoryId: string, recurringRuleId: string | null = null) =>
-    lineForEntry({ owner, categoryId, recurringRuleId }, EXCLUDED, RULES)
+    lineForEntry({ owner, categoryId, recurringRuleId, excludeFromTotal: false }, EXCLUDED, RULES)
 
   it('합계 제외 분류가 아닌 일반 지출은 그 지출의 누구 몫 줄로 간다(분류와 상관없이)', () => {
     expect(lineOf('shared', 'food')).toBe('shared')
@@ -88,16 +89,27 @@ describe('지출을 분배 줄에 넣는 규칙(lineForEntry)', () => {
 
   it('몫이 없는 내역은 공용으로 센다(지금 있는 반복의 회차면 고정)', () => {
     const noOwner = undefined as unknown as Owner
-    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: null }, EXCLUDED, RULES)).toBe(
+    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: null, excludeFromTotal: false }, EXCLUDED, RULES)).toBe(
       'shared',
     )
-    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: 'rent' }, EXCLUDED, RULES)).toBe(
+    expect(lineForEntry({ owner: noOwner, categoryId: 'food', recurringRuleId: 'rent', excludeFromTotal: false }, EXCLUDED, RULES)).toBe(
       'fixed',
     )
   })
 
+  it('지출 1건 합계 제외는 어느 줄에도 넣지 않는다(합계 제외 분류·반복·누구 몫과 상관없이)', () => {
+    for (const [owner, categoryId, ruleId] of [
+      ['shared', 'food', null],
+      ['jinwoo', 'food', null],
+      ['shared', 'phone', 'rent'],
+      ['iseo', 'save', null],
+    ] as const) {
+      expect(lineForEntry({ owner, categoryId, recurringRuleId: ruleId, excludeFromTotal: true }, EXCLUDED, RULES)).toBeNull()
+    }
+  })
+
   it('지금 있는 반복이 없으면(빈 목록) 공용 반복 내역도 공용 줄로 간다', () => {
-    expect(lineForEntry({ owner: 'shared', categoryId: 'house', recurringRuleId: 'rent' }, EXCLUDED, new Set())).toBe(
+    expect(lineForEntry({ owner: 'shared', categoryId: 'house', recurringRuleId: 'rent', excludeFromTotal: false }, EXCLUDED, new Set())).toBe(
       'shared',
     )
   })
@@ -163,6 +175,22 @@ describe('분배 칸 집계(summarizeAllocation)', () => {
       ['iseo', 0, 0],
       ['fixed', 0, 0],
       ['saving', 75, 25],
+    ])
+  })
+
+  it('지출 1건 합계 제외는 실제·예정 모두 어느 줄에도 세지 않는다', () => {
+    const s = summarize(allocation, [
+      entry('expense', 'food', 40, false, 'shared'),
+      { ...entry('expense', 'food', 30, false, 'jinwoo'), excludeFromTotal: true },
+      { ...entry('expense', 'phone', 50, true, 'shared'), excludeFromTotal: true },
+      { ...entry('expense', 'save', 70, false, 'iseo'), excludeFromTotal: true },
+    ])
+    expect(s.rows.map((r) => [r.line.line, r.actual, r.planned])).toEqual([
+      ['shared', 40, 0],
+      ['jinwoo', 0, 0],
+      ['iseo', 0, 0],
+      ['fixed', 0, 0],
+      ['saving', 0, 0],
     ])
   })
 

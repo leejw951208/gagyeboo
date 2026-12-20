@@ -27,6 +27,7 @@ function tx(input: Partial<TransactionInput> & Pick<TransactionInput, 'amount' |
     memo: null,
     merchant: null,
     owner: 'shared',
+    excludeFromTotal: false,
     createdAt: `2026-11-29T00:00:${String(seq).padStart(2, '0')}Z`,
     updatedAt: '',
     recurringRuleId: null,
@@ -51,6 +52,17 @@ describe('summarize', () => {
       expense: 83_000,
       excludedExpense: 500_000,
       remaining: 3_417_000,
+    })
+  })
+
+  it('지출 1건 합계 제외는 보통 분류여도 지출에서 빼고 합계 제외로 모은다. 수입은 켜져 있어도 수입', () => {
+    const own = tx({ amount: 30_000, date: '2026-11-28', excludeFromTotal: true })
+    const income = tx({ type: 'income', amount: 1_000, date: '2026-11-28', excludeFromTotal: true })
+    expect(summarize([...sample, own, income], categories)).toEqual({
+      income: 3_501_000,
+      expense: 83_000,
+      excludedExpense: 530_000,
+      remaining: 3_418_000,
     })
   })
 
@@ -94,6 +106,20 @@ describe('expenseByCategory', () => {
     expect(excluded).toEqual([
       { categoryId: idOf('expense', '저축'), name: '저축', amount: 500_000, count: 1, share: 0 },
     ])
+  })
+})
+
+describe('expenseByCategory: 지출 1건 합계 제외', () => {
+  it('그 분류 이름으로 합계 제외에 따로 모으고, 같은 분류의 나머지 지출은 세는 쪽에 남는다', () => {
+    const own = tx({ amount: 30_000, date: '2026-11-28', excludeFromTotal: true })
+    const { counted, excluded, total } = expenseByCategory([...sample, own], categories)
+    expect(total).toBe(83_000)
+    expect(counted.find((r) => r.name === '식비')).toMatchObject({ amount: 48_000, count: 1 })
+    expect(excluded.map((r) => [r.name, r.amount, r.share])).toEqual([
+      ['저축', 500_000, 0],
+      ['식비', 30_000, 0],
+    ])
+    expect(excludedCategoryNames([...sample, own], categories)).toEqual(['저축', '식비'])
   })
 })
 

@@ -34,6 +34,8 @@ export function toPendingEntry(item: OutboxItem): PendingEntry {
     merchant: trimmed(input.merchant),
     // 몫을 담지 않은 줄(몫 칸이 생기기 전에 넣은 것)은 서버가 만들 때처럼 공용
     owner: input.owner ?? DEFAULT_OWNER,
+    // 합계 제외 칸이 생기기 전에 넣은 줄은 서버가 만들 때처럼 합계에 넣음. 수입은 늘 꺼짐
+    excludeFromTotal: input.type === 'expense' && input.excludeFromTotal === true,
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: item.queuedAt,

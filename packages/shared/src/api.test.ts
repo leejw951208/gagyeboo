@@ -102,6 +102,19 @@ describe('거래 입력', () => {
     }
   })
 
+  it('지출 1건 합계 제외는 빠지면 빠진 채로 둔다(새 내역은 false, 고치기는 그대로: 장부 코어 몫). boolean만 받는다', () => {
+    expect(transactionInputSchema.parse(lunch)).not.toHaveProperty('excludeFromTotal')
+    for (const value of [true, false]) {
+      expect(transactionInputSchema.parse({ ...lunch, excludeFromTotal: value }).excludeFromTotal).toBe(value)
+      expect(newTransactionSchema.parse({ ...lunch, excludeFromTotal: value }).excludeFromTotal).toBe(value)
+    }
+    for (const bad of ['true', 1, null]) {
+      expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, excludeFromTotal: bad })), String(bad)).toBe(
+        '합계 제외 여부를 확인하세요.',
+      )
+    }
+  })
+
   it('새 내역 만들기는 화면이 정한 id(uuid)를 선택으로 받는다. 고치기 본문(거래 입력)은 id를 받지 않는다', () => {
     const id = '0b5e7a52-3c1d-4f6e-9a8b-7c6d5e4f3a21'
     expect(newTransactionSchema.parse({ ...lunch, id })).toEqual({ ...lunch, id })
@@ -128,8 +141,10 @@ describe('거래 입력', () => {
     expect(ruleContentSchema.safeParse({ ...content, merchant: null }).success).toBe(false)
   })
 
-  it('회차 내용에는 몫이 있다(빠지면 빠진 채로)', () => {
+  it('회차 내용에는 몫·합계 제외가 있다(빠지면 빠진 채로)', () => {
     const { date: _d, ...content } = lunch
+    expect(ruleContentSchema.parse(content)).not.toHaveProperty('excludeFromTotal')
+    expect(ruleContentSchema.parse({ ...content, excludeFromTotal: true }).excludeFromTotal).toBe(true)
     expect(ruleContentSchema.parse(content)).not.toHaveProperty('owner')
     expect(ruleContentSchema.parse({ ...content, owner: 'jinwoo' }).owner).toBe('jinwoo')
     expect(firstMessage(ruleContentSchema.safeParse({ ...content, owner: 'mom' }))).toBe('누구 몫인지 고르세요.')
@@ -349,6 +364,7 @@ describe('옛 기록 가져오기', () => {
     id: 'old-1',
     merchant: '스타벅스',
     owner: 'iseo',
+    excludeFromTotal: false,
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt: stamp,
@@ -370,6 +386,7 @@ describe('옛 기록 가져오기', () => {
         paymentMethod: null,
         memo: null,
         owner: 'jinwoo',
+        excludeFromTotal: false,
       },
     ],
     createdAt: stamp,
@@ -499,8 +516,30 @@ describe('옛 기록 가져오기', () => {
     expect(parsed.recurringRules[0].values[0]).toEqual({ ...rule.values[0], owner: 'shared' })
   })
 
-  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점·몫 칸 없음)은 지금 모양으로 맞춘다', () => {
-    const { recurringRuleId: _r, occurrenceDate: _o, merchant: _m, owner: _w, ...oldTx } = tx
+  it('합계 제외 칸이 없거나 null인 옛 내역·반복 이력은 합계에 넣음(false)으로, 켜진 값은 그대로', () => {
+    const { excludeFromTotal: _x, ...oldTx } = tx
+    const { excludeFromTotal: _v, ...oldValues } = rule.values[0]
+    const parsed = importLedgerSchema.parse({
+      ...current,
+      transactions: [oldTx, { ...tx, id: 'old-5', excludeFromTotal: null }, { ...tx, id: 'old-6', excludeFromTotal: true }],
+      recurringRules: [{ ...rule, values: [oldValues] }],
+    })
+    expect(parsed.transactions.map((t) => t.excludeFromTotal)).toEqual([false, false, true])
+    expect(parsed.recurringRules[0].values[0]).toEqual(rule.values[0])
+    expect(importLedgerSchema.safeParse({ ...current, transactions: [{ ...tx, excludeFromTotal: 'yes' }] }).success).toBe(
+      false,
+    )
+  })
+
+  it('예전 모양(반복·분배 칸 없음, 분류의 hidden, 내역의 반복·가맹점·몫·합계 제외 칸 없음)은 지금 모양으로 맞춘다', () => {
+    const {
+      recurringRuleId: _r,
+      occurrenceDate: _o,
+      merchant: _m,
+      owner: _w,
+      excludeFromTotal: _x,
+      ...oldTx
+    } = tx
     const legacy = {
       version: 1,
       categories: [{ ...category, hidden: true }, salary],

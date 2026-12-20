@@ -41,6 +41,7 @@ function entry(createdAt: string, over: Partial<MonthEntry> = {}): MonthEntry {
     memo: null,
     merchant: null,
     owner: 'shared',
+    excludeFromTotal: false,
     recurringRuleId: null,
     occurrenceDate: null,
     createdAt,
@@ -215,6 +216,27 @@ describe('분류 한도 알림', () => {
       entry(kst('2026-12-02'), { amount: 1_000_000, categoryId: 'free' }),
     ]
     expect(alerts({ entries, categories: [food, category('free')], rules: [rule('r1')] })).toEqual([])
+  })
+})
+
+describe('지출 1건 합계 제외 알림', () => {
+  it('분류 한도에도 분배 계획에도 세지 않는다', () => {
+    const food = category('food', { name: '식비', monthlyLimit: 100_000 })
+    const entries = [
+      entry(kst('2026-12-01', '09:00'), { amount: 50_000 }),
+      entry(kst('2026-12-02', '09:00'), { amount: 90_000, excludeFromTotal: true }),
+    ]
+    const allocation: Allocation = {
+      from: '2026-12',
+      lines: [
+        { line: 'shared', amount: 100_000, daily: true },
+        { line: 'jinwoo', amount: 0, daily: false },
+        { line: 'iseo', amount: 0, daily: false },
+        { line: 'fixed', amount: 0 },
+        { line: 'saving', amount: 0 },
+      ],
+    }
+    expect(alerts({ entries, categories: [food], allocation })).toEqual([])
   })
 })
 

@@ -3,8 +3,9 @@ import type { IsoDate } from './date.js'
 
 // 월 집계 규칙
 // - 수입: income 거래의 합
-// - 지출: expense 거래 중 `excludeFromTotal`이 꺼진 분류의 합
-// - 합계 제외: expense 거래 중 `excludeFromTotal`이 켜진 분류의 합 (저축 등)
+// - 지출: expense 거래 중 합계 제외(isExcluded)가 아닌 것의 합
+// - 합계 제외: expense 거래 중 분류의 `excludeFromTotal`이 켜졌거나(저축 등)
+//   그 거래의 `excludeFromTotal`이 켜진(지출 1건 합계 제외, 대신 낸 돈 등) 것의 합
 // - 남은 돈: 수입 - 지출
 
 export type CategoryMap = ReadonlyMap<string, Category>
@@ -16,11 +17,18 @@ export interface Totals {
   remaining: number
 }
 
+/** 지출 1건 합계 제외 값이 boolean이 아닐 때. 요청 검증(../api.ts)과 장부 코어가 같은 문구를 쓴다 */
+export const EXCLUDE_ERROR = '합계 제외 여부를 확인하세요.'
+
+/** 지출 합계에서 빼는 지출인지: 분류가 합계 제외이거나 그 지출만 합계 제외 */
 export function isExcluded(
-  tx: Pick<Transaction, 'type' | 'categoryId'>,
+  tx: Pick<Transaction, 'type' | 'categoryId' | 'excludeFromTotal'>,
   categories: CategoryMap,
 ): boolean {
-  return tx.type === 'expense' && categories.get(tx.categoryId)?.excludeFromTotal === true
+  return (
+    tx.type === 'expense' &&
+    (tx.excludeFromTotal === true || categories.get(tx.categoryId)?.excludeFromTotal === true)
+  )
 }
 
 export function summarize(txs: readonly Transaction[], categories: CategoryMap): Totals {
@@ -80,32 +88,37 @@ export interface CategoryBreakdown {
   total: number
 }
 
-/** 분류별 지출. 금액이 큰 순서 */
+/**
+ * 분류별 지출. 금액이 큰 순서.
+ * 합계 제외(isExcluded: 분류가 합계 제외이거나 그 지출만 합계 제외)인 지출은 excluded에 분류별로 따로 모은다.
+ * 그래서 한 분류가 counted와 excluded에 함께 있을 수 있다(그 분류의 일부 지출만 합계 제외)
+ */
 export function expenseByCategory(
   txs: readonly Transaction[],
   categories: CategoryMap,
 ): CategoryBreakdown {
-  const sums = new Map<string, { amount: number; count: number }>()
+  const countedSums = new Map<string, { amount: number; count: number }>()
+  const excludedSums = new Map<string, { amount: number; count: number }>()
   for (const tx of txs) {
     if (tx.type !== 'expense') continue
+    const sums = isExcluded(tx, categories) ? excludedSums : countedSums
     const cur = sums.get(tx.categoryId) ?? { amount: 0, count: 0 }
     cur.amount += tx.amount
     cur.count += 1
     sums.set(tx.categoryId, cur)
   }
 
-  const counted: CategoryShare[] = []
-  const excluded: CategoryShare[] = []
-  let total = 0
-  for (const [categoryId, { amount, count }] of sums) {
-    const category = categories.get(categoryId)
-    const row = { categoryId, name: category?.name ?? '분류 없음', amount, count, share: 0 }
-    if (category?.excludeFromTotal) excluded.push(row)
-    else {
-      counted.push(row)
-      total += amount
-    }
-  }
+  const rowsOf = (sums: Map<string, { amount: number; count: number }>): CategoryShare[] =>
+    [...sums].map(([categoryId, { amount, count }]) => ({
+      categoryId,
+      name: categories.get(categoryId)?.name ?? '분류 없음',
+      amount,
+      count,
+      share: 0,
+    }))
+  const counted = rowsOf(countedSums)
+  const excluded = rowsOf(excludedSums)
+  const total = counted.reduce((sum, row) => sum + row.amount, 0)
 
   const byAmount = (a: CategoryShare, b: CategoryShare) =>
     b.amount - a.amount || a.name.localeCompare(b.name, 'ko')

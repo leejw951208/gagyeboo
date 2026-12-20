@@ -7,6 +7,7 @@ import { recurringFrequency, recurringRuleValues, recurringRules } from './db/sc
 import { transactionOwner, transactions } from './db/schema/transactions.js'
 import { excludedCategoryIds, readAllocationLines } from './ledger/allocation.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
+import { EXCLUDE_ERROR } from './ledger/ledger.js'
 import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
 import {
@@ -58,6 +59,8 @@ const transactionColumnsSchema = createInsertSchema(transactions, {
   merchant: z.string({ error: MERCHANT_ERROR }).nullable().optional(),
   // 몫은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 공용으로, 고치기는 그대로 두는 것으로 읽는다
   owner: ownerSchema.optional(),
+  // 지출 1건 합계 제외도 빠지면 빠진 채로 둔다: 새 내역은 false, 고치기는 그대로(수입은 장부 코어가 false로 맞춘다)
+  excludeFromTotal: z.boolean({ error: EXCLUDE_ERROR }).optional(),
 })
 
 const inputColumns = {
@@ -69,12 +72,13 @@ const inputColumns = {
   memo: true,
   merchant: true,
   owner: true,
+  excludeFromTotal: true,
 } as const
 
 /**
  * 거래 입력: 추가·고치기·반복 '이 내역만'. 결제수단·메모는 빠지면 null.
  * 가맹점은 빠지면 빠진 채로 둔다: 장부 코어가 새 내역은 null로, 고치기는 그대로 두는 것으로 읽는다(null이면 지움).
- * 몫도 빠지면 빠진 채로 둔다(새 내역은 공용, 고치기는 그대로).
+ * 몫·지출 1건 합계 제외도 빠지면 빠진 채로 둔다(새 내역은 공용·합계에 넣음, 고치기는 그대로).
  * id는 받지 않는다(고치기는 경로의 id로 정한다)
  */
 export const transactionInputSchema = transactionColumnsSchema.pick(inputColumns).strict()
@@ -181,7 +185,7 @@ export type ApplyDraftsBody = z.infer<typeof applyDraftsSchema>
 
 /**
  * 반복 회차의 내용(날짜 제외): '이후 모두', 반복 고치기. 가맹점은 반복 항목 내용에 두지 않는다.
- * 몫은 담는다(빠지면 장부 코어가 그 회차의 몫을 그대로 둔다)
+ * 몫·지출 1건 합계 제외는 담는다(빠지면 장부 코어가 그 회차의 값을 그대로 둔다)
  */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true, merchant: true })
 
@@ -271,6 +275,11 @@ const importTransactionSchema = createSelectSchema(transactions, {
     .transform((v) => v ?? null),
   // 몫이 생기기 전 데이터에는 칸이 없다(= 공용)
   owner: ownerSchema.nullish().transform((v) => v ?? DEFAULT_OWNER),
+  // 지출 1건 합계 제외가 생기기 전 데이터에는 칸이 없다(= 합계에 넣음)
+  excludeFromTotal: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
   createdAt: z.string(),
   updatedAt: z.string(),
   deletedAt: z.string().nullable(),
@@ -289,6 +298,11 @@ const importRuleSchema = createSelectSchema(recurringRules, {
       categoryId: z.string(),
       // 몫이 생기기 전 데이터에는 칸이 없다(= 공용)
       owner: ownerSchema.nullish().transform((v) => v ?? DEFAULT_OWNER),
+      // 지출 1건 합계 제외가 생기기 전 데이터에는 칸이 없다(= 합계에 넣음)
+      excludeFromTotal: z
+        .boolean()
+        .nullish()
+        .transform((v) => v ?? false),
     }).omit({ ruleId: true }),
   ),
 })

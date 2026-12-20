@@ -2,6 +2,7 @@ import {
   endLabel,
   firstOccurrenceAfter,
   formatWon,
+  isExcluded,
   monthOf,
   patternOf,
   periodRangeLabel,
@@ -176,6 +177,7 @@ export function RecurringManager({
                           <span className="recurring-row-main">
                             <span className="recurring-name">{name}</span>
                             <OwnerTag owner={values.owner} />
+                            {isExcluded(values, categories) && <span className="tag">합계 제외</span>}
                             {ended && <span className="tag">끝남</span>}
                           </span>
                           <span className="recurring-row-sub">

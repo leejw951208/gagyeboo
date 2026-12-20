@@ -45,7 +45,9 @@ function isInput(value: unknown): value is TransactionInput {
     isTextOrNull(v.memo) &&
     (v.merchant === undefined || isTextOrNull(v.merchant)) &&
     // 몫 칸이 생기기 전에 넣은 내역은 몫이 없다(서버가 공용으로 만든다)
-    (v.owner === undefined || isOwner(v.owner))
+    (v.owner === undefined || isOwner(v.owner)) &&
+    // 합계 제외 칸이 생기기 전에 넣은 내역은 값이 없다(서버가 합계에 넣는 것으로 만든다)
+    (v.excludeFromTotal === undefined || typeof v.excludeFromTotal === 'boolean')
   )
 }
 

@@ -33,6 +33,7 @@ const tx = (over: Partial<Transaction> = {}): Transaction => ({
   memo: null,
   merchant: '스타벅스',
   owner: 'shared',
+  excludeFromTotal: false,
   recurringRuleId: null,
   occurrenceDate: null,
   createdAt: 'x',
@@ -80,6 +81,7 @@ describe('초안 카드 만들기', () => {
         paymentMethod: '신한카드',
         memo: '',
         owner: 'shared',
+        excludeFromTotal: false,
         error: null,
       },
       expect.objectContaining({ kind: 'create', checked: true, duplicate: false, categoryId: null, merchant: '이디야' }),
@@ -150,6 +152,7 @@ describe('저장', () => {
     paymentMethod: ' 신한카드 ',
     memo: '  ',
     owner: 'shared',
+    excludeFromTotal: false,
     error: null,
     ...over,
   })
@@ -189,7 +192,7 @@ describe('저장', () => {
 
   it('체크한 카드를 한 번에 저장할 본문으로: 만들기·휴지통·줄이기. 글자는 다듬고 빈칸은 null', () => {
     expect(
-      toApply([create(), create({ key: 'x', checked: false }), trashCard, reduceCard, notFound, unrecognized]),
+      toApply([create(), create({ key: 'x', checked: false }), trashCard, reduceCard, notFound, unrecognized], []),
     ).toEqual({
       create: [
         {
@@ -201,20 +204,39 @@ describe('저장', () => {
           memo: null,
           merchant: '스타벅스',
           owner: 'shared',
+          excludeFromTotal: false,
         },
       ],
       trash: ['t-trash'],
       reduce: [{ id: 't-reduce', newAmount: 8_000 }],
     })
-    expect(toApply([create({ merchant: '  ', paymentMethod: '', memo: ' 커피 ' })]).create[0]).toMatchObject({
+    expect(toApply([create({ merchant: '  ', paymentMethod: '', memo: ' 커피 ' })], []).create[0]).toMatchObject({
       merchant: null,
       paymentMethod: null,
       memo: '커피',
     })
     // 카드마다 고른 몫을 담는다
     expect(
-      toApply([create({ owner: 'jinwoo' }), create({ key: 'y', owner: 'iseo' })]).create.map((c) => c.owner),
+      toApply([create({ owner: 'jinwoo' }), create({ key: 'y', owner: 'iseo' })], []).create.map((c) => c.owner),
     ).toEqual(['jinwoo', 'iseo'])
+  })
+
+  it('지출 1건 합계 제외는 체크한 지출 카드만 켜고, 고른 분류가 이미 합계 제외거나 수입이면 끈다', () => {
+    const categories = [
+      { id: 'c-dining', excludeFromTotal: false },
+      { id: 'c-saving', excludeFromTotal: true },
+      { id: 'c-salary', excludeFromTotal: false },
+    ]
+    const body = toApply(
+      [
+        create({ key: 'a', excludeFromTotal: true }),
+        create({ key: 'b' }),
+        create({ key: 'c', categoryId: 'c-saving', excludeFromTotal: true }),
+        create({ key: 'd', type: 'income', categoryId: 'c-salary', excludeFromTotal: true }),
+      ],
+      categories,
+    )
+    expect(body.create.map((c) => c.excludeFromTotal)).toEqual([true, false, false, false])
   })
 
   it('체크한 저장 카드에 빠진 것이 있으면 그 카드에 알린다(금액 → 분류 → 날짜)', () => {

@@ -90,6 +90,7 @@ describe('장부 API', () => {
         memo: null,
         merchant: null,
         owner: 'shared',
+        excludeFromTotal: false,
         recurringRuleId: null,
         occurrenceDate: null,
         createdAt: tx.createdAt,
@@ -281,6 +282,43 @@ describe('장부 API', () => {
       }
       expect(await stored()).toBe('iseo')
       expect(await db.$count(transactions)).toBe(2)
+    })
+
+    it('지출 1건 합계 제외는 DB에 저장한다. 빠지면 false, 고치기 본문에 없으면 그대로, boolean이 아니면 400', async () => {
+      const dining = await categoryId('외식')
+      const tx = await addTransaction({ ...lunch(dining), excludeFromTotal: true })
+      expect(tx.excludeFromTotal).toBe(true)
+      const stored = async () =>
+        (
+          await db
+            .select({ excluded: transactions.excludeFromTotal })
+            .from(transactions)
+            .where(eq(transactions.id, tx.id))
+        )[0].excluded
+      expect(await stored()).toBe(true)
+      expect((await entries('2026-11'))[0].excludeFromTotal).toBe(true)
+      // 칸이 없는 화면(예전 화면)의 고치기는 건드리지 않는다
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), amount: 15_000 })
+        .expect(200)
+      expect(await stored()).toBe(true)
+      // 최근 달 합계(통계)는 월 요약과 같은 규칙: 지출이 아니라 합계 제외 지출로 센다
+      expect((await addTransaction(lunch(dining))).excludeFromTotal).toBe(false)
+      const months: MonthTotals[] = (await http().get('/api/stats/months').query({ end: '2026-11' }).expect(200)).body
+      expect(months.at(-1)).toEqual({ month: '2026-11', income: 0, expense: 12_000, excludedExpense: 15_000 })
+      await http()
+        .patch(`/api/transactions/${tx.id}`)
+        .send({ ...lunch(dining), excludeFromTotal: false })
+        .expect(200)
+      expect(await stored()).toBe(false)
+      for (const bad of ['yes', 1, null]) {
+        await fails(
+          http().post('/api/transactions').send({ ...lunch(dining), excludeFromTotal: bad }),
+          400,
+          '합계 제외 여부를 확인하세요.',
+        )
+      }
     })
 
     it('없는 내역은 고치거나 지우면 404, 휴지통 내역은 고치면 400·지우면 204', async () => {
@@ -904,6 +942,62 @@ describe('장부 API', () => {
       )
     })
 
+    it('반복 항목의 지출 1건 합계 제외: 만들기·이후 모두가 DB에 저장되고, 회차는 그 회차 날짜의 값을 따른다', async () => {
+      const food = await categoryId('식비')
+      const rent: TransactionInput = {
+        type: 'expense',
+        amount: 500_000,
+        date: '2026-10-05',
+        categoryId: food,
+        paymentMethod: null,
+        memo: '대신 낸 월세',
+      }
+      const created: RecurringRule = (
+        await http()
+          .post(rules())
+          .send({ frequency: 'monthly', endMonth: null, transaction: { ...rent, excludeFromTotal: true } })
+          .expect(201)
+      ).body
+      expect(created.values[0].excludeFromTotal).toBe(true)
+      const valueRows = async () =>
+        (
+          await db.execute(
+            sql`select "from"::text as "from", exclude_from_total as excluded from recurring_rule_values
+                where rule_id = ${created.id} order by "from"`,
+          )
+        ).rows
+      const occurrenceRows = async () =>
+        (
+          await db.execute(
+            sql`select occurrence_date::text as d, exclude_from_total as excluded from transactions
+                where recurring_rule_id = ${created.id} order by occurrence_date`,
+          )
+        ).rows
+      expect(await valueRows()).toEqual([{ from: '2026-10-05', excluded: true }])
+      expect(await occurrenceRows()).toEqual([
+        { d: '2026-10-05', excluded: true },
+        { d: '2026-11-05', excluded: true },
+      ])
+      const ofRent = async (month: string) => (await entries(month)).filter((e) => e.recurringRuleId === created.id)
+      expect(await ofRent('2026-12')).toEqual([expect.objectContaining({ planned: true, excludeFromTotal: true })])
+
+      // 이후 모두: 11월 회차부터 합계에 넣는다(10월은 그대로)
+      const { date: _date, ...rentContent } = rent
+      await http()
+        .put(rules(`/${created.id}/from/2026-11-05`))
+        .send({ ...rentContent, excludeFromTotal: false })
+        .expect(200)
+      expect(await valueRows()).toEqual([
+        { from: '2026-10-05', excluded: true },
+        { from: '2026-11-05', excluded: false },
+      ])
+      expect(await occurrenceRows()).toEqual([
+        { d: '2026-10-05', excluded: true },
+        { d: '2026-11-05', excluded: false },
+      ])
+      expect(await ofRent('2026-12')).toEqual([expect.objectContaining({ planned: true, excludeFromTotal: false })])
+    })
+
     it('삭제 미리보기와 삭제: 그 회차부터 끝나고 저장된 이후 내역은 휴지통으로', async () => {
       expect(
         (await http().get(rules(`/${rule.id}/occurrences/2026-10-25/delete-preview`)).expect(200)).body,
@@ -1059,6 +1153,7 @@ describe('장부 API', () => {
           memo: '월급',
           merchant: null,
           owner: 'shared',
+          excludeFromTotal: false,
           recurringRuleId: rule.id,
           occurrenceDate: '2026-12-25',
           createdAt: expect.any(String),

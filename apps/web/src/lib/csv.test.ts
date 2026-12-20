@@ -11,6 +11,7 @@ const base: Omit<Transaction, 'id' | 'amount' | 'date' | 'memo'> = {
   paymentMethod: null,
   merchant: null,
   owner: 'shared',
+  excludeFromTotal: false,
   createdAt: '',
   updatedAt: '',
   recurringRuleId: null,

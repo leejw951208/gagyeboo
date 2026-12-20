@@ -4,13 +4,14 @@ import {
   type DraftLookup,
   type DraftQuery,
   type DraftsApply,
+  type Category,
   type IsoDate,
   type Owner,
   type Transaction,
   type TransactionInput,
   type TransactionType,
 } from '@gagyeboo/shared/ledger'
-import { entryInputError } from './entryInput'
+import { entryExclude, entryInputError } from './entryInput'
 import type { ParsedMessage } from './smsParse'
 
 // 문자 붙여넣기 시트의 초안 카드(한 문자 = 한 카드). 해석 결과(smsParse)와 서버의 맞춰 보기 결과를 합쳐 만들고,
@@ -33,6 +34,8 @@ export interface CreateCard {
   memo: string
   /** 누구 몫. 이 기기에서 마지막으로 고른 몫으로 시작한다 */
   owner: Owner
+  /** 이 지출만 합계 제외로 체크했는지. 처음은 꺼짐 */
+  excludeFromTotal: boolean
   /** 저장하려 할 때 빠진 것 */
   error: string | null
 }
@@ -118,6 +121,7 @@ export function buildCards(
       paymentMethod: m.paymentMethod ?? '',
       memo: '',
       owner,
+      excludeFromTotal: false,
       error: null,
     }
   })
@@ -144,8 +148,14 @@ export function cardErrors(cards: readonly DraftCard[]): Map<string, string> {
 
 const textOrNull = (value: string) => (value.trim() === '' ? null : value.trim())
 
-/** 체크한 카드를 한 번에 저장할 본문으로. 빠진 것이 없는지는 cardErrors로 먼저 본다 */
-export function toApply(cards: readonly DraftCard[]): DraftsApply {
+/**
+ * 체크한 카드를 한 번에 저장할 본문으로. 빠진 것이 없는지는 cardErrors로 먼저 본다.
+ * categories는 지출 1건 합계 제외 값을 정할 때 본다(고른 분류가 이미 합계 제외면 끈 채로, entryExclude)
+ */
+export function toApply(
+  cards: readonly DraftCard[],
+  categories: readonly Pick<Category, 'id' | 'excludeFromTotal'>[],
+): DraftsApply {
   const body: DraftsApply = { create: [], trash: [], reduce: [] }
   for (const card of cards) {
     if (!saves(card)) continue
@@ -159,6 +169,11 @@ export function toApply(cards: readonly DraftCard[]): DraftsApply {
         memo: textOrNull(card.memo),
         merchant: textOrNull(card.merchant),
         owner: card.owner,
+        excludeFromTotal: entryExclude(
+          card.type,
+          card.excludeFromTotal,
+          categories.find((c) => c.id === card.categoryId),
+        ),
       }
       body.create.push(input)
     } else if (card.kind === 'cancel' && card.original) {

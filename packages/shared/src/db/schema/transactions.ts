@@ -1,4 +1,4 @@
-import { date, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, date, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { DEFAULT_OWNER, OWNERS } from '../../ledger/owner.js'
 import { categories, transactionType } from './categories.js'
 
@@ -28,6 +28,8 @@ export const transactions = pgTable(
     merchant: text(),
     /** 누구 몫. 이미 있던 내역은 공용으로 채워진다 */
     owner: transactionOwner().notNull().default(DEFAULT_OWNER),
+    /** 이 지출만 지출 합계에서 뺀다(분류의 합계 제외와 따로). 수입은 늘 false, 이미 있던 내역은 false로 채워진다 */
+    excludeFromTotal: boolean('exclude_from_total').notNull().default(false),
     recurringRuleId: uuid('recurring_rule_id'),
     /** 몇 번째 회차인지를 그 회차의 원래 날짜로 적는다 */
     occurrenceDate: date('occurrence_date', { mode: 'string' }),

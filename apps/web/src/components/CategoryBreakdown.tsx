@@ -44,7 +44,7 @@ function LimitLine({ status }: { status: LimitStatus }) {
   )
 }
 
-/** 접힌 목록의 한 줄: 뱃지·이름·비율·금액. 합계에서 뺀 분류는 비율 대신 '합계 제외'. 한도 문구는 80% 이상일 때만 받는다 */
+/** 접힌 목록의 한 줄: 뱃지·이름·비율·금액. 합계에서 뺀 줄은 비율 대신 '합계 제외'. 한도 문구는 80% 이상일 때만 받는다 */
 function ShareLine({
   row,
   excluded,
@@ -104,7 +104,8 @@ function ShareRow({
 
 /**
  * 분류별 지출. 처음에는 접어서 분류 색으로 나눈 누적 막대 한 줄과 많이 쓴 분류 3개(한도 80% 이상 분류 포함)만 보이고,
- * '분류 N개 모두 보기'로 펼치면 줄마다 막대(가장 많이 쓴 분류 기준)와 한도 문구, 합계에서 뺀 분류까지 보인다.
+ * '분류 N개 모두 보기'로 펼치면 줄마다 막대(가장 많이 쓴 분류 기준)와 한도 문구, 합계에서 뺀 기록까지 보인다.
+ * 합계에서 뺀 기록은 분류별로 모으고, 그 분류의 지출 일부만 합계 제외면 같은 분류가 위 목록에도 있다.
  * 펼친 상태는 기억하지 않는다
  */
 export function CategoryBreakdown({ month, transactions, categories }: Props) {
@@ -123,7 +124,11 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
   const limits = new Map(
     monthLimitStatuses([...categories.values()], transactions, month).map((s) => [s.categoryId, s]),
   )
-  const summary = summaryRows(counted, excluded, limits)
+  // 합계에서 뺀 줄의 한도: 분류가 합계 제외인 줄만. 지출 1건 합계 제외 줄(예: 식비)은 그 분류 한도에 세지 않는다
+  const excludedLimits = new Map(
+    [...limits].filter(([categoryId]) => categories.get(categoryId)?.excludeFromTotal === true),
+  )
+  const summary = summaryRows(counted, excluded, limits, excludedLimits)
   const toggle = summary.hasMore && (
     <button
       type="button"
@@ -157,7 +162,7 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
                 row={row}
                 excluded={isExcluded}
                 category={categories.get(row.categoryId)}
-                limit={shownLimit(limits.get(row.categoryId))}
+                limit={shownLimit((isExcluded ? excludedLimits : limits).get(row.categoryId))}
               />
             ))}
           </ul>
@@ -185,10 +190,10 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
       )}
       {excluded.length > 0 && (
         <div className="excluded">
-          <h4>지출 합계에서 뺀 분류</h4>
+          <h4>지출 합계에서 뺀 기록</h4>
           <ul>
             {excluded.map((row) => {
-              const limit = limits.get(row.categoryId)
+              const limit = excludedLimits.get(row.categoryId)
               return (
                 <li key={row.categoryId} data-limit={limit ? limitLevel(limit) : undefined}>
                   <span className="excluded-name">

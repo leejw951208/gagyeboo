@@ -146,12 +146,17 @@ export function RecurringFields({
                   </option>
                 ))}
               </select>
-              {frequency === 'monthly' && endYear !== null && (
+              {frequency === 'monthly' && (
+                // 연도를 고르기 전에도 월 칸을 보여 월까지 정할 수 있다는 걸 알린다. 연도를 고르면 켜진다
                 <select
                   aria-label="종료 월"
-                  value={endMonthNumber ?? minMonth}
-                  onChange={(e) => onEndMonthChange(`${endYear}-${pad2(Number(e.target.value))}`)}
+                  value={endMonthNumber ?? ''}
+                  disabled={endYear === null}
+                  onChange={(e) => {
+                    if (endYear !== null) onEndMonthChange(`${endYear}-${pad2(Number(e.target.value))}`)
+                  }}
                 >
+                  {endYear === null && <option value="">월</option>}
                   {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
                     <option key={month} value={month} disabled={endYear === minYear && month < minMonth}>
                       {month}월

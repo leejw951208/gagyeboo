@@ -3113,6 +3113,12 @@ button:disabled {
   font-size: 16px;
 }
 
+/* 종료 연도를 고르기 전의 월 칸: 자리만 보이고 누를 수 없다 */
+.recurring-end select:disabled {
+  background: var(--rule-soft);
+  color: var(--ink-soft);
+}
+
 .recurring-note {
   color: var(--ink-soft);
   font-size: 13px;

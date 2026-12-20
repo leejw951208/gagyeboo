@@ -1,5 +1,6 @@
 import { formatWon, type Totals } from '@gagyeboo/shared/ledger'
 import type { OwnerTotal } from '../lib/ownerTotals'
+import { expenseWithPlanned } from '../lib/plannedTotal'
 
 interface Props {
   totals: Totals
@@ -34,6 +35,7 @@ function plannedNote(planned: Totals): string | null {
 
 export function MonthSummary({ totals, previous, planned, excludedNames, ownerTotals }: Props) {
   const note = plannedNote(planned)
+  const withPlanned = expenseWithPlanned(totals, planned)
   return (
     <section className="summary" aria-label="이번 달 합계">
       <dl className="ledger-sum">
@@ -45,6 +47,13 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
           <dt>지출</dt>
           <dd className="amount">{formatWon(totals.expense)}</dd>
         </div>
+        {withPlanned !== null && (
+          // 지금까지 쓴 지출 + 앞으로 나갈 예정 반복 지출. 남은 돈 계산에는 넣지 않아 지출 아래 옅은 줄로 둔다
+          <div className="sum-row sum-sub">
+            <dt>예정 포함 지출</dt>
+            <dd className="amount">{formatWon(withPlanned)}</dd>
+          </div>
+        )}
         <div className="sum-row sum-total">
           <dt>남은 돈</dt>
           <dd className={`amount${totals.remaining < 0 ? ' negative' : ''}`}>

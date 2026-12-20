@@ -100,7 +100,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 | 문자 붙여넣기 | `POST /api/transactions/lookup`(본문 `{ items }` 1~50건, 초안마다 해석 결과 `{ type, amount, date, merchant, cancel }`만 받는다. 읽기만 해서 200이고 변경 알림을 보내지 않는다. 초안 순서대로 `{ suggestedCategoryId, duplicates, original }`), `POST /api/transactions/apply`(본문 `{ create, trash, reduce }`로 새 내역 만들기·원래 내역 휴지통·금액 줄이기를 한 트랜잭션으로, 201로 만든 내역. 하나라도 틀리면 아무것도 바꾸지 않음) |
 | 반복 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 반복 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `POST .../occurrences/:date/skip`(그 회차만 건너뜀: 휴지통으로 보내고 반복은 이어 감, 200으로 건너뛴 내역), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
-| 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations` |
+| 분배 | `GET /api/allocations/:month`, `POST /api/allocations/start`, `PUT /api/allocations/:month` |
 | 통계 | `GET /api/stats/months?end=YYYY-MM`(보는 달과 그 앞 5개월의 달별 `{ month, income, expense, excludedExpense }`, 오래된 달부터. 월 요약과 같은 규칙으로 예정·휴지통은 빼고 셈) |
 | 옛 기록 가져오기 | `POST /api/import`(브라우저 저장소에 있던 장부 전체. 서버 장부에 내역·반복·분배가 없을 때만 받고 아니면 409, 분류까지 통째로 바꾸며 모든 id를 새 uuid로 바꾼다) |
 | 변경 알림 | `GET /api/events` (SSE) |

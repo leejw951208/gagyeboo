@@ -128,10 +128,11 @@ export function useStartAllocation() {
   return useLedgerMutation((today: IsoDate) => ledger.startAllocation(today))
 }
 
-/** 이번 달부터 적용할 분배(다섯 줄) 저장 */
+/** 그 달(이번 달·앞으로의 달)부터 적용할 분배(다섯 줄) 저장 */
 export function useSaveAllocation() {
-  return useLedgerMutation(({ lines, today }: { lines: AllocationLine[]; today: IsoDate }) =>
-    ledger.saveAllocation(lines, today),
+  return useLedgerMutation(
+    ({ month, lines, today }: { month: YearMonth; lines: AllocationLine[]; today: IsoDate }) =>
+      ledger.saveAllocation(month, lines, today),
   )
 }
 

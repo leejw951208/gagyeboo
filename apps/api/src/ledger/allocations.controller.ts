@@ -24,9 +24,15 @@ export class AllocationsController {
     return this.ledger.run((l) => l.startAllocation(this.clock.today()))
   }
 
-  /** 이번 달부터 적용할 분배를 저장한다. 같은 달에 다시 저장하면 덮어쓴다 */
-  @Put()
-  save(@Body(new ZodValidationPipe(saveAllocationSchema)) body: SaveAllocationBody) {
-    return this.ledger.run((l) => l.saveAllocation(body.lines, this.clock.today()))
+  /**
+   * 그 달(이번 달이나 앞으로의 달)부터 적용할 분배를 저장한다. 같은 달에 다시 저장하면 덮어쓴다.
+   * 따로 정해 둔 뒤 달은 그대로고, 지난달은 400
+   */
+  @Put(':month')
+  save(
+    @Param('month', new ZodValidationPipe(yearMonthSchema)) month: string,
+    @Body(new ZodValidationPipe(saveAllocationSchema)) body: SaveAllocationBody,
+  ) {
+    return this.ledger.run((l) => l.saveAllocation(month, body.lines, this.clock.today()))
   }
 }

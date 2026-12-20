@@ -176,10 +176,10 @@ const writes: Case[] = [
   ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
-    '분배 저장(다섯 줄)',
-    (l) => l.saveAllocation(ALLOCATION_LINES_INPUT, today),
+    '분배 저장(그 달, 다섯 줄)',
+    (l) => l.saveAllocation('2027-01', ALLOCATION_LINES_INPUT, today),
     'PUT',
-    '/api/allocations',
+    '/api/allocations/2027-01',
     { lines: ALLOCATION_LINES_INPUT },
   ],
 ]

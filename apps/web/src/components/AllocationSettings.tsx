@@ -4,16 +4,20 @@ import {
   formatNumber,
   formatWon,
   isOwner,
+  monthLabel,
   parseAmountInput,
   type Allocation,
   type AllocationLine,
   type AllocationLineKey,
   type IsoDate,
+  type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useSaveAllocation } from '../data/queries'
 
 interface Props {
+  /** 보고 있는 달. 저장하면 이 달부터 적용된다 */
+  month: YearMonth
   /** 보고 있는 달의 분배 */
   allocation: Allocation
   /** 지난달이면 읽기 전용 */
@@ -30,10 +34,10 @@ const snapshot = (lines: readonly AllocationLine[]) => JSON.stringify(lines.map(
 
 /**
  * 분배 설정: 공용·진우·이서·고정·저축·투자 다섯 줄의 계획 금액과, 공용·진우·이서 줄의 하루 금액 보기를 고친다.
- * 줄 이름은 정해져 있고 더하거나 지우지 않는다. 모든 변경은 임시로 두었다가 `저장` 한 번에 이번 달부터 적용한다.
- * 지난달 분배는 그대로 남는다.
+ * 줄 이름은 정해져 있고 더하거나 지우지 않는다. 모든 변경은 임시로 두었다가 `저장` 한 번에 보고 있는 달부터 적용한다.
+ * 따로 정해 둔 뒤 달과 지난달 분배는 그대로 남는다.
  */
-export function AllocationSettings({ allocation, readOnly, today, onClose }: Props) {
+export function AllocationSettings({ month, allocation, readOnly, today, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const ids = useId()
   const save = useSaveAllocation()
@@ -74,7 +78,7 @@ export function AllocationSettings({ allocation, readOnly, today, onClose }: Pro
   function submit() {
     if (save.isPending) return
     save.mutate(
-      { lines: lines.map(toInput), today },
+      { month, lines: lines.map(toInput), today },
       { onSuccess: close, onError: (err) => setError(err.message) },
     )
   }
@@ -97,7 +101,7 @@ export function AllocationSettings({ allocation, readOnly, today, onClose }: Pro
     >
       <div className="sheet-body">
         <header className="sheet-head">
-          <h2 id={`${ids}-title`}>분배 설정</h2>
+          <h2 id={`${ids}-title`}>{monthLabel(month)} 분배 설정</h2>
           <button type="button" className="text-button" onClick={requestClose}>
             닫기
           </button>
@@ -189,7 +193,9 @@ export function AllocationSettings({ allocation, readOnly, today, onClose }: Pro
             </div>
           ) : (
             <>
-              <p className="alloc-apply-note">이번 달부터 적용돼요. 지난달 분배는 그대로예요.</p>
+              <p className="alloc-apply-note">
+                {monthLabel(month)}부터 적용돼요. 따로 정해 둔 뒤 달은 그대로예요.
+              </p>
               <p className="inline-error" role="alert">
                 {error}
               </p>

@@ -1547,18 +1547,60 @@ describe('분배', () => {
   it('같은 달 다시 저장하면 덮어쓰고, 다음 달 저장은 지난달을 남긴다', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
-    await ledger.saveAllocation(lines(1_000_000), today)
-    const saved = await ledger.saveAllocation(lines(1_000_000, 0, 0, 810_000, 500_000), today)
+    await ledger.saveAllocation('2026-11', lines(1_000_000), today)
+    const saved = await ledger.saveAllocation('2026-11', lines(1_000_000, 0, 0, 810_000, 500_000), today)
     expect(store.state!.allocations).toHaveLength(1)
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
     expect(saved.lines[3]).toEqual({ line: 'fixed', amount: 810_000 })
     expect(saved.lines[4]).toEqual({ line: 'saving', amount: 500_000 })
 
-    const dec = await ledger.saveAllocation(lines(500_000, 700_000, 500_000, 810_000, 1_500_000), '2026-12-03')
+    const dec = await ledger.saveAllocation(
+      '2026-12',
+      lines(500_000, 700_000, 500_000, 810_000, 1_500_000),
+      '2026-12-03',
+    )
     expect(dec.from).toBe('2026-12')
     expect((await ledger.allocationFor('2026-11')).allocation).toEqual(saved)
     expect((await ledger.allocationFor('2026-12')).allocation).toEqual(dec)
     expect((await ledger.allocationFor('2027-03')).allocation).toEqual(dec)
+  })
+
+  it('앞으로의 달에 저장하면 그 달부터 적용되고, 그 전 달은 그대로다', async () => {
+    const ledger = make()
+    const started = await ledger.startAllocation(today)
+    const jan = await ledger.saveAllocation('2027-01', lines(700_000, 300_000), today)
+    expect(jan.from).toBe('2027-01')
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(started)
+    expect((await ledger.allocationFor('2026-12')).allocation).toEqual(started)
+    expect((await ledger.allocationFor('2027-01')).allocation).toEqual(jan)
+    expect((await ledger.allocationFor('2027-03')).allocation).toEqual(jan)
+  })
+
+  it('앞 달을 저장해도 따로 정해 둔 뒤 달은 그대로고, 따로 정하지 않은 달은 앞 달을 이어받는다', async () => {
+    const ledger = make()
+    await ledger.startAllocation(today)
+    const jan = await ledger.saveAllocation('2027-01', lines(700_000), today)
+    const nov = await ledger.saveAllocation('2026-11', lines(1_000_000), today)
+    const mar = await ledger.saveAllocation('2027-03', lines(300_000), today)
+    const dec = await ledger.saveAllocation('2026-12', lines(900_000), today)
+    // 저장한 순서와 상관없이 달 순서로 둔다
+    expect(store.state!.allocations.map((a) => a.from)).toEqual(['2026-11', '2026-12', '2027-01', '2027-03'])
+    expect((await ledger.allocationFor('2026-11')).allocation).toEqual(nov)
+    expect((await ledger.allocationFor('2026-12')).allocation).toEqual(dec)
+    expect((await ledger.allocationFor('2027-01')).allocation).toEqual(jan)
+    expect((await ledger.allocationFor('2027-02')).allocation).toEqual(jan)
+    expect((await ledger.allocationFor('2027-03')).allocation).toEqual(mar)
+  })
+
+  it('지난달 분배는 저장하지 않는다', async () => {
+    const ledger = make()
+    await ledger.startAllocation(today)
+    const before = copy(store.state)
+    await expect(ledger.saveAllocation('2026-10', lines(1_000_000), today)).rejects.toMatchObject({
+      message: '지난달 분배는 바꿀 수 없어요.',
+      kind: 'invalid',
+    })
+    expect(store.state).toEqual(before)
   })
 
   it('시작 전 달은 분배가 없다', async () => {
@@ -1572,6 +1614,7 @@ describe('분배', () => {
     const ledger = make()
     await ledger.startAllocation(today)
     const saved = await ledger.saveAllocation(
+      '2026-11',
       [
         { line: 'saving', amount: 5, daily: false },
         { line: 'fixed', amount: 4, daily: false },
@@ -1620,7 +1663,7 @@ describe('분배', () => {
       [[shared, jinwoo, iseo, fixed, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],
     ]
     for (const [next, message] of cases) {
-      await expect(ledger.saveAllocation(next as AllocationLine[], today), message).rejects.toThrow(message)
+      await expect(ledger.saveAllocation('2026-11', next as AllocationLine[], today), message).rejects.toThrow(message)
     }
     expect(store.state).toEqual(before)
   })
@@ -1628,7 +1671,7 @@ describe('분배', () => {
   it('분류를 지워도 분배는 그대로다(분배는 분류를 갖지 않는다)', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
-    const saved = await ledger.saveAllocation(lines(1, 2, 3, 4, 5), today)
+    const saved = await ledger.saveAllocation('2026-11', lines(1, 2, 3, 4, 5), today)
     await ledger.createTransaction({
       type: 'expense',
       amount: 9000,
@@ -1705,6 +1748,7 @@ describe('옛 기록 가져오기', () => {
     // 분배: 10월에 시작하고 11월에 공용·저축·투자 계획을 적었다
     const started = await local.startAllocation('2026-10-15')
     await local.saveAllocation(
+      '2026-11',
       started.lines.map((l) =>
         l.line === 'shared' ? { ...l, amount: 1_200_000 } : l.line === 'saving' ? { ...l, amount: 500_000 } : l,
       ),

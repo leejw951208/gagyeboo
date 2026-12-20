@@ -605,6 +605,7 @@ export default function App() {
 
       {allocating && monthAllocation && (
         <AllocationSettings
+          month={month}
           allocation={monthAllocation}
           readOnly={month < currentMonth}
           today={today}

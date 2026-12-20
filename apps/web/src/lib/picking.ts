@@ -1,11 +1,11 @@
-import type { MonthEntry } from '@gagyeboo/shared/ledger'
+import { isVirtualEntry, type MonthEntry } from '@gagyeboo/shared/ledger'
 import { isPendingEntry } from './pending'
 
-// 내역 목록에서 여러 건을 골라 지우기. 예정(날짜가 오기 전의 반복 회차)과 보내기 전 내역(보낼 줄)은
-// 서버에 저장된 내역이 아니라 고를 수 없다
+// 내역 목록에서 여러 건을 골라 지우기. 계산한 예정 회차(아직 저장되지 않은 반복 회차)와 보내기 전 내역(보낼 줄)은
+// 서버에 저장된 내역이 아니라 고를 수 없다. 날짜가 오기 전이라 예정인 저장된 내역(직접 적은 것, 미리 고친 회차)은 고를 수 있다
 
 /** 고를 수 있는 내역: 서버에 저장된 것 */
-export const isPickable = (entry: MonthEntry) => !entry.planned && !isPendingEntry(entry)
+export const isPickable = (entry: MonthEntry) => !isVirtualEntry(entry) && !isPendingEntry(entry)
 
 /** 고르기를 시작할 수 있는지: 고를 수 있는 내역이 하나라도 있으면 */
 export function canPick(entries: readonly MonthEntry[]): boolean {

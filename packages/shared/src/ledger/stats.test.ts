@@ -136,6 +136,16 @@ describe('고정·변동 지출(fixedVariable)', () => {
     })
   })
 
+  it('직접 적은 예정 지출(날짜가 오기 전)은 고정·변동·예정 고정 어디에도 넣지 않는다', () => {
+    const entries = [
+      entry('2026-12-02', 12_000),
+      entry('2026-12-25', 35_800, { planned: true }),
+      // 반복 항목이 지워져 연결만 남은 예정 내역도 예정 고정이 아니다
+      entry('2026-12-26', 9_000, { recurringRuleId: 'deleted-rule', planned: true }),
+    ]
+    expect(fixedVariable(entries, live, categories)).toEqual({ fixed: 0, variable: 12_000, plannedFixed: 0 })
+  })
+
   it('수입과 합계 제외 분류(저축 등)는 고정·변동·예정 어디에도 넣지 않는다', () => {
     const entries = [
       entry('2026-12-01', 1_000_000, { categoryId: 'saving', recurringRuleId: 'rent' }),

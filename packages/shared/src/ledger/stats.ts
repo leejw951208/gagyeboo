@@ -3,7 +3,7 @@ import { isExcluded, type CategoryMap } from './ledger.js'
 import type { MonthEntry, MonthTotals } from './types.js'
 
 // 통계 탭(docs/superpowers/specs/2026-12-04-stats-design.md).
-// 세는 지출은 월 요약과 같다: 합계 제외 분류는 빼고, 예정(날짜가 오기 전의 반복 회차)도 뺀다.
+// 세는 지출은 월 요약과 같다: 합계 제외는 빼고, 예정(날짜가 오늘보다 뒤인 내역)도 뺀다.
 // 최근 6개월은 서버가 장부 코어(monthTotals)로 세고, 고정·변동과 살림 습관은 화면이 이미 받은 그달 내역으로 센다
 
 /** 통계 탭의 최근 몇 개월. 서버(GET /api/stats/months)가 이만큼 준다 */
@@ -30,7 +30,7 @@ export interface FixedVariable {
   fixed: number
   /** 그 밖의 기록된 지출. 반복 항목이 지워져 연결만 남은 내역도 여기 */
   variable: number
-  /** 이 달에 남은 예정 반복 지출(아직 기록되지 않음) */
+  /** 이 달에 남은 예정 반복 지출(지금 있는 반복의 날짜가 오기 전 회차. 직접 적은 예정 지출은 넣지 않는다) */
   plannedFixed: number
 }
 
@@ -49,9 +49,11 @@ export function fixedVariable(
   let plannedFixed = 0
   for (const e of entries) {
     if (e.type !== 'expense' || isExcluded(e, categories)) continue
-    // 예정은 지금 있는 반복의 회차만 붙는 표시다(markPlanned)
-    if (e.planned) plannedFixed += e.amount
-    else if (e.recurringRuleId !== null && ruleIds.has(e.recurringRuleId)) fixed += e.amount
+    // 예정(날짜가 오기 전)은 고정·변동에 넣지 않고, 지금 있는 반복의 회차만 예정 고정 지출로 센다.
+    // 직접 적은 예정 지출은 날짜가 되면 변동으로 들어간다
+    if (e.planned) {
+      if (e.recurringRuleId !== null && ruleIds.has(e.recurringRuleId)) plannedFixed += e.amount
+    } else if (e.recurringRuleId !== null && ruleIds.has(e.recurringRuleId)) fixed += e.amount
     else variable += e.amount
   }
   return { fixed, variable, plannedFixed }

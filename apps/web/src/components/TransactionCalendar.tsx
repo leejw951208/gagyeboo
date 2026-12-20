@@ -17,7 +17,7 @@ import { TransactionList } from './TransactionList'
 interface Props {
   month: YearMonth
   today: IsoDate
-  /** 그 달 내역. 예정 반복 회차와 보내기 전 내역(합계에 넣지 않는다)도 함께 온다 */
+  /** 그 달 내역. 예정(날짜가 오늘보다 뒤)과 보내기 전 내역(합계에 넣지 않는다)도 함께 온다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
   /** 지금 있는 반복 항목 id(목록의 '반복' 표시) */
@@ -60,7 +60,7 @@ function describe(
 
 /**
  * 내역 달력 보기. 필터가 걸려 있으면 거른 내역만 받는다(칸 금액·그날 내역 모두). 칸마다 그날 수입(파랑)·지출(빨강)·합계 제외 지출(회색, 저축·투자 등)을
- * 줄여 적고, 예정 반복은 흐리게. 합계 규칙은 목록의 일별 합계와 같다(보내기 전 내역은 금액에 넣지 않고 점으로만 표시).
+ * 줄여 적고, 예정(날짜가 오늘보다 뒤)은 흐리게. 합계 규칙은 목록의 일별 합계와 같다(보내기 전 내역은 금액에 넣지 않고 점으로만 표시).
  * 날짜를 누르면 아래에 그날 내역과 '+ 이 날 기록'.
  */
 export function TransactionCalendar({

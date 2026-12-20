@@ -9,7 +9,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { CategoryBreakdown } from './CategoryBreakdown'
-import { MonthTrend } from './MonthTrend'
+import { MonthTrend, TrendLegend } from './MonthTrend'
 
 interface Props {
   month: YearMonth
@@ -103,6 +103,7 @@ function Habits({ month, today, entries, categories }: Omit<Props, 'ruleIds'>) {
 
 /**
  * 통계 탭: 위에서부터 분류별 지출 · 최근 6개월 · 고정·변동 지출 · 살림 습관. 모두 보고 있는 달 기준이다.
+ * 넓은 화면 오른쪽 열에서 스크롤 없이 네 블록이 다 보이게 짧게 쌓는다(분류별 지출은 접어 둠)
  * 세는 지출은 월 요약과 같다(합계 제외 분류·예정·휴지통 제외)
  */
 export function StatsPanel({ month, today, entries, categories, ruleIds }: Props) {
@@ -117,9 +118,12 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
         <CategoryBreakdown month={month} transactions={recorded} categories={categories} />
       </section>
       <section className="stats-block" aria-labelledby="h-stats-trend">
-        <h3 id="h-stats-trend" className="stats-title">
-          최근 6개월
-        </h3>
+        <div className="stats-head">
+          <h3 id="h-stats-trend" className="stats-title">
+            최근 6개월
+          </h3>
+          <TrendLegend />
+        </div>
         <MonthTrend month={month} today={today} />
       </section>
       <section className="stats-block" aria-labelledby="h-stats-split">

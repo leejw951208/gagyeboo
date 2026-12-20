@@ -10,6 +10,8 @@ import {
   type Transaction,
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
+import { useState } from 'react'
+import { shownLimit, summaryRows } from '../lib/categorySummary'
 import { CategoryBadge } from './CategoryBadge'
 
 interface Props {
@@ -42,7 +44,32 @@ function LimitLine({ status }: { status: LimitStatus }) {
   )
 }
 
+/** 접힌 목록의 한 줄: 뱃지·이름·비율·금액. 합계에서 뺀 분류는 비율 대신 '합계 제외'. 한도 문구는 80% 이상일 때만 받는다 */
+function ShareLine({
+  row,
+  excluded,
+  category,
+  limit,
+}: {
+  row: CategoryShare
+  excluded: boolean
+  category?: Category
+  limit?: LimitStatus
+}) {
+  return (
+    <li className="share-line" data-limit={limit ? limitLevel(limit) : undefined}>
+      <CategoryBadge category={category} size="sm" />
+      <span className="share-name">{row.name}</span>
+      <span className="share-pct">{excluded ? '합계 제외' : percent(row.share)}</span>
+      <span className="share-amount amount">{formatWon(row.amount)}</span>
+      {limit && <LimitLine status={limit} />}
+    </li>
+  )
+}
+
 /** 막대는 분류 색으로 칠한다. 분류를 찾지 못하면 회색 */
+const barColor = (category?: Category) => (category ? categoryStyle(category).color : 'gray')
+
 function ShareRow({
   row,
   max,
@@ -54,7 +81,7 @@ function ShareRow({
   category?: Category
   limit?: LimitStatus
 }) {
-  const color = category ? categoryStyle(category).color : 'gray'
+  const color = barColor(category)
   return (
     <li className="share" data-limit={limit ? limitLevel(limit) : undefined}>
       <CategoryBadge category={category} />
@@ -75,8 +102,13 @@ function ShareRow({
   )
 }
 
-/** 분류별 지출. 막대 길이는 가장 많이 쓴 분류를 기준으로 한다. 한도가 있는 분류는 줄 아래에 한도 대비 남은·넘은 금액 */
+/**
+ * 분류별 지출. 처음에는 접어서 분류 색으로 나눈 누적 막대 한 줄과 많이 쓴 분류 3개(한도 80% 이상 분류 포함)만 보이고,
+ * '분류 N개 모두 보기'로 펼치면 줄마다 막대(가장 많이 쓴 분류 기준)와 한도 문구, 합계에서 뺀 분류까지 보인다.
+ * 펼친 상태는 기억하지 않는다
+ */
 export function CategoryBreakdown({ month, transactions, categories }: Props) {
+  const [expanded, setExpanded] = useState(false)
   const { counted, excluded } = expenseByCategory(transactions, categories)
 
   if (counted.length === 0 && excluded.length === 0) {
@@ -91,6 +123,50 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
   const limits = new Map(
     monthLimitStatuses([...categories.values()], transactions, month).map((s) => [s.categoryId, s]),
   )
+  const summary = summaryRows(counted, excluded, limits)
+  const toggle = summary.hasMore && (
+    <button
+      type="button"
+      className="text-button share-more"
+      aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}
+    >
+      {expanded ? '접기' : `분류 ${summary.total}개 모두 보기`}
+    </button>
+  )
+
+  if (!expanded || !summary.hasMore) {
+    return (
+      <>
+        {counted.length > 0 && (
+          <div className="share-stack" aria-hidden="true">
+            {counted.map((row) => (
+              <span
+                key={row.categoryId}
+                data-cat-color={barColor(categories.get(row.categoryId))}
+                style={{ flexGrow: row.amount }}
+              />
+            ))}
+          </div>
+        )}
+        {summary.rows.length > 0 && (
+          <ul className="share-compact">
+            {summary.rows.map(({ row, excluded: isExcluded }) => (
+              <ShareLine
+                key={row.categoryId}
+                row={row}
+                excluded={isExcluded}
+                category={categories.get(row.categoryId)}
+                limit={shownLimit(limits.get(row.categoryId))}
+              />
+            ))}
+          </ul>
+        )}
+        {toggle}
+      </>
+    )
+  }
+
   const max = counted[0]?.amount ?? 0
   return (
     <>
@@ -127,6 +203,7 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
           </ul>
         </div>
       )}
+      {toggle}
     </>
   )
 }

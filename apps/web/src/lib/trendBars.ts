@@ -9,7 +9,7 @@ import { shortWon, type MonthTotals, type YearMonth } from '@gagyeboo/shared/led
 //   (그 금액은 옆 막대 끝에 조금 걸치지만, 막대 위에 그리고 글자 둘레를 바탕색으로 둘러 읽힌다)
 
 /** 가장 큰 금액의 막대 높이 */
-export const PLOT_HEIGHT = 112
+export const PLOT_HEIGHT = 60
 /** 금액 글자 한 줄의 높이 */
 export const LABEL_LINE = 14
 /** 막대 끝과 금액 사이 */

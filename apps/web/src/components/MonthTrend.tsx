@@ -23,6 +23,20 @@ function Bar({ bar, kind }: { bar: TrendBar | null; kind: 'expense' | 'income' }
   )
 }
 
+/** 지출(빨강)·수입(파랑) 범례. 통계 탭이 '최근 6개월' 제목 줄 오른쪽에 둔다 */
+export function TrendLegend() {
+  return (
+    <div className="trend-legend" aria-hidden="true">
+      <span className="trend-key" data-kind="expense">
+        지출
+      </span>
+      <span className="trend-key" data-kind="income">
+        수입
+      </span>
+    </div>
+  )
+}
+
 /**
  * 최근 6개월: 보고 있는 달과 그 앞 5개월의 지출(빨강)·수입(파랑) 막대. 보고 있는 달은 진하게, 나머지는 옅게.
  * 그래프는 화면 낭독기에 숨기고 같은 값을 표로 읽어 준다
@@ -45,14 +59,6 @@ export function MonthTrend({ month, today }: Props) {
   return (
     // 달을 바꾸는 동안에는 앞 그래프를 흐리게 둔다
     <div className="trend" data-stale={query.isPlaceholderData}>
-      <div className="trend-legend" aria-hidden="true">
-        <span className="trend-key" data-kind="expense">
-          지출
-        </span>
-        <span className="trend-key" data-kind="income">
-          수입
-        </span>
-      </div>
       <div className="trend-chart" aria-hidden="true">
         {trendColumns(months, month).map((column) => (
           <div key={column.month} className="trend-month" data-current={column.current}>

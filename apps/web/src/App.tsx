@@ -36,6 +36,7 @@ import { TrashNotice } from './components/TrashNotice'
 import { TrashSheet } from './components/TrashSheet'
 import { BellIcon, CalendarIcon, ListIcon, SearchIcon } from './components/icons'
 import { browserStorage } from './data/moveLocal'
+import { readSidePanel, writeSidePanel, type SidePanel } from './data/sidePanel'
 import {
   useAllocation,
   useCategories,
@@ -78,6 +79,8 @@ export default function App() {
   const currentMonth = monthOf(today)
   const [month, setMonth] = useState<YearMonth>(currentMonth)
   const [panel, setPanel] = useState<Panel>('list')
+  // 넓은 화면 오른쪽 열에서 보는 칸(분배·통계). 마지막으로 고른 쪽을 이 기기에 기억한다
+  const [sidePanel, setSidePanel] = useState<SidePanel>(() => readSidePanel(browserStorage()))
   // 내역 보기 방식. 앱을 열 때마다 달력으로 시작한다
   const [listView, setListView] = useState<'list' | 'calendar'>('calendar')
   // 달력에서 고르거나 방금 저장한 날. 없거나 다른 달이면 이번 달은 오늘, 지난·다음 달은 1일
@@ -200,6 +203,11 @@ export default function App() {
   function openEntry(entry: MonthEntry) {
     if (isPendingEntry(entry)) setPendingOpen(entry.id)
     else setEditing({ kind: 'entry', entry })
+  }
+
+  function switchSidePanel(next: SidePanel) {
+    setSidePanel(next)
+    writeSidePanel(browserStorage(), next)
   }
 
   function switchPanel(next: Panel) {
@@ -419,11 +427,28 @@ export default function App() {
           )}
         </section>
 
-        {/* 넓은 화면에서는 오른쪽 열에 분배 → 통계 순으로 쌓는다 */}
+        {/* 넓은 화면에서는 오른쪽 열 맨 위 '분배 | 통계'로 둘 중 하나를 본다(좁은 화면은 위의 탭을 쓴다) */}
         <div className="side-panels">
+          <div className="side-switch" role="group" aria-label="오른쪽 칸">
+            <button
+              type="button"
+              aria-pressed={sidePanel === 'allocation'}
+              onClick={() => switchSidePanel('allocation')}
+            >
+              분배
+            </button>
+            <button
+              type="button"
+              aria-pressed={sidePanel === 'stats'}
+              onClick={() => switchSidePanel('stats')}
+            >
+              통계
+            </button>
+          </div>
           <section
             className="panel panel-allocation"
             data-active={panel === 'allocation'}
+            data-side={sidePanel === 'allocation'}
             aria-labelledby="h-allocation"
           >
             <h2 id="h-allocation" className="panel-title">
@@ -442,6 +467,7 @@ export default function App() {
           <section
             className="panel panel-stats"
             data-active={panel === 'stats'}
+            data-side={sidePanel === 'stats'}
             aria-labelledby="h-stats"
           >
             <h2 id="h-stats" className="panel-title">

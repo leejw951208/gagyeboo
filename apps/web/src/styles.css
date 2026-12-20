@@ -324,6 +324,21 @@ button:disabled {
   margin-top: -10px;
 }
 
+/* 예정 포함 지출: 지출 아래 옅은 줄. 남은 돈(수입 − 지출) 계산에 들지 않아 지출보다 작고 연하게 */
+.sum-sub {
+  padding: 8px 0;
+}
+
+.sum-sub dt {
+  font-size: 13px;
+}
+
+.sum-sub dd {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 500;
+}
+
 .sum-total {
   padding-top: 14px;
   border-bottom: 0;

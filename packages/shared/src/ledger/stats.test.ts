@@ -146,6 +146,23 @@ describe('고정·변동 지출(fixedVariable)', () => {
     expect(fixedVariable(entries, live, categories)).toEqual({ fixed: 0, variable: 12_000, plannedFixed: 0 })
   })
 
+  it('진우·이서 몫 반복 지출은 변동이고 그 예정 회차는 예정 고정이 아니다(분배의 고정 줄과 같은 기준). 몫이 없으면 공용', () => {
+    const entries = [
+      entry('2026-12-01', 450_000, { recurringRuleId: 'rent', owner: 'shared' }),
+      entry('2026-12-03', 55_000, { recurringRuleId: 'phone-rule', owner: 'jinwoo' }),
+      entry('2026-12-04', 33_000, { recurringRuleId: 'phone-rule', owner: 'iseo' }),
+      // 옛 기록처럼 몫이 없는 반복 내역은 공용으로 본다
+      entry('2026-12-05', 20_000, { recurringRuleId: 'rent', owner: undefined }),
+      entry('2026-12-25', 55_000, { recurringRuleId: 'phone-rule', owner: 'jinwoo', planned: true }),
+      entry('2026-12-26', 450_000, { recurringRuleId: 'rent', owner: 'shared', planned: true }),
+    ]
+    expect(fixedVariable(entries, live, categories)).toEqual({
+      fixed: 470_000,
+      variable: 88_000,
+      plannedFixed: 450_000,
+    })
+  })
+
   it('수입과 합계 제외 분류(저축 등)는 고정·변동·예정 어디에도 넣지 않는다', () => {
     const entries = [
       entry('2026-12-01', 1_000_000, { categoryId: 'saving', recurringRuleId: 'rent' }),

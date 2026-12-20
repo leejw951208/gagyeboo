@@ -28,6 +28,19 @@ export function isOwner(value: unknown): value is Owner {
 }
 
 /**
+ * 고정 지출의 기준: 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차인지. 몫이 없는 내역은 공용으로 본다.
+ * 반복 항목이 지워져 연결만 남은 내역은 일반 내역이다(목록의 '반복' 표시와 같다). 진우·이서 몫 반복은 고정이 아니다.
+ * 분배의 고정 줄(lineForEntry)과 통계의 고정 지출(fixedVariable)이 같이 쓴다. 합계 제외는 부르는 쪽이 먼저 거른다
+ */
+export function isSharedRecurring(
+  entry: Pick<Transaction, 'owner' | 'recurringRuleId'>,
+  ruleIds: ReadonlySet<string>,
+): boolean {
+  const owner = isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
+  return owner === 'shared' && entry.recurringRuleId !== null && ruleIds.has(entry.recurringRuleId)
+}
+
+/**
  * 분배 줄. 한 달 분배는 늘 이 다섯 줄이고 화면에 보이는 순서이기도 하다.
  * 공용·진우·이서 줄은 그 몫의 지출을, 고정 줄은 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
  * (allocation.ts의 lineForEntry)

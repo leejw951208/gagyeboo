@@ -12,6 +12,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 import { useState } from 'react'
 import { useAllocation, useStartAllocation } from '../data/queries'
+import { HelpTip } from './HelpTip'
 
 interface Props {
   month: YearMonth
@@ -37,7 +38,18 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
   return (
     <li className="allocation-row" data-over={over}>
       <div className="allocation-row-head">
-        <span className="allocation-name">{ALLOCATION_LINE_LABELS[line.line]}</span>
+        <span className="allocation-name">
+          {ALLOCATION_LINE_LABELS[line.line]}
+          {line.line === 'fixed' && (
+            <>
+              {' '}
+              <HelpTip label="고정 설명">
+                공용 몫 반복 지출이 고정이에요. 진우·이서 몫 반복은 그 사람 줄로, 합계에서 빠지는 분류(저축 등)는
+                저축·투자 줄로 가요.
+              </HelpTip>
+            </>
+          )}
+        </span>
         <span className="allocation-figures amount">
           {formatWon(actual)}
           {hasPlan && <span className="allocation-plan"> / {formatWon(line.amount)}</span>}

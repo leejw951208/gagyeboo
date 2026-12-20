@@ -1,5 +1,11 @@
 import { daysInMonth, monthOf, type IsoDate, type YearMonth } from './date.js'
-import { ALLOCATION_LINES, DEFAULT_OWNER, isOwner, type AllocationLineKey } from './owner.js'
+import {
+  ALLOCATION_LINES,
+  DEFAULT_OWNER,
+  isOwner,
+  isSharedRecurring,
+  type AllocationLineKey,
+} from './owner.js'
 import type {
   Allocation,
   AllocationLine,
@@ -49,8 +55,8 @@ export function excludedCategoryIds(
  * 위에서부터 처음 맞는 줄로 간다. 지출 1건 합계 제외 말고는 어느 줄에도 들지 않는 지출은 없다.
  * 0. 지출 1건 합계 제외(entry.excludeFromTotal) → 어느 줄에도 넣지 않는다(null). 분배 칸·하루 금액·계획 알림에서 빠진다
  * 1. 합계 제외 분류(저축·투자 등, excludedIds)의 지출 → 저축·투자 줄(누구 몫·반복과 상관없이)
- * 2. 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차 → 고정 줄. 반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다
- *    (목록의 '반복' 표시·통계의 고정·변동과 같은 기준). 진우·이서 몫 반복은 그 사람 줄에 남는다
+ * 2. 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차 → 고정 줄(isSharedRecurring, 통계의 고정 지출과 같은 기준).
+ *    반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다. 진우·이서 몫 반복은 그 사람 줄에 남는다
  * 3. 그 밖의 지출 → 그 지출의 누구 몫 줄(공용·진우·이서. 몫이 없는 내역은 공용)
  */
 export function lineForEntry(
@@ -60,11 +66,8 @@ export function lineForEntry(
 ): AllocationLineKey | null {
   if (entry.excludeFromTotal === true) return null
   if (excludedIds.has(entry.categoryId)) return 'saving'
-  const owner = isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
-  if (owner === 'shared' && entry.recurringRuleId !== null && ruleIds.has(entry.recurringRuleId)) {
-    return 'fixed'
-  }
-  return owner
+  if (isSharedRecurring(entry, ruleIds)) return 'fixed'
+  return isOwner(entry.owner) ? entry.owner : DEFAULT_OWNER
 }
 
 /**

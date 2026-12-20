@@ -9,6 +9,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { CategoryBreakdown } from './CategoryBreakdown'
+import { HelpTip } from './HelpTip'
 import { MonthTrend, TrendLegend } from './MonthTrend'
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
   /** 그 달 내역(예정 반복 포함) */
   entries: readonly MonthEntry[]
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 연결만 남은 내역은 변동 지출로 본다 */
+  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차를 고정 지출로 센다(진우·이서 몫 반복·연결만 남은 내역은 변동, isSharedRecurring) */
   ruleIds: ReadonlySet<string>
 }
 
@@ -27,7 +28,7 @@ function percent(share: number) {
   return value === 0 && share > 0 ? '1% 미만' : `${value}%`
 }
 
-/** 고정·변동 지출: 두 금액과 두 몫을 나눈 막대 하나. 이 달에 남은 예정 반복 지출이 있으면 덧붙인다 */
+/** 고정·변동 지출: 두 금액과 두 몫을 나눈 막대 하나. 이 달에 남은 공용 몫 예정 반복 지출이 있으면 덧붙인다 */
 function FixedVariableSplit({ entries, categories, ruleIds }: Omit<Props, 'month' | 'today'>) {
   const { fixed, variable, plannedFixed } = fixedVariable(entries, ruleIds, categories)
   const total = fixed + variable
@@ -127,9 +128,15 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
         <MonthTrend month={month} today={today} />
       </section>
       <section className="stats-block" aria-labelledby="h-stats-split">
-        <h3 id="h-stats-split" className="stats-title">
-          고정·변동 지출
-        </h3>
+        <div className="stats-title-row">
+          <h3 id="h-stats-split" className="stats-title">
+            고정·변동 지출
+          </h3>
+          <HelpTip label="고정·변동 지출 설명">
+            공용 몫 반복 지출이 고정, 그 밖의 지출이 변동이에요. 진우·이서 몫 반복 지출은 변동이고, 합계에서 빠지는
+            지출은 세지 않아요.
+          </HelpTip>
+        </div>
         <FixedVariableSplit entries={entries} categories={categories} ruleIds={ruleIds} />
       </section>
       <section className="stats-block" aria-labelledby="h-stats-habits">

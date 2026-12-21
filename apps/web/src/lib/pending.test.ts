@@ -114,7 +114,7 @@ describe('보내기 전 내역', () => {
   it('필터는 보내기 전 내역에도 걸리지만(반복만이면 빠짐), 거른 요약의 금액에는 넣지 않는다', () => {
     const rows = [saved('a'), ...pendingEntries([item('p-1'), item('p-2', { type: 'income', amount: 9_000 })], '2026-12', [])]
     expect(filterEntries(rows, { ...NO_FILTER, type: 'expense' }, new Set()).map((e) => e.id)).toEqual(['a', 'p-1'])
-    expect(filterEntries(rows, { ...NO_FILTER, recurringOnly: true }, new Set())).toEqual([])
+    expect(filterEntries(rows, { ...NO_FILTER, recurring: 'only' }, new Set())).toEqual([])
     expect(filterSummary(rows, categories)).toEqual({ count: 3, expense: 10_000, income: 0 })
   })
 

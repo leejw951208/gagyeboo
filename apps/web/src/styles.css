@@ -1350,7 +1350,12 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* 반복만: 기록 화면의 칩과 같은 모양, 높이는 유형 고르기와 맞춘다 */
+/* 반복만·반복 제외: 기록 화면의 칩과 같은 모양, 높이는 유형 고르기와 맞춘다 */
+.filter-recurrings {
+  display: flex;
+  gap: 6px;
+}
+
 .filter-recurring.chip > span {
   padding: 7px 14px;
   border-color: var(--surface-rule);

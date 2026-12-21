@@ -13,6 +13,7 @@ import {
   withType,
   type EntryFilter,
   type PaymentFilter,
+  type RecurringFilter,
 } from '../lib/entryFilter'
 
 interface Props {
@@ -37,6 +38,12 @@ const OWNER_CHOICES: { value: Owner | null; label: string }[] = [
   ...OWNERS.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
 ]
 
+/** 반복만·반복 제외: 하나를 켜면 다른 하나는 꺼지고, 켜진 것을 다시 누르면 모두로 돌아간다 */
+const RECURRING_CHOICES: { value: Exclude<RecurringFilter, 'all'>; label: string }[] = [
+  { value: 'only', label: '반복만' },
+  { value: 'exclude', label: '반복 제외' },
+]
+
 // 결제수단 고르기 값. 라벨은 사용자가 적은 글이라 앞에 머리를 붙여 '모두'·'없음'과 겹치지 않게 한다
 const PAY_ALL = 'all'
 const PAY_NONE = 'none'
@@ -55,7 +62,8 @@ function paymentOf(value: string): PaymentFilter {
 }
 
 /**
- * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 반복만, 사람(전체·진우·이서·공용), 분류, 결제수단.
+ * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 반복만·반복 제외(둘 중 하나만), 사람(전체·진우·이서·공용),
+ * 분류, 결제수단.
  * 고르는 즉시 목록·달력에 걸린다
  */
 export function EntryFilterBar({
@@ -100,14 +108,20 @@ export function EntryFilterBar({
             </label>
           ))}
         </div>
-        <label className="chip filter-recurring">
-          <input
-            type="checkbox"
-            checked={filter.recurringOnly}
-            onChange={(event) => onChange({ ...filter, recurringOnly: event.target.checked })}
-          />
-          <span>반복만</span>
-        </label>
+        <div className="filter-recurrings">
+          {RECURRING_CHOICES.map((r) => (
+            <label key={r.value} className="chip filter-recurring">
+              <input
+                type="checkbox"
+                checked={filter.recurring === r.value}
+                onChange={(event) =>
+                  onChange({ ...filter, recurring: event.target.checked ? r.value : 'all' })
+                }
+              />
+              <span>{r.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
       <div className="filter-line filter-owner-line">
         <span id={`${name}-owner`} className="filter-label">

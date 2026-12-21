@@ -90,7 +90,8 @@ describe('내역 필터', () => {
     expect(isFiltering({ ...NO_FILTER, categoryId: food.id })).toBe(true)
     expect(isFiltering({ ...NO_FILTER, payment: { kind: 'none' } })).toBe(true)
     expect(isFiltering({ ...NO_FILTER, payment: { kind: 'label', label: '현금' } })).toBe(true)
-    expect(isFiltering({ ...NO_FILTER, recurringOnly: true })).toBe(true)
+    expect(isFiltering({ ...NO_FILTER, recurring: 'only' })).toBe(true)
+    expect(isFiltering({ ...NO_FILTER, recurring: 'exclude' })).toBe(true)
     expect(isFiltering({ ...NO_FILTER, owner: 'shared' })).toBe(true)
     expect(NO_FILTER.owner).toBeNull()
   })
@@ -130,13 +131,18 @@ describe('내역 필터', () => {
   })
 
   it('반복만: 지금 있는 반복 항목에서 나온 내역(예정 회차 포함). 연결만 남은 내역은 빠진다', () => {
-    expect(ids({ recurringOnly: true })).toEqual(['savings', 'salary', 'rule:r-live:2026-11-30'])
+    expect(ids({ recurring: 'only' })).toEqual(['savings', 'salary', 'rule:r-live:2026-11-30'])
+  })
+
+  it('반복 제외: 지금 있는 반복 항목에서 나온 내역(예정 회차 포함)을 뺀다. 연결만 남은 내역은 남는다', () => {
+    expect(ids({ recurring: 'exclude' })).toEqual(['lunch', 'groceries', 'cash', 'orphan'])
   })
 
   it('여러 조건은 모두 맞아야 한다', () => {
     expect(
-      ids({ type: 'expense', payment: { kind: 'label', label: '신한카드' }, recurringOnly: true }),
+      ids({ type: 'expense', payment: { kind: 'label', label: '신한카드' }, recurring: 'only' }),
     ).toEqual(['savings', 'rule:r-live:2026-11-30'])
+    expect(ids({ type: 'expense', owner: 'shared', recurring: 'exclude' })).toEqual(['cash', 'orphan'])
     expect(ids({ categoryId: dining.id, payment: { kind: 'none' } })).toEqual(['cash', 'orphan'])
     expect(ids({ type: 'income', categoryId: dining.id })).toEqual([])
   })

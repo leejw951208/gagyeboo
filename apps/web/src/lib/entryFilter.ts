@@ -16,14 +16,19 @@ import { countsInTotals } from './pending'
 /** 결제수단 조건: 모두, 결제수단을 적지 않은 내역만, 그 라벨만 */
 export type PaymentFilter = { kind: 'all' } | { kind: 'none' } | { kind: 'label'; label: string }
 
+/**
+ * 반복 조건: 모두, 지금 있는 반복 항목에서 나온 내역만(반복만, 예정 회차 포함), 그 내역을 뺀 나머지(반복 제외).
+ * 반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다
+ */
+export type RecurringFilter = 'all' | 'only' | 'exclude'
+
 export interface EntryFilter {
   /** null이면 전체(지출·수입 모두) */
   type: TransactionType | null
   /** null이면 모든 분류 */
   categoryId: string | null
   payment: PaymentFilter
-  /** 지금 있는 반복 항목에서 나온 내역만(예정 회차 포함). 연결만 남은 내역은 일반 내역으로 본다 */
-  recurringOnly: boolean
+  recurring: RecurringFilter
   /** 그 몫(진우·이서·공용)만. null이면 전체 */
   owner: Owner | null
 }
@@ -33,7 +38,7 @@ export const NO_FILTER: EntryFilter = {
   type: null,
   categoryId: null,
   payment: { kind: 'all' },
-  recurringOnly: false,
+  recurring: 'all',
   owner: null,
 }
 
@@ -43,7 +48,7 @@ export function isFiltering(filter: EntryFilter): boolean {
     filter.type !== null ||
     filter.categoryId !== null ||
     filter.payment.kind !== 'all' ||
-    filter.recurringOnly ||
+    filter.recurring !== 'all' ||
     filter.owner !== null
   )
 }
@@ -53,7 +58,7 @@ function matches(entry: MonthEntry, filter: EntryFilter, ruleIds: ReadonlySet<st
   if (filter.categoryId !== null && entry.categoryId !== filter.categoryId) return false
   if (filter.payment.kind === 'none' && entry.paymentMethod !== null) return false
   if (filter.payment.kind === 'label' && entry.paymentMethod !== filter.payment.label) return false
-  if (filter.recurringOnly && !fromLiveRule(entry, ruleIds)) return false
+  if (filter.recurring !== 'all' && fromLiveRule(entry, ruleIds) !== (filter.recurring === 'only')) return false
   if (filter.owner !== null && entry.owner !== filter.owner) return false
   return true
 }

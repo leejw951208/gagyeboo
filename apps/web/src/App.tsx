@@ -4,6 +4,7 @@ import {
   formatWon,
   monthAlerts,
   monthOf,
+  shortWon,
   summarize,
   type CategoryMap,
   type IsoDate,
@@ -23,7 +24,7 @@ import { SearchSheet } from './components/SearchSheet'
 import { StatsPanel } from './components/StatsPanel'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { PasteSheet } from './components/PasteSheet'
-import { MagicSparkles } from './components/MagicSparkles'
+import { MenuList, MenuSheet, type MenuItem } from './components/Menu'
 import { MonthNav } from './components/MonthNav'
 import { MonthSummary } from './components/MonthSummary'
 import { TransactionCalendar } from './components/TransactionCalendar'
@@ -34,7 +35,18 @@ import { PendingSheet } from './components/PendingSheet'
 import { PickBar } from './components/PickBar'
 import { TrashNotice } from './components/TrashNotice'
 import { TrashSheet } from './components/TrashSheet'
-import { BellIcon, CalendarIcon, ListIcon, SearchIcon } from './components/icons'
+import {
+  BellIcon,
+  CalendarIcon,
+  DownloadIcon,
+  GridIcon,
+  ListIcon,
+  MenuIcon,
+  PieIcon,
+  RepeatIcon,
+  SearchIcon,
+  TrashIcon,
+} from './components/icons'
 import { browserStorage } from './data/moveLocal'
 import { readSidePanel, writeSidePanel, type SidePanel } from './data/sidePanel'
 import {
@@ -48,6 +60,7 @@ import {
   useRecurringRules,
   useServerEvents,
   useToday,
+  useTrash,
 } from './data/queries'
 import { newAlertCount, readSeenAt, seenAtOnOpen, writeSeenAt } from './lib/alerts'
 import { transactionsToCsv } from './lib/csv'
@@ -90,6 +103,8 @@ export default function App() {
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
   const [showingTrash, setShowingTrash] = useState(false)
+  // 좁은 화면의 메뉴 창(넓은 화면은 왼쪽 칸에 늘 보인다)
+  const [menuOpen, setMenuOpen] = useState(false)
   // 문자 붙여넣기 시트(새 기록 시트 머리의 '문자 붙여넣기'). '직접 입력'으로 연 기록 시트는 그 위에 뜬다
   const [pasting, setPasting] = useState(false)
   // 모든 달 검색 시트. 결과를 눌러 고치는 동안에도 열어 둔다(기록 시트가 그 위에 뜬다)
@@ -122,6 +137,7 @@ export default function App() {
   const categories = useCategories()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
+  const trash = useTrash()
   const rulesQuery = useRecurringRules()
   const entriesQuery = useMonthEntries(month, today)
   const rules = rulesQuery.data ?? []
@@ -215,13 +231,50 @@ export default function App() {
     setPanel(next)
   }
 
+  const menuItems: MenuItem[] = [
+    {
+      icon: <GridIcon />,
+      label: '카테고리',
+      value: categories.data ? `${categories.data.length}개` : '',
+      onSelect: () => setManaging(true),
+    },
+    {
+      icon: <RepeatIcon />,
+      label: '자동 기록',
+      value: rulesQuery.data ? `${rules.length}개` : '',
+      onSelect: () => setManagingRecurring(true),
+    },
+    {
+      // 그 달에 예산이 없으면 누를 수 없다. 시작은 예산 칸의 '예산 시작하기'에서 한다
+      icon: <PieIcon />,
+      label: '예산 정하기',
+      value: monthAllocation
+        ? shortWon(monthAllocation.lines.reduce((sum, line) => sum + line.amount, 0))
+        : '',
+      disabled: !monthAllocation,
+      onSelect: () => setAllocating(true),
+    },
+    {
+      icon: <TrashIcon />,
+      label: '휴지통',
+      value: trash.data ? `${trash.data.length}건` : '',
+      onSelect: () => setShowingTrash(true),
+    },
+    {
+      icon: <DownloadIcon />,
+      label: '엑셀용 파일 받기',
+      value: 'CSV',
+      disabled: txs.length === 0,
+      onSelect: () => downloadCsv(month, txs, categories.byId),
+    },
+  ]
+
   return (
     <div className="app">
       <aside className="sidebar">
         <MoveLocalBanner />
         <header className="masthead">
-          <div className="masthead-top">
-            <p className="brand">가계부</p>
+          <div className="masthead-tools">
             <button
               type="button"
               className="alert-button"
@@ -238,64 +291,28 @@ export default function App() {
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              className="alert-button menu-button"
+              aria-label="메뉴"
+              onClick={() => setMenuOpen(true)}
+            >
+              <MenuIcon />
+            </button>
           </div>
-          <MonthNav
-            month={month}
-            currentMonth={currentMonth}
-            onChange={(next) => {
-              setMonth(next)
-              setPickedDay(null)
-              stopPicking()
-            }}
-          />
+          <div className="plate">
+            <p className="brand">가계부</p>
+            <MonthNav
+              month={month}
+              currentMonth={currentMonth}
+              onChange={(next) => {
+                setMonth(next)
+                setPickedDay(null)
+                stopPicking()
+              }}
+            />
+          </div>
         </header>
-        <MonthSummary
-          totals={totals}
-          previous={previousTotals}
-          planned={plannedTotals}
-          excludedNames={excludedCategoryNames(txs, categories.byId)}
-          ownerTotals={ownerTotals(txs, categories.byId)}
-        />
-        <div className="sidebar-foot">
-          <button type="button" className="text-button" onClick={() => setManaging(true)}>
-            카테고리
-          </button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setManagingRecurring(true)}
-          >
-            자동 기록
-          </button>
-          {/* 그 달에 분배가 없으면 누를 수 없다. 시작은 분배 칸의 '예산 시작하기'에서 한다 */}
-          <button
-            type="button"
-            className="text-button"
-            disabled={!monthAllocation}
-            onClick={() => setAllocating(true)}
-          >
-            예산 정하기
-          </button>
-          <button type="button" className="text-button" onClick={() => setShowingTrash(true)}>
-            휴지통
-          </button>
-          <button
-            type="button"
-            className="text-button"
-            disabled={txs.length === 0}
-            onClick={() => downloadCsv(month, txs, categories.byId)}
-          >
-            엑셀용 파일 받기
-          </button>
-          {loadError && (
-            <p className="notice" role="alert">
-              {loadError.message}
-            </p>
-          )}
-        </div>
-      </aside>
-
-      <main className="main">
         <div className="panel-switch" role="group" aria-label="보기">
           <button type="button" aria-pressed={panel === 'list'} onClick={() => switchPanel('list')}>
             내역
@@ -315,7 +332,26 @@ export default function App() {
             통계
           </button>
         </div>
+        <div className="sidebar-paper">
+          <MonthSummary
+            totals={totals}
+            previous={previousTotals}
+            planned={plannedTotals}
+            excludedNames={excludedCategoryNames(txs, categories.byId)}
+            ownerTotals={ownerTotals(txs, categories.byId)}
+          />
+          <div className="sidebar-menu">
+            <MenuList items={menuItems} />
+          </div>
+          {loadError && (
+            <p className="notice" role="alert">
+              {loadError.message}
+            </p>
+          )}
+        </div>
+      </aside>
 
+      <main className="main">
         <section className="panel panel-list" data-active={panel === 'list'} aria-labelledby="h-list">
           <div className="panel-head">
             <h2 id="h-list" className="panel-title">
@@ -649,7 +685,7 @@ export default function App() {
         />
       )}
 
-      <MagicSparkles />
+      {menuOpen && <MenuSheet items={menuItems} onClose={() => setMenuOpen(false)} />}
     </div>
   )
 }

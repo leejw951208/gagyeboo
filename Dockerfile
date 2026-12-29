@@ -1,6 +1,7 @@
 # 실사용 이미지: API 서버가 화면(web 빌드)도 함께 내 준다.
 # 1단계 build: 전체 의존성 설치 후 shared·api·web 빌드, 실행에 필요한 것만 /out에 모은다.
-FROM node:24-slim AS build
+# 결과물에 CPU별 파일이 없어 빌드는 빌드하는 컴퓨터의 CPU로 한 번만 하고, amd64·arm64 이미지에 같이 쓴다.
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
 ENV CI=true
 RUN corepack enable && corepack prepare pnpm@12.9.1 --activate
 WORKDIR /repo

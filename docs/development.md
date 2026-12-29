@@ -7,9 +7,10 @@
 
 ## 실사용
 
-이 맥에서 DB·서버·화면을 한 번에 올립니다. 화면은 서버(8080)가 함께 내 줍니다.
+소스에서 직접 빌드해 DB·서버·화면을 한 번에 올립니다. 미리 만든 이미지로 쓰는 방법은 README에 있습니다. 화면은 서버(8080)가 함께 내 줍니다.
 
 ```sh
+git clone https://github.com/leejw951208/gagyeboo.git && cd gagyeboo   # 처음 한 번
 colima start                     # Docker 엔진(로그인 때 자동으로 켜 두려면 brew services start colima)
 docker compose up -d --build     # DB + 서버 + 화면
 ```
@@ -17,7 +18,9 @@ docker compose up -d --build     # DB + 서버 + 화면
 - 같은 와이파이의 PC·휴대폰에서 `http://<이 맥의 내부 주소>:8080`으로 접속합니다(예: http://192.168.0.5:8080). 휴대폰은 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.
 - 기록은 `db-data` Docker 볼륨의 `gagyeboo` DB에 있습니다. 컨테이너를 내렸다 올려도 남습니다(`docker compose down -v`는 볼륨까지 지우니 쓰지 않습니다).
 - 서버는 켜질 때 마이그레이션을 적용하고(`RUN_MIGRATIONS=true`), `restart: unless-stopped`라 맥을 다시 켜도 Colima가 켜져 있으면 함께 올라옵니다.
+- 끄기: `docker compose stop`, 다시 켜기: `docker compose start`
 - 새 버전으로 올리기: `git pull && docker compose up -d --build`
+- 설치용 구성(`install/docker-compose.yml`)과 프로젝트 이름(`gagyeboo`)·볼륨이 같습니다. 한 컴퓨터에서 둘을 함께 띄우지 않습니다.
 
 ### 옛 기록 옮기기
 
@@ -36,6 +39,21 @@ docker compose up -d --build     # DB + 서버 + 화면
 - 옮긴 뒤에도 브라우저의 원본은 지우지 않고 `gagyeboo:v1:moved:<시각>` 키로 보관합니다.
 - 서버가 옮길 수 없는 기록이라고 하면 그 이유와 `닫기`가 나옵니다. 닫으면 다시 묻지 않고, 기록은 브라우저에 그대로 둡니다.
 - 안내를 다시 보려면(서버 장부를 비우고 다시 옮기는 등) 그 주소에서 브라우저 개발자 도구의 Local Storage를 열어 `gagyeboo:v1:moved:<시각>` 값을 `gagyeboo:v1` 키로 복사하고, `gagyeboo:v1:move-declined` 키를 지운 뒤 새로 고칩니다.
+
+## 배포
+
+다른 사람이 받는 설치용 ZIP과 도커 이미지는 `v`로 시작하는 태그를 올리면 GitHub Actions(`.github/workflows/release.yml`)가 만듭니다.
+
+```sh
+git checkout main && git pull
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+- 이미지: `ghcr.io/leejw951208/gagyeboo`의 `latest`와 버전 태그(amd64·arm64). 설치용 구성은 `latest`를 받습니다.
+- ZIP: `gagyeboo-mac.zip`, `gagyeboo-windows.zip`을 GitHub 릴리스에 올립니다. 로컬에서 만들어 보려면 `python3 install/pack.py <출력 폴더>`를 실행합니다.
+- 첫 배포 뒤 GitHub 패키지 설정에서 이미지가 공개(Public)인지 확인합니다. 비공개면 다른 사람이 받을 수 없습니다.
+- 메뉴의 '새 버전으로 바꾸기'는 이미지만 새로 받습니다. `install/`의 파일이 바뀌면 사용자가 ZIP을 다시 받아야 합니다.
+- 실행 도구는 Mac(`install/mac/가계부.command`)과 Windows(`install/windows/gagyeboo.ps1`)가 같은 동작을 하도록 함께 고칩니다.
 
 ## 개발
 
@@ -156,6 +174,7 @@ apps/web                 React + Vite SPA, PWA(vite-plugin-pwa)
   src/lib                CSV 내보내기, 내역 필터·검색 결과 묶기, 금융 문자 해석(smsParse) 같은 화면 계산
   src/data               서버 API 클라이언트(apiLedger)·변경 알림(SSE)·옛 기록 옮기기·오프라인 입력(보낼 줄·기기에 둔 목록), TanStack Query 훅
   src/components         화면 조각
+install                  설치용 파일: 도커 구성, Mac·Windows 실행 도구, ZIP 만들기(pack.py)
 packages/shared
   src/ledger             장부 코어(@gagyeboo/shared/ledger): 규칙·데이터 모델, 날짜(한국 시간)·금액·월 집계
 ```

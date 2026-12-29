@@ -1,0 +1,36 @@
+# 가계부를 쓰는 사람용 구성. 미리 만들어 둔 이미지를 받아 쓴다(개발용은 저장소 루트의 docker-compose.yml).
+# 기록은 gagyeboo_db-data 볼륨에 있다. 폴더 이름이 바뀌어도 같은 볼륨을 쓰도록 name을 고정한다
+name: gagyeboo
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gagyeboo
+      # DB 포트를 밖에 열지 않아 이 구성 안에서만 닿는다
+      POSTGRES_PASSWORD: gagyeboo
+      POSTGRES_DB: gagyeboo
+      TZ: Asia/Seoul
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gagyeboo -d gagyeboo']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: ${GAGYEBOO_IMAGE:-ghcr.io/leejw951208/gagyeboo:latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://gagyeboo:gagyeboo@db:5432/gagyeboo
+    ports:
+      # 휴대폰이 집 와이파이로 붙어야 하므로 모든 인터페이스에 연다
+      - '${GAGYEBOO_PORT:-8080}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

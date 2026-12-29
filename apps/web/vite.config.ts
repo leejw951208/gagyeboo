@@ -8,7 +8,7 @@ const BACKGROUND = '#FDFEFB'
 const COVER = '#1D5743'
 
 // 개발·미리보기 서버가 /api를 넘길 곳. 기본은 개발 API(pnpm dev:api, 3000, 개발 DB)다.
-// 옛 기록을 실사용 서버로 옮길 때만 API_TARGET=http://localhost:8080으로 띄운다(README '옛 기록 옮기기').
+// 옛 기록을 실사용 서버로 옮길 때만 API_TARGET=http://localhost:8080으로 띄운다(docs/development.md '옛 기록 옮기기').
 // 같은 주소라 CORS가 필요 없고 폰(--host)에서도 된다. 변경 알림(SSE)도 모아 두지 않고 그대로 흘려보낸다
 // (Vite 프록시는 응답을 압축·버퍼링하지 않는다)
 const apiProxy = {
@@ -34,7 +34,7 @@ export default defineConfig({
       manifest: {
         name: '가계부',
         short_name: '가계부',
-        description: '둘이 함께 쓰는 가계부',
+        description: '함께 쓰는 가계부',
         lang: 'ko',
         start_url: '/',
         display: 'standalone',

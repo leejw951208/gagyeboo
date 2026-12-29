@@ -29,7 +29,7 @@ export function averageExpense(months: readonly MonthTotals[]): number {
 export interface FixedVariable {
   /** 공용 몫이고 지금 있는 반복 항목에서 온 기록된 지출 */
   fixed: number
-  /** 그 밖의 기록된 지출. 진우·이서 몫 반복 지출과 반복 항목이 지워져 연결만 남은 내역도 여기 */
+  /** 그 밖의 기록된 지출. 개인 몫 반복 지출과 반복 항목이 지워져 연결만 남은 내역도 여기 */
   variable: number
   /** 이 달에 남은 공용 몫 예정 반복 지출(지금 있는 반복의 날짜가 오기 전 회차. 직접 적은 예정 지출은 넣지 않는다) */
   plannedFixed: number
@@ -37,7 +37,7 @@ export interface FixedVariable {
 
 /**
  * 고정·변동 지출. 고정은 공용 몫이고 지금 있는 반복 항목(ruleIds)에서 온 기록된 지출이고, 변동은 그 밖의 지출이다.
- * 분배의 고정 줄과 같은 기준(isSharedRecurring)이라, 진우·이서 몫 반복과 반복 항목이 지워져 연결만 남은 내역은 변동이다.
+ * 분배의 고정 줄과 같은 기준(isSharedRecurring)이라, 개인 몫 반복과 반복 항목이 지워져 연결만 남은 내역은 변동이다.
  * 합계 제외 분류와 수입은 넣지 않아, 고정 + 변동은 그달 지출 합계와 같다
  */
 export function fixedVariable(
@@ -51,7 +51,7 @@ export function fixedVariable(
   for (const e of entries) {
     if (e.type !== 'expense' || isExcluded(e, categories)) continue
     // 예정(날짜가 오기 전)은 고정·변동에 넣지 않고, 공용 몫인 지금 있는 반복의 회차만 예정 고정 지출로 센다.
-    // 직접 적은 예정 지출과 진우·이서 몫 반복의 예정 회차는 날짜가 되면 변동으로 들어간다
+    // 직접 적은 예정 지출과 개인 몫 반복의 예정 회차는 날짜가 되면 변동으로 들어간다
     const isFixed = isSharedRecurring(e, ruleIds)
     if (e.planned) {
       if (isFixed) plannedFixed += e.amount

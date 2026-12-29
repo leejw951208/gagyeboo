@@ -1,9 +1,9 @@
-import type { Category } from '@gagyeboo/shared/ledger'
+import type { Category, Person } from '@gagyeboo/shared/ledger'
 import { isConnectionError } from './apiLedger'
 import type { StorageLike } from './localLedger'
 
 // 기기에 둔 목록. 서버(집 맥)에 닿지 못해도 기록 시트를 쓸 수 있게(오프라인 입력),
-// 마지막으로 받은 분류 목록·결제수단 목록·자주 쓴 분류를 기기 저장소(localStorage)에 둔다.
+// 마지막으로 받은 분류 목록·사람 목록·결제수단 목록·자주 쓴 분류를 기기 저장소(localStorage)에 둔다.
 // 받을 때마다 덮어쓰고, 연결 오류일 때만 꺼내 쓴다. 한 번도 받은 적 없는 기기는 연결 오류 그대로다.
 // iOS 홈 화면 앱과 Safari는 저장소가 따로라 따로 둔다. 저장소 접근은 모두 try/catch
 
@@ -12,6 +12,7 @@ export const OFFLINE_CACHE_KEY = 'gagyeboo:offline-cache'
 
 export interface OfflineCache {
   categories?: Category[]
+  people?: Person[]
   paymentMethods?: string[]
   /** 분류별 사용 횟수(자주 쓴 분류가 앞에 오게) */
   usage?: Record<string, number>
@@ -24,9 +25,12 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 function clean(value: unknown): OfflineCache {
   if (!isPlainObject(value)) return {}
   const cache: OfflineCache = {}
-  const { categories, paymentMethods, usage } = value
+  const { categories, people, paymentMethods, usage } = value
   if (Array.isArray(categories) && categories.every(isPlainObject)) {
     cache.categories = categories as unknown as Category[]
+  }
+  if (Array.isArray(people) && people.every(isPlainObject)) {
+    cache.people = people as unknown as Person[]
   }
   if (Array.isArray(paymentMethods) && paymentMethods.every((p) => typeof p === 'string')) {
     cache.paymentMethods = paymentMethods

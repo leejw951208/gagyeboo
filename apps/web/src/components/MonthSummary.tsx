@@ -11,7 +11,7 @@ interface Props {
   planned: Totals
   /** 지출 합계에서 뺀 분류 이름(금액이 큰 순서) */
   excludedNames: readonly string[]
-  /** 사람별 지출(공용 · 진우 · 이서, lib/ownerTotals). 그달 지출이 없으면 null(보이지 않는다) */
+  /** 사람별 지출(공용 · 사람, lib/ownerTotals). 그달 지출이 없으면 null(보이지 않는다) */
   ownerTotals: readonly OwnerTotal[] | null
 }
 

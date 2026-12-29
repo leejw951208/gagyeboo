@@ -88,13 +88,13 @@ describe('거래 입력', () => {
     }
   })
 
-  it('몫은 빠지면 빠진 채로 둔다(새 내역은 공용, 고치기는 그대로: 장부 코어 몫). 진우·이서·공용만 받는다', () => {
+  it('몫은 빠지면 빠진 채로 둔다(새 내역은 공용, 고치기는 그대로: 장부 코어 몫). 있는 사람인지는 장부 코어가 본다', () => {
     expect(transactionInputSchema.parse(lunch)).not.toHaveProperty('owner')
     for (const owner of ['jinwoo', 'iseo', 'shared']) {
       expect(transactionInputSchema.parse({ ...lunch, owner }).owner).toBe(owner)
       expect(newTransactionSchema.parse({ ...lunch, owner }).owner).toBe(owner)
     }
-    for (const bad of ['mom', '진우', 'Jinwoo', '', null, 1]) {
+    for (const bad of ['', null, 1]) {
       expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, owner: bad })), String(bad)).toBe(
         '누구 몫인지 고르세요.',
       )
@@ -147,7 +147,7 @@ describe('거래 입력', () => {
     expect(ruleContentSchema.parse({ ...content, excludeFromTotal: true }).excludeFromTotal).toBe(true)
     expect(ruleContentSchema.parse(content)).not.toHaveProperty('owner')
     expect(ruleContentSchema.parse({ ...content, owner: 'jinwoo' }).owner).toBe('jinwoo')
-    expect(firstMessage(ruleContentSchema.safeParse({ ...content, owner: 'mom' }))).toBe('누구 몫인지 고르세요.')
+    expect(firstMessage(ruleContentSchema.safeParse({ ...content, owner: '' }))).toBe('누구 몫인지 고르세요.')
   })
 })
 
@@ -216,7 +216,7 @@ describe('붙여넣기 초안 한 번에 저장', () => {
       '스타벅스',
     )
     expect(applyDraftsSchema.parse({ create: [{ ...lunch, owner: 'iseo' }] }).create[0].owner).toBe('iseo')
-    expect(firstMessage(applyDraftsSchema.safeParse({ create: [{ ...lunch, owner: 'x' }] }))).toBe(
+    expect(firstMessage(applyDraftsSchema.safeParse({ create: [{ ...lunch, owner: '' }] }))).toBe(
       '누구 몫인지 고르세요.',
     )
   })
@@ -271,7 +271,7 @@ describe('반복 입력', () => {
         .owner,
     ).toBe('jinwoo')
     expect(
-      firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'monthly', transaction: { ...lunch, owner: 'x' } })),
+      firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'monthly', transaction: { ...lunch, owner: '' } })),
     ).toBe('누구 몫인지 고르세요.')
     expect(
       updateRecurringRuleSchema.parse({ content: { ...content, owner: 'iseo' }, endMonth: null }).content?.owner,
@@ -294,7 +294,7 @@ describe('분배 저장', () => {
     { line: 'saving', amount: 1_500_000 },
   ]
 
-  it('다섯 줄(공용·진우·이서·고정·저축·투자)을 받는다. 하루 금액 보기는 빠지면 값 없이 둔다', () => {
+  it('공용·사람·고정·저축·투자 줄을 받는다. 하루 금액 보기는 빠지면 값 없이 둔다', () => {
     expect(saveAllocationSchema.parse({ lines })).toEqual({ lines })
     expect(saveAllocationSchema.parse({ lines }).lines[3]).not.toHaveProperty('daily')
     expect(saveAllocationSchema.parse({ lines }).lines[4]).not.toHaveProperty('daily')
@@ -305,8 +305,8 @@ describe('분배 저장', () => {
     expect(saveAllocationSchema.safeParse({ lines: [...lines, lines[0]] }).success).toBe(true)
   })
 
-  it('모르는 줄은 장부 코어와 같은 문구로 막는다', () => {
-    for (const line of ['invest', '공용', '고정비', null, 1]) {
+  it('글자가 아닌 줄은 장부 코어와 같은 문구로 막는다', () => {
+    for (const line of [null, 1]) {
       expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ line, amount: 0 }] })), String(line)).toBe(
         '예산 줄을 확인하세요.',
       )
@@ -405,6 +405,8 @@ describe('옛 기록 가져오기', () => {
   const current = {
     version: 1,
     categories: [category, salary],
+    // 옛 장부에는 사람 목록이 없어 늘 빈 목록으로 읽는다
+    people: [],
     transactions: [
       tx,
       { ...tx, id: 'old-4', merchant: null, owner: 'shared', recurringRuleId: 'old-2', occurrenceDate: '2026-09-25' },
@@ -480,12 +482,10 @@ describe('옛 기록 가져오기', () => {
       ])
     })
 
-    it('항목이 없는 예전 분배는 다섯 줄 모두 0원', () => {
+    it('항목이 없는 예전 분배는 공용·고정·저축·투자만 0원', () => {
       const parsed = importLedgerSchema.parse({ ...legacy, allocations: [{ from: '2026-12', groups: [] }] })
       expect(parsed.allocations[0].lines.map((l) => [l.line, l.amount, l.daily ?? null])).toEqual([
         ['shared', 0, false],
-        ['jinwoo', 0, false],
-        ['iseo', 0, false],
         ['fixed', 0, null],
         ['saving', 0, null],
       ])
@@ -548,6 +548,7 @@ describe('옛 기록 가져오기', () => {
     expect(importLedgerSchema.parse(legacy)).toEqual({
       version: 1,
       categories: [category, salary],
+      people: [],
       transactions: [{ ...tx, merchant: null, owner: 'shared' }],
       recurringRules: [],
       allocations: [],
@@ -568,15 +569,14 @@ describe('옛 기록 가져오기', () => {
       { ...current, transactions: [{ ...tx, amount: 1.5 }] },
       { ...current, transactions: [{ ...tx, createdAt: undefined }] },
       { ...current, transactions: [{ ...tx, merchant: 1 }] },
-      { ...current, transactions: [{ ...tx, owner: 'mom' }] },
-      { ...current, recurringRules: [{ ...rule, values: [{ ...rule.values[0], owner: '진우' }] }] },
+      { ...current, transactions: [{ ...tx, owner: 1 }] },
+      { ...current, recurringRules: [{ ...rule, values: [{ ...rule.values[0], owner: 1 }] }] },
       { ...current, categories: [{ ...category, type: 'transfer' }] },
       { ...current, categories: [{ ...category, icon: 1 }] },
       { ...current, categories: [{ ...category, color: 'crimson' }] },
       { ...current, categories: [{ ...category, monthlyLimit: '300000' }] },
       { ...current, categories: [{ ...category, monthlyLimit: 1.5 }] },
       { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], daily: 'yes' }] }] },
-      { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], line: 'invest' }] }] },
       { ...current, allocations: [{ ...allocation, lines: [{ ...allocation.lines[0], amount: 1.5 }] }] },
       { ...current, allocations: [{ from: '2026-11' }] },
       { ...current, recurringRules: [{ ...rule, values: undefined }] },
@@ -587,7 +587,7 @@ describe('옛 기록 가져오기', () => {
       },
       {
         ...current,
-        allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 0, categoryIds: [], owner: 'mom' }] }],
+        allocations: [{ from: '2026-11', groups: [{ id: 'g', name: '생활비', amount: 0, categoryIds: [], owner: 1 }] }],
       },
     ]
     for (const value of broken) {

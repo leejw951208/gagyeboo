@@ -1,12 +1,15 @@
 import {
-  OWNER_DISPLAY_ORDER,
-  OWNER_LABELS,
+  SHARED_OWNER,
+  ownerLabel,
+  peopleInMonth,
   type Category,
   type CategoryMap,
   type Owner,
   type TransactionType,
+  type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useId } from 'react'
+import { usePeople } from '../data/queries'
 import {
   categoryChoices,
   paymentChoices,
@@ -18,6 +21,8 @@ import {
 
 interface Props {
   id: string
+  /** 보는 달. 그 전에 뺀 사람은 고르기에 두지 않는다 */
+  month: YearMonth
   filter: EntryFilter
   onChange: (next: EntryFilter) => void
   categories: readonly Category[]
@@ -30,12 +35,6 @@ const TYPES: { value: TransactionType | null; label: string }[] = [
   { value: null, label: '전체' },
   { value: 'expense', label: '지출' },
   { value: 'income', label: '수입' },
-]
-
-/** 사람(누구 몫) 고르기: 전체 다음 공용·진우·이서 */
-const OWNER_CHOICES: { value: Owner | null; label: string }[] = [
-  { value: null, label: '전체' },
-  ...OWNER_DISPLAY_ORDER.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
 ]
 
 /** 자동 기록만·자동 기록 제외: 하나를 켜면 다른 하나는 꺼지고, 켜진 것을 다시 누르면 모두로 돌아간다 */
@@ -62,12 +61,13 @@ function paymentOf(value: string): PaymentFilter {
 }
 
 /**
- * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 자동 기록만·자동 기록 제외(둘 중 하나만), 사람(전체·공용·진우·이서),
+ * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 자동 기록만·자동 기록 제외(둘 중 하나만), 사람(전체·공용·사람들),
  * 분류, 결제수단.
  * 고르는 즉시 목록·달력에 걸린다
  */
 export function EntryFilterBar({
   id,
+  month,
   filter,
   onChange,
   categories,
@@ -75,6 +75,14 @@ export function EntryFilterBar({
   paymentMethods,
 }: Props) {
   const name = useId()
+  const people = usePeople()
+  // 전체 다음 공용·사람. 지금 고른 사람은 그 달에 없어도 남겨 걸린 조건이 보이게 한다
+  const owners = new Set<Owner>([SHARED_OWNER, ...peopleInMonth(people, month).map((p) => p.id)])
+  if (filter.owner !== null) owners.add(filter.owner)
+  const ownerOptions: { value: Owner | null; label: string }[] = [
+    { value: null, label: '전체' },
+    ...[...owners].map((owner) => ({ value: owner, label: ownerLabel(owner, people) })),
+  ]
   const choices = categoryChoices(categories, filter.type)
   const groups: { type: TransactionType; label: string }[] =
     filter.type === null
@@ -128,8 +136,8 @@ export function EntryFilterBar({
           사람
         </span>
         <div className="filter-types filter-owners" role="radiogroup" aria-labelledby={`${name}-owner`}>
-          {OWNER_CHOICES.map((o) => (
-            <label key={o.label} className="filter-type">
+          {ownerOptions.map((o) => (
+            <label key={o.value ?? 'all'} className="filter-type">
               <input
                 type="radio"
                 name={`${name}-owner-choice`}

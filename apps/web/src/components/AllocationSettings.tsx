@@ -1,9 +1,9 @@
 import {
-  ALLOCATION_LINE_LABELS,
   MAX_AMOUNT,
+  allocationLineLabel,
   formatNumber,
   formatWon,
-  isOwner,
+  isOwnerLine,
   monthLabel,
   parseAmountInput,
   type Allocation,
@@ -13,7 +13,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useSaveAllocation } from '../data/queries'
+import { usePeople, useSaveAllocation } from '../data/queries'
 
 interface Props {
   /** 보고 있는 달. 저장하면 이 달부터 적용된다 */
@@ -26,21 +26,22 @@ interface Props {
   onClose: () => void
 }
 
-/** 저장할 모양. 공용·진우·이서 줄은 하루 금액 보기를 늘 값으로 담고, 고정·저축·투자 줄은 칸 없이 보낸다 */
+/** 저장할 모양. 공용·사람 줄은 하루 금액 보기를 늘 값으로 담고, 고정·저축·투자 줄은 칸 없이 보낸다 */
 const toInput = ({ line, amount, daily }: AllocationLine): AllocationLine =>
-  isOwner(line) ? { line, amount, daily: daily === true } : { line, amount }
+  isOwnerLine(line) ? { line, amount, daily: daily === true } : { line, amount }
 
 const snapshot = (lines: readonly AllocationLine[]) => JSON.stringify(lines.map(toInput))
 
 /**
- * 분배 설정: 공용·진우·이서·고정·저축·투자 다섯 줄의 계획 금액과, 공용·진우·이서 줄의 하루 금액 보기를 고친다.
- * 줄 이름은 정해져 있고 더하거나 지우지 않는다. 모든 변경은 임시로 두었다가 `저장` 한 번에 보고 있는 달부터 적용한다.
+ * 분배 설정: 공용·사람·고정·저축·투자 줄의 계획 금액과, 공용·사람 줄의 하루 금액 보기를 고친다.
+ * 줄은 사람 목록을 따르고 여기서 더하거나 지우지 않는다. 모든 변경은 임시로 두었다가 `저장` 한 번에 보고 있는 달부터 적용한다.
  * 따로 정해 둔 뒤 달과 지난달 분배는 그대로 남는다.
  */
 export function AllocationSettings({ month, allocation, readOnly, today, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const ids = useId()
   const save = useSaveAllocation()
+  const people = usePeople()
 
   const [initial] = useState(() => snapshot(allocation.lines))
   const [lines, setLines] = useState<AllocationLine[]>(() => allocation.lines.map(toInput))
@@ -113,7 +114,7 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
 
         <ul className="alloc-groups">
           {lines.map((l) => {
-            const label = ALLOCATION_LINE_LABELS[l.line]
+            const label = allocationLineLabel(l.line, people)
             return (
               <li key={l.line} className="alloc-group">
                 <div className="category-item alloc-group-head">
@@ -145,8 +146,8 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
                     />
                     <span>원</span>
                   </label>
-                  {/* 하루 금액 보기는 공용·진우·이서 줄만. 고정·저축·투자 줄에는 없다 */}
-                  {isOwner(l.line) && (
+                  {/* 하루 금액 보기는 공용·사람 줄만. 고정·저축·투자 줄에는 없다 */}
+                  {isOwnerLine(l.line) && (
                     <button
                       type="button"
                       className="toggle-chip"

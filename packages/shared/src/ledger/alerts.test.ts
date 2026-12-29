@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { MONTH_ALERTS_MAX, monthAlerts, type MonthAlertsInput } from './alerts.js'
 import { todayKST } from './date.js'
-import type { Allocation, Category, MonthEntry, RecurringRule } from './types.js'
+import type { Allocation, Category, MonthEntry, Person, RecurringRule } from './types.js'
+
+const PEOPLE: Person[] = [
+  { id: 'jinwoo', name: '진우', sortOrder: 0, hiddenMonth: null },
+  { id: 'iseo', name: '이서', sortOrder: 1, hiddenMonth: null },
+]
 
 // 앱 안 알림(docs/superpowers/specs/2026-12-04-in-app-alerts-design.md): 이번 달 데이터에서 알림 목록을 계산한다
 
@@ -58,7 +63,7 @@ function occurrence(ruleId: string, date: string, createdAt: string, over: Parti
 }
 
 const alerts = (input: Partial<MonthAlertsInput>) =>
-  monthAlerts({ entries: [], categories: [], rules: [], allocation: null, today: TODAY, ...input })
+  monthAlerts({ entries: [], categories: [], people: PEOPLE, rules: [], allocation: null, today: TODAY, ...input })
 
 describe('반복 자동 기록 알림', () => {
   it('살아 있는 반복 항목의 회차가 그 날짜 0시 이후 저장됐으면 알린다. 시각은 저장 시각', () => {

@@ -1,5 +1,6 @@
 import {
   addMonths,
+  activePeople,
   excludedCategoryNames,
   formatWon,
   monthAlerts,
@@ -9,6 +10,7 @@ import {
   type CategoryMap,
   type IsoDate,
   type MonthEntry,
+  type Person,
   type Transaction,
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
@@ -19,6 +21,7 @@ import { AllocationPanel } from './components/AllocationPanel'
 import { AllocationSettings } from './components/AllocationSettings'
 import { CategoryManager } from './components/CategoryManager'
 import { EntryFilterBar } from './components/EntryFilterBar'
+import { PeopleManager } from './components/PeopleManager'
 import { RecurringManager } from './components/RecurringManager'
 import { SearchSheet } from './components/SearchSheet'
 import { StatsPanel } from './components/StatsPanel'
@@ -42,6 +45,7 @@ import {
   GridIcon,
   ListIcon,
   MenuIcon,
+  PeopleIcon,
   PieIcon,
   RepeatIcon,
   SearchIcon,
@@ -57,6 +61,7 @@ import {
   useMonthEntries,
   useOutbox,
   usePaymentMethods,
+  usePeople,
   useRecurringRules,
   useServerEvents,
   useToday,
@@ -72,8 +77,13 @@ import { canPick, pickedIds, togglePick } from './lib/picking'
 type Panel = 'list' | 'allocation' | 'stats'
 
 
-function downloadCsv(month: YearMonth, txs: readonly Transaction[], categories: CategoryMap) {
-  const blob = new Blob([transactionsToCsv(txs, categories)], { type: 'text/csv;charset=utf-8' })
+function downloadCsv(
+  month: YearMonth,
+  txs: readonly Transaction[],
+  categories: CategoryMap,
+  people: readonly Person[],
+) {
+  const blob = new Blob([transactionsToCsv(txs, categories, people)], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -100,6 +110,7 @@ export default function App() {
   const [pickedDay, setPickedDay] = useState<IsoDate | null>(null)
   const [editing, setEditing] = useState<EntryTarget | null>(null)
   const [managing, setManaging] = useState(false)
+  const [managingPeople, setManagingPeople] = useState(false)
   const [managingRecurring, setManagingRecurring] = useState(false)
   const [allocating, setAllocating] = useState(false)
   const [showingTrash, setShowingTrash] = useState(false)
@@ -135,6 +146,7 @@ export default function App() {
   const [alertsOpen, setAlertsOpen] = useState<{ seenBefore: number | null } | null>(null)
 
   const categories = useCategories()
+  const people = usePeople()
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
   const trash = useTrash()
@@ -158,11 +170,12 @@ export default function App() {
       monthAlerts({
         entries: thisMonthEntries,
         categories: categories.data ?? [],
+        people,
         rules,
         allocation: currentAllocation,
         today,
       }),
-    [thisMonthEntries, categories.data, rules, currentAllocation, today],
+    [thisMonthEntries, categories.data, people, rules, currentAllocation, today],
   )
   const newAlerts = newAlertCount(alerts, alertsSeenAt)
 
@@ -239,6 +252,12 @@ export default function App() {
       onSelect: () => setManaging(true),
     },
     {
+      icon: <PeopleIcon />,
+      label: '사람',
+      value: people.length > 0 ? `${activePeople(people).length}명` : '',
+      onSelect: () => setManagingPeople(true),
+    },
+    {
       icon: <RepeatIcon />,
       label: '자동 기록',
       value: rulesQuery.data ? `${rules.length}개` : '',
@@ -265,7 +284,7 @@ export default function App() {
       label: '엑셀용 파일 받기',
       value: 'CSV',
       disabled: txs.length === 0,
-      onSelect: () => downloadCsv(month, txs, categories.byId),
+      onSelect: () => downloadCsv(month, txs, categories.byId, people),
     },
   ]
 
@@ -338,7 +357,7 @@ export default function App() {
             previous={previousTotals}
             planned={plannedTotals}
             excludedNames={excludedCategoryNames(txs, categories.byId)}
-            ownerTotals={ownerTotals(txs, categories.byId)}
+            ownerTotals={ownerTotals(txs, categories.byId, people, month)}
           />
           <div className="sidebar-menu">
             <MenuList items={menuItems} />
@@ -409,6 +428,7 @@ export default function App() {
           {filterOpen && (
             <EntryFilterBar
               id="entry-filter"
+              month={month}
               filter={filter}
               onChange={setFilter}
               categories={categories.data ?? []}
@@ -652,6 +672,8 @@ export default function App() {
       {managing && (
         <CategoryManager categories={categories.data ?? []} onClose={() => setManaging(false)} />
       )}
+
+      {managingPeople && <PeopleManager people={people} onClose={() => setManagingPeople(false)} />}
 
       {alertsOpen && (
         <AlertsSheet

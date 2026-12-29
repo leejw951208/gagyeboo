@@ -122,7 +122,6 @@ describe('브라우저 저장소의 옛 장부 읽기', () => {
         lines: [
           { line: 'shared', amount: 1_310_000, daily: true },
           { line: 'jinwoo', amount: 700_000, daily: false },
-          { line: 'iseo', amount: 0, daily: false },
           { line: 'fixed', amount: 0 },
           { line: 'saving', amount: 1_500_000 },
         ],

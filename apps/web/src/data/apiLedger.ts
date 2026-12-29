@@ -1,6 +1,6 @@
 import type { Ledger, MonthTotals, YearMonth } from '@gagyeboo/shared/ledger'
 
-// 서버 장부 API(apps/api, README의 API 표)를 부르는 클라이언트.
+// 서버 장부 API(apps/api, docs/development.md의 API 표)를 부르는 클라이언트.
 // 장부 코어(Ledger)와 같은 함수 이름·인자·반환 모양이라, 화면 쪽(queries.ts의 TanStack Query 훅)은 그대로 쓴다.
 // 오늘은 서버가 정하므로 코어의 today 인자는 받기만 하고 보내지 않는다.
 // 서버가 켜질 때·조회할 때 반복 회차를 채우므로 runRecurring은 없고, 화면이 쓰지 않는 listTransactions도 없다.
@@ -102,6 +102,10 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
         'DELETE',
         `/categories/${seg(id)}${moveTo === null ? '' : `?${new URLSearchParams({ moveTo })}`}`,
       ),
+
+    listPeople: () => get('/people'),
+    createPerson: (input) => call('POST', '/people', input),
+    updatePerson: (id, patch) => call('PATCH', `/people/${seg(id)}`, patch),
 
     allocationFor: (month) => get(`/allocations/${seg(month)}`),
     startAllocation: () => call('POST', '/allocations/start'),

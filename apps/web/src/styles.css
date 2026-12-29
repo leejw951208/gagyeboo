@@ -180,8 +180,15 @@ h3 {
 /* ── 레이아웃 (모바일 먼저) ─────────────────── */
 
 .app {
-  max-width: 640px;
-  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* 내역이 적어도 종이가 화면 아래까지 이어진다 */
+.main {
+  flex: 1;
 }
 
 /* 한쪽 너비에서만 보이는 글자. 그 화면에서는 읽어 주지도 않는다 */
@@ -3198,6 +3205,38 @@ h3 {
   }
 }
 
+/* 세로로 든 태블릿: 휴대폰 틀 그대로, 표지 여백만 두고 종이를 넓힌다 */
+@media (min-width: 600px) and (max-width: 899px) {
+  .app {
+    padding-right: 24px;
+    padding-left: 32px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .sidebar-paper,
+  .main {
+    --edge-right: 24px;
+  }
+
+  .calendar-day {
+    min-height: 84px;
+  }
+
+  .calendar-amount {
+    font-size: 12px;
+  }
+
+  /* 기록 버튼은 종이 안 오른쪽 아래에 */
+  .record-button {
+    right: 56px;
+    bottom: calc(48px + env(safe-area-inset-bottom));
+  }
+
+  .float-stack[data-raised='true'] {
+    bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (min-width: 900px) {
   .wide-only {
     display: inline;
@@ -3213,6 +3252,7 @@ h3 {
     grid-template-columns: 300px minmax(0, 1fr);
     max-width: 1320px;
     height: 100dvh;
+    margin: 0 auto;
     padding: 28px 30px 36px;
   }
 

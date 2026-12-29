@@ -11,7 +11,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { readLastOwner, writeLastOwner } from '../data/lastOwner'
 import { browserStorage } from '../data/moveLocal'
-import { useApplyDrafts, useLookupDrafts } from '../data/queries'
+import { useApplyDrafts, useLookupDrafts, usePeople } from '../data/queries'
 import {
   buildCards,
   cancelQuestion,
@@ -64,8 +64,9 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
   const lookup = useLookupDrafts()
   const apply = useApplyDrafts()
   const [clipboard] = useState(canReadClipboard)
+  const people = usePeople()
   // 저장 카드의 몫 처음 값: 이 기기에서 마지막으로 고른 몫(기록 시트와 같다)
-  const [initialOwner] = useState(() => readLastOwner(browserStorage()))
+  const [initialOwner] = useState(() => readLastOwner(browserStorage(), people))
 
   useEffect(() => {
     const dialog = dialogRef.current

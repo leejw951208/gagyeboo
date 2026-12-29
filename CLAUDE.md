@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## 프로젝트 한 줄 설명
-- 부부 두 사람이 한 장부를 함께 쓰는 PWA 가계부. 기능 범위와 우선순위는 `docs/features.md`
+- 한 장부를 함께 쓰는 PWA 가계부. 기능 범위와 우선순위는 `docs/features.md`
 
 ## 구조
 - pnpm 모노레포

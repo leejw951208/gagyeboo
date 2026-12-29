@@ -46,6 +46,7 @@ import {
   useEndRule,
   useEndRuleAfter,
   useMakeRecurring,
+  usePeople,
   useSaveOccurrence,
   useSaveTransaction,
   useSkipOccurrence,
@@ -255,7 +256,8 @@ export function EntrySheet({
       )
     : null
 
-  const [draft] = useState(() => initialDraft(target, today, () => readLastOwner(browserStorage())))
+  const people = usePeople()
+  const [draft] = useState(() => initialDraft(target, today, () => readLastOwner(browserStorage(), people)))
   const [type, setType] = useState<TransactionType>(draft.type)
   const [amount, setAmount] = useState<number | null>(draft.amount)
   // 보내기 전 내역의 분류가 그 사이 지워졌으면(서버가 거절한 까닭) 다시 고르게 비운다

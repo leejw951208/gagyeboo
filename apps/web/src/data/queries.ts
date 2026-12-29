@@ -9,6 +9,8 @@ import {
   type IsoDate,
   type NewCategoryInput,
   type NewRecurringInput,
+  type Person,
+  type PersonPatch,
   type RuleContent,
   type TransactionInput,
   type YearMonth,
@@ -37,7 +39,7 @@ import { EVENTS_URL, watchServerEvents } from './serverEvents'
 
 // 데이터는 모두 TanStack Query로 서버 장부 API에서 읽는다(apiLedger.ts).
 // 다른 기기가 바꾸면 서버의 변경 알림(SSE)을 받아 다시 불러온다(useServerEvents).
-// 오프라인 입력: 분류·결제수단·자주 쓴 분류는 기기에도 두어 서버에 닿지 못할 때 꺼내 쓰고(offlineCache.ts),
+// 오프라인 입력: 분류·사람·결제수단·자주 쓴 분류는 기기에도 두어 서버에 닿지 못할 때 꺼내 쓰고(offlineCache.ts),
 // 연결 오류로 저장하지 못한 새 내역은 보낼 줄에 두었다가 연결되면 보낸다(outbox.ts, useOutbox).
 
 const ledger = createApiLedger()
@@ -45,6 +47,7 @@ const ledger = createApiLedger()
 export const ledgerKeys = {
   all: ['ledger'] as const,
   categories: ['ledger', 'categories'] as const,
+  people: ['ledger', 'people'] as const,
   entries: (month: YearMonth, today: IsoDate) => ['ledger', 'entries', month, today] as const,
   recurring: ['ledger', 'recurring'] as const,
   usage: ['ledger', 'category-usage'] as const,
@@ -66,6 +69,27 @@ export function useCategories() {
     [query.data],
   )
   return { ...query, byId }
+}
+
+const NO_PEOPLE: readonly Person[] = []
+
+/** 사람 목록(뺀 사람 포함). 이름표와 누구 몫 고르기에 쓴다. 서버에 닿지 못하면 마지막으로 받은 목록 */
+export function usePeople(): readonly Person[] {
+  const query = useQuery({
+    queryKey: ledgerKeys.people,
+    queryFn: () => withOfflineCache(browserStorage(), 'people', ledger.listPeople)(),
+  })
+  return query.data ?? NO_PEOPLE
+}
+
+export function useCreatePerson() {
+  return useLedgerMutation((name: string) => ledger.createPerson({ name }))
+}
+
+export function useUpdatePerson() {
+  return useLedgerMutation(({ id, patch }: { id: string; patch: PersonPatch }) =>
+    ledger.updatePerson(id, patch, todayKST()),
+  )
 }
 
 /**
@@ -123,12 +147,12 @@ export function useAllocation(month: YearMonth) {
   })
 }
 
-/** 분배 시작(다섯 줄 모두 0원) */
+/** 분배 시작(모든 줄 0원) */
 export function useStartAllocation() {
   return useLedgerMutation((today: IsoDate) => ledger.startAllocation(today))
 }
 
-/** 그 달(이번 달·앞으로의 달)부터 적용할 분배(다섯 줄) 저장 */
+/** 그 달(이번 달·앞으로의 달)부터 적용할 분배 저장 */
 export function useSaveAllocation() {
   return useLedgerMutation(
     ({ month, lines, today }: { month: YearMonth; lines: AllocationLine[]; today: IsoDate }) =>

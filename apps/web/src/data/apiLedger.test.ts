@@ -64,6 +64,7 @@ type Case = [name: string, call: (l: ApiLedger) => Promise<unknown>, method: str
 
 const reads: Case[] = [
   ['분류 목록', (l) => l.listCategories(), 'GET', '/api/categories'],
+  ['사람 목록', (l) => l.listPeople(), 'GET', '/api/people'],
   ['분류를 쓰는 데이터 수', (l) => l.categoryReferences('c 1'), 'GET', '/api/categories/c%201/references'],
   ['그 달 내역(오늘은 보내지 않음)', (l) => l.listMonthEntries('2026-11', today), 'GET', '/api/entries?month=2026-11'],
   ['분류 사용 횟수', (l) => l.categoryUsage(), 'GET', '/api/category-usage'],
@@ -239,6 +240,7 @@ describe('서버 API 클라이언트', () => {
     const state: LedgerState = {
       version: 1,
       categories: [],
+      people: [],
       transactions: [],
       recurringRules: [],
       allocations: [],
@@ -264,7 +266,7 @@ describe('서버 API 클라이언트', () => {
   it('409도 문구를 그대로 던진다', async () => {
     const { ledger } = setup(() => json({ message: '서버 장부에 이미 기록이 있어 옮길 수 없어요.' }, 409))
     await expect(
-      ledger.importState({ version: 1, categories: [], transactions: [], recurringRules: [], allocations: [] }),
+      ledger.importState({ version: 1, categories: [], people: [], transactions: [], recurringRules: [], allocations: [] }),
     ).rejects.toMatchObject({ message: '서버 장부에 이미 기록이 있어 옮길 수 없어요.', status: 409 })
   })
 

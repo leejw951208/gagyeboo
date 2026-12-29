@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
-  ALLOCATION_LINES,
+  BASE_LINES,
+  DEFAULT_PEOPLE,
   excludedCategoryIds,
   freshLedgerState,
   readAllocationLines,
@@ -8,6 +9,7 @@ import {
   type Category,
   type LedgerState,
   type LedgerStore,
+  type Person,
   type RecurringRule,
   type RuleValues,
   type Transaction,
@@ -15,6 +17,7 @@ import {
 import {
   allocations,
   categories,
+  people,
   recurringRuleValues,
   recurringRules,
   transactions,
@@ -43,6 +46,13 @@ const categoryRow = (c: Category): typeof categories.$inferInsert => ({
   icon: c.icon,
   color: c.color,
   monthlyLimit: c.monthlyLimit,
+})
+
+const personRow = (p: Person): typeof people.$inferInsert => ({
+  id: p.id,
+  name: p.name,
+  sortOrder: p.sortOrder,
+  hiddenMonth: p.hiddenMonth,
 })
 
 const ruleRow = (r: RecurringRule): typeof recurringRules.$inferInsert => ({
@@ -106,6 +116,7 @@ function rowsOf(state: LedgerState) {
   const values = state.recurringRules.flatMap((r) => r.values.map((v) => ({ ruleId: r.id, v })))
   return {
     categories: keyed(state.categories, (c) => c.id, categoryRow),
+    people: keyed(state.people, (p) => p.id, personRow),
     recurringRules: keyed(state.recurringRules, (r) => r.id, ruleRow),
     recurringRuleValues: keyed(
       values,
@@ -125,6 +136,7 @@ function snapshotOf(rows: TableRows): Snapshot {
   const json = <T>(m: Map<string, T>) => new Map([...m].map(([k, r]) => [k, JSON.stringify(r)]))
   return {
     categories: json(rows.categories),
+    people: json(rows.people),
     recurringRules: json(rows.recurringRules),
     recurringRuleValues: json(rows.recurringRuleValues),
     transactions: json(rows.transactions),
@@ -134,6 +146,7 @@ function snapshotOf(rows: TableRows): Snapshot {
 
 const emptySnapshot = (): Snapshot => ({
   categories: new Map(),
+  people: new Map(),
   recurringRules: new Map(),
   recurringRuleValues: new Map(),
   transactions: new Map(),
@@ -240,6 +253,15 @@ export class DbLedgerStore implements LedgerStore {
       categoryRows = freshLedgerState(() => randomUUID()).categories
       await tx.insert(categories).values(categoryRows)
     }
+    let peopleRows: Person[] = await tx
+      .select({ id: people.id, name: people.name, sortOrder: people.sortOrder, hiddenMonth: people.hiddenMonth })
+      .from(people)
+      .orderBy(asc(people.sortOrder), asc(people.createdAt))
+    if (peopleRows.length === 0) {
+      // 처음(빈 DB): 기본 사람을 넣는다. 사람은 지우지 않으므로 비는 것은 처음뿐이다
+      peopleRows = DEFAULT_PEOPLE.map((p) => ({ ...p }))
+      await tx.insert(people).values(peopleRows)
+    }
     // 트랜잭션은 연결 하나라 차례로 읽는다
     const txRows = await tx
       .select()
@@ -274,6 +296,7 @@ export class DbLedgerStore implements LedgerStore {
     const state: LedgerState = {
       version: 1,
       categories: categoryRows,
+      people: peopleRows,
       transactions: txRows.map((t) => ({
         id: t.id,
         type: t.type,
@@ -301,17 +324,18 @@ export class DbLedgerStore implements LedgerStore {
         createdAt: iso(r.createdAt),
         updatedAt: iso(r.updatedAt),
       })),
-      // 예전 모양(분류를 묶던 항목, 고정 줄 전의 네 줄)으로 남은 분배는 이 장부의 합계 제외 분류로 다섯 줄로 바꿔 읽는다
+      // 예전 모양(분류를 묶던 항목, 고정 줄 전의 네 줄)으로 남은 분배는 이 장부의 합계 제외 분류로 줄 모양으로 바꿔 읽는다
       allocations: allocationRows.map((a) => ({
         from: a.fromMonth,
         lines: readAllocationLines(a.groups, excludedCategoryIds(categoryRows)),
       })),
     }
     this.snapshot = snapshotOf(rowsOf(state))
-    // 사본은 DB에 있는 그대로여야 한다. 다섯 줄이 아닌 예전 모양 줄은 읽은 그대로를 사본에 두어,
-    // 다음 저장 때 다섯 줄 모양으로 바뀌게 한다
+    // 사본은 DB에 있는 그대로여야 한다. 예전 모양은 읽은 그대로를 사본에 두어,
+    // 다음 저장 때 줄 모양으로 바뀌게 한다
     for (const a of allocationRows) {
-      if (a.groups.length !== ALLOCATION_LINES.length || a.groups.some((g) => !('line' in g))) {
+      const keys = a.groups.map((g) => ('line' in g ? g.line : null))
+      if (keys.includes(null) || BASE_LINES.some((line) => !keys.includes(line))) {
         this.snapshot.allocations.set(a.fromMonth, JSON.stringify(a))
       }
     }
@@ -326,6 +350,7 @@ export class DbLedgerStore implements LedgerStore {
     const before = this.snapshot ?? emptySnapshot()
 
     const c = diff(rows.categories, next.categories, before.categories)
+    const p = diff(rows.people, next.people, before.people)
     const r = diff(rows.recurringRules, next.recurringRules, before.recurringRules)
     const v = diff(rows.recurringRuleValues, next.recurringRuleValues, before.recurringRuleValues)
     const t = diff(rows.transactions, next.transactions, before.transactions)
@@ -341,6 +366,7 @@ export class DbLedgerStore implements LedgerStore {
 
     // 넣기·고치기는 참조되는 표부터: 분류 → 반복 항목 → 이력 → 내역 → 분배
     await upsert(tx, categories, [categories.id], c.upserts)
+    await upsert(tx, people, [people.id], p.upserts)
     await upsert(tx, recurringRules, [recurringRules.id], r.upserts)
     await upsert(
       tx,

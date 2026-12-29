@@ -18,16 +18,23 @@ import {
   type IsoDate,
   type YearMonth,
 } from './date.js'
+import { linesInMonth } from './allocation.js'
 import { EXCLUDE_ERROR, summarize } from './ledger.js'
-import { CATEGORY_NAME_MAX } from './limits.js'
+import { CATEGORY_NAME_MAX, PERSON_NAME_MAX } from './limits.js'
 import { CANCEL_LOOKBACK_DAYS, DRAFTS_MAX, MERCHANT_MAX, merchantKey } from './merchant.js'
 import { MAX_AMOUNT, isValidAmount } from './money.js'
 import {
-  ALLOCATION_LINES,
   ALLOCATION_LINE_ERROR,
+  BASE_LINES,
   DEFAULT_OWNER,
+  DEFAULT_PEOPLE,
+  LEGACY_PEOPLE,
   OWNER_ERROR,
-  isOwner,
+  SHARED_LABEL,
+  SHARED_OWNER,
+  allocationLineKeys,
+  isOwnerLine,
+  type AllocationLineKey,
   type Owner,
 } from './owner.js'
 import {
@@ -57,6 +64,8 @@ import type {
   MonthTotals,
   NewCategoryInput,
   NewRecurringInput,
+  Person,
+  PersonPatch,
   RecurringRule,
   RuleContent,
   RuleValues,
@@ -120,6 +129,9 @@ const ALLOCATION_CATEGORIES = [
   { name: '용돈', excludeFromTotal: false },
 ]
 
+/** 공용·예산 줄 이름과 헷갈리지 않게 사람 이름으로 쓰지 않는 말 */
+const RESERVED_NAMES = [SHARED_LABEL, '고정비', '저축·투자', '전체']
+
 /** 이름 비교용. 앞뒤 공백과 대소문자를 무시한다 */
 const nameKey = (name: string) => name.trim().toLowerCase()
 
@@ -138,7 +150,7 @@ export function uuidV4(): string {
 }
 
 /**
- * 기본 분류만 담은 빈 장부. 저장소가 비어 있을 때(처음) 쓴다.
+ * 기본 분류와 사람만 담은 빈 장부. 저장소가 비어 있을 때(처음) 쓴다.
  * 분류 id는 저장소가 정한다: 화면은 예전 데이터와 맞춰 'expense-1'처럼, 서버는 uuid.
  */
 export function freshLedgerState(
@@ -157,6 +169,7 @@ export function freshLedgerState(
       color: null,
       monthlyLimit: null,
     })),
+    people: DEFAULT_PEOPLE.map((p) => ({ ...p })),
     transactions: [],
     recurringRules: [],
     allocations: [],
@@ -213,11 +226,13 @@ function cleanText(value: string | null, max: number): string | null {
   return trimmed === '' ? null : trimmed.slice(0, max)
 }
 
-/** 몫: 빠지면(undefined) current를 그대로 쓰고, 있으면 목록(OWNERS) 안의 값만 */
-function checkOwner(owner: unknown, current: Owner): Owner {
-  if (owner === undefined) return current
-  if (!isOwner(owner)) throw new LedgerError(OWNER_ERROR)
-  return owner
+/** 몫: 빠지면(undefined) current를 그대로 쓰고, 있으면 공용이나 목록의 사람만. 뺀 사람은 이미 그 사람 몫일 때만 */
+function checkOwner(people: readonly Person[], owner: unknown, current: Owner): Owner {
+  if (owner === undefined || owner === current) return current
+  if (owner === SHARED_OWNER) return SHARED_OWNER
+  const person = people.find((p) => p.id === owner)
+  if (!person || person.hiddenMonth !== null) throw new LedgerError(OWNER_ERROR)
+  return person.id
 }
 
 /**
@@ -275,33 +290,33 @@ function checkStamp(value: string): string {
 
 /**
  * 분배 줄 검증. 분배 저장과 옛 기록 가져오기가 같이 쓴다.
- * 공용·진우·이서·고정·저축·투자 다섯 줄이 줄마다 한 번씩 있어야 하고(순서는 상관없이 받아 ALLOCATION_LINES 순서로 둔다),
- * 계획 금액은 0 이상 정수(금액 상한 이하). 하루 금액 보기는 공용·진우·이서 줄만 두고 빠지면 꺼짐, 고정·저축·투자 줄에는 없다
+ * 그 달의 줄(keys, allocationLineKeys)이 줄마다 한 번씩 있어야 하고(순서는 상관없이 받아 keys 순서로 둔다),
+ * 계획 금액은 0 이상 정수(금액 상한 이하). 하루 금액 보기는 공용·사람 줄만 두고 빠지면 꺼짐, 고정·저축·투자 줄에는 없다
  */
-function checkLines(lines: readonly AllocationLine[]): AllocationLine[] {
-  if (!Array.isArray(lines) || lines.length !== ALLOCATION_LINES.length) {
+function checkLines(lines: readonly AllocationLine[], keys: readonly AllocationLineKey[]): AllocationLine[] {
+  if (!Array.isArray(lines) || lines.length !== keys.length) {
     throw new LedgerError(ALLOCATION_LINE_ERROR)
   }
   const byLine = new Map(lines.map((l) => [l.line, l]))
-  return ALLOCATION_LINES.map((line) => {
+  return keys.map((line) => {
     const given = byLine.get(line)
     if (!given) throw new LedgerError(ALLOCATION_LINE_ERROR)
     const { amount, daily } = given
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_AMOUNT) {
       throw new LedgerError('예산 금액을 확인하세요.')
     }
-    const dailyError = isOwner(line)
+    const dailyError = isOwnerLine(line)
       ? daily !== undefined && typeof daily !== 'boolean'
       : daily !== undefined && daily !== false
     if (dailyError) throw new LedgerError('하루 금액 보기 여부를 확인하세요.')
-    return isOwner(line) ? { line, amount, daily: daily === true } : { line, amount }
+    return isOwnerLine(line) ? { line, amount, daily: daily === true } : { line, amount }
   })
 }
 
 /**
  * 장부의 모든 id(분류·내역·반복)를 새로 만들고, 서로의 참조를 새 id로 잇는다.
  * 같은 옛 id는 같은 새 id가 된다: 목록에서 지운 반복의 회차들은 함께 같은 새 반복 id를 갖는다.
- * 분배 줄은 id·분류를 갖지 않아 그대로 옮긴다
+ * 사람 id는 바꾸지 않는다. 분배 줄은 id·분류를 갖지 않아 그대로 옮긴다
  */
 function withNewIds(state: LedgerState, newId: () => string): LedgerState {
   const mapper = () => {
@@ -333,7 +348,7 @@ function withNewIds(state: LedgerState, newId: () => string): LedgerState {
     from: a.from,
     lines: a.lines.map((l) => ({ ...l })),
   }))
-  return { version: 1, categories, transactions, recurringRules, allocations }
+  return { version: 1, categories, people: state.people, transactions, recurringRules, allocations }
 }
 
 export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
@@ -364,7 +379,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       categoryId: input.categoryId,
       paymentMethod: cleanText(input.paymentMethod, PAYMENT_MAX),
       memo: cleanText(input.memo, MEMO_MAX),
-      owner: checkOwner(input.owner, current.owner),
+      owner: checkOwner(state.people, input.owner, current.owner),
       excludeFromTotal: checkExclude(input.type, input.excludeFromTotal, current.excludeFromTotal),
     }
   }
@@ -452,6 +467,24 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     return trimmed
   }
 
+  /** 다듬은 사람 이름을 돌려준다. 뺀 사람까지 포함해 이름이 겹치면(자기 자신 제외) 막는다 */
+  function validatePersonName(state: LedgerState, name: string, selfId?: string): string {
+    const trimmed = name.trim()
+    if (trimmed === '') throw new LedgerError('이름을 입력하세요.')
+    if ([...trimmed].length > PERSON_NAME_MAX) {
+      throw new LedgerError(`이름은 ${PERSON_NAME_MAX}자까지 쓸 수 있어요.`)
+    }
+    if (RESERVED_NAMES.includes(trimmed)) throw new LedgerError('쓸 수 없는 이름이에요.')
+    const same = state.people.find((p) => p.id !== selfId && nameKey(p.name) === nameKey(trimmed))
+    if (same) {
+      throw new LedgerError(
+        same.hiddenMonth === null ? '이미 있는 이름이에요.' : '목록에서 뺀 사람이에요. 아래에서 다시 추가하세요.',
+        'conflict',
+      )
+    }
+    return trimmed
+  }
+
   const alive = (state: LedgerState) => state.transactions.filter((t) => t.deletedAt === null)
 
   /**
@@ -478,6 +511,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     }
     return found
   }
+
+  const nextPersonOrder = (people: readonly Person[]) => Math.max(-1, ...people.map((p) => p.sortOrder)) + 1
 
   /** 같은 유형 맨 뒤 순서 */
   function nextSortOrder(state: LedgerState, type: TransactionType): number {
@@ -622,15 +657,31 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     }
   }
 
+  /** 지금 사람 목록에, 옛 장부에 쓰인 예전 사람(LEGACY_PEOPLE)이 없으면 더한다 */
+  function withLegacyPeople(local: LedgerState, people: readonly Person[]): Person[] {
+    const used = new Set<string | undefined>([
+      ...local.transactions.map((t) => t.owner),
+      ...local.recurringRules.flatMap((r) => r.values.map((v) => v.owner)),
+      ...local.allocations.flatMap((a) => a.lines.map((l) => l.line)),
+    ])
+    const next = [...people]
+    for (const { id, name } of LEGACY_PEOPLE) {
+      if (!used.has(id) || next.some((p) => p.id === id)) continue
+      next.push({ id, name, sortOrder: nextPersonOrder(next), hiddenMonth: null })
+    }
+    return next
+  }
+
   /**
    * 옮겨 올 장부를 이 코어의 규칙으로 확인하고 다듬는다(id는 그대로).
    * 브라우저 저장소의 장부도 같은 코어가 만들었으므로, 규칙에 맞지 않으면 깨진 기록으로 본다.
    * 반복 id가 가리키는 반복이 없는 내역은 받는다(목록에서 지운 반복의 회차)
    */
-  function checkImported(local: LedgerState): LedgerState {
+  function checkImported(local: LedgerState, people: readonly Person[]): LedgerState {
     const state: LedgerState = {
       version: 1,
       categories: [],
+      people: withLegacyPeople(local, people),
       transactions: [],
       recurringRules: [],
       allocations: [],
@@ -705,7 +756,20 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         throw new LedgerError('예산 달을 확인하세요.')
       }
       months.add(a.from)
-      state.allocations.push({ from: a.from, lines: checkLines(a.lines) })
+      // 옛 장부에 줄이 없는 사람은 0원으로 채운다. 모르는 줄·겹친 줄·빠진 공용·고정·저축·투자 줄은 깨진 기록이다
+      const given = new Set(a.lines.map((l) => l.line))
+      const known = new Set<string>([...BASE_LINES, ...state.people.map((p) => p.id)])
+      if (
+        given.size !== a.lines.length ||
+        [...given].some((line) => !known.has(line)) ||
+        BASE_LINES.some((line) => !given.has(line))
+      ) {
+        throw new LedgerError(ALLOCATION_LINE_ERROR)
+      }
+      state.allocations.push({
+        from: a.from,
+        lines: checkLines(linesInMonth(a.lines, state.people, a.from), allocationLineKeys(state.people, a.from)),
+      })
     }
     return state
   }
@@ -763,6 +827,51 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return next
     },
 
+    /** 사람 목록(뺀 사람 포함) */
+    async listPeople(): Promise<Person[]> {
+      return [...(await load()).people].sort((a, b) => a.sortOrder - b.sortOrder)
+    },
+
+    async createPerson(input: { name: string }): Promise<Person> {
+      const state = await load()
+      const person: Person = {
+        id: newId(),
+        name: validatePersonName(state, input.name),
+        sortOrder: nextPersonOrder(state.people),
+        hiddenMonth: null,
+      }
+      state.people.push(person)
+      await save(state)
+      return person
+    },
+
+    /**
+     * 이름을 바꾸거나, 목록에서 빼거나(hidden: true), 다시 추가한다(hidden: false).
+     * 빼도 그 사람 몫의 기록은 그대로다. 앞으로도 그 사람 몫으로 기록할 자동 기록이 있으면 뺄 수 없다
+     */
+    async updatePerson(id: string, patch: PersonPatch, today: IsoDate): Promise<Person> {
+      const state = await load()
+      const index = state.people.findIndex((p) => p.id === id)
+      if (index < 0) throw new LedgerError('없는 사람입니다.', 'not_found')
+      const next: Person = { ...state.people[index] }
+      if (patch.name !== undefined) next.name = validatePersonName(state, patch.name, id)
+      if (patch.hidden === false) next.hiddenMonth = null
+      if (patch.hidden === true && next.hiddenMonth === null) {
+        const inUse = state.recurringRules.some((rule) => {
+          const from = nextOf(rule, today)
+          if (from === null) return false
+          return valuesAt(rule, from).owner === id || rule.values.some((v) => v.from > from && v.owner === id)
+        })
+        if (inUse) {
+          throw new LedgerError('이 사람 몫의 자동 기록이 있어요. 자동 기록을 끝내거나 누구 몫을 바꾼 뒤 빼세요.')
+        }
+        next.hiddenMonth = monthOf(today)
+      }
+      state.people[index] = next
+      await save(state)
+      return next
+    },
+
     async categoryReferences(id: string): Promise<CategoryReferences> {
       const state = await load()
       return {
@@ -800,16 +909,17 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       await save(state)
     },
 
-    /** 그 달의 분배: 그 달이나 그 이전에 마지막으로 저장한 것 */
+    /** 그 달의 분배: 그 달이나 그 이전에 마지막으로 저장한 것. 줄은 그 달의 사람에 맞춘다(linesInMonth) */
     async allocationFor(month: YearMonth): Promise<MonthAllocation> {
-      const { allocations } = await load()
+      const { allocations, people } = await load()
       let found: Allocation | null = null
       for (const a of allocations) if (a.from <= month) found = a
-      return { allocation: found, started: allocations.length > 0 }
+      const allocation = found && { from: found.from, lines: linesInMonth(found.lines, people, month) }
+      return { allocation, started: allocations.length > 0 }
     },
 
     /**
-     * 분배를 시작한다: 다섯 줄(공용·진우·이서·고정·저축·투자) 모두 0원, 하루 금액 보기는 공용만 켠다.
+     * 분배를 시작한다: 모든 줄(공용·사람·고정·저축·투자) 0원, 하루 금액 보기는 공용만 켠다.
      * 투자·용돈 지출 분류가 없으면 만든다(보내 둔 돈을 내역에 기록할 분류).
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {
@@ -833,8 +943,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       const allocation: Allocation = {
         from: monthOf(today),
-        lines: ALLOCATION_LINES.map((line) =>
-          isOwner(line) ? { line, amount: 0, daily: line === 'shared' } : { line, amount: 0 },
+        lines: allocationLineKeys(state.people, monthOf(today)).map((line) =>
+          isOwnerLine(line) ? { line, amount: 0, daily: line === SHARED_OWNER } : { line, amount: 0 },
         ),
       }
       state.allocations.push(allocation)
@@ -843,14 +953,14 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     },
 
     /**
-     * 그 달(이번 달이나 앞으로의 달)부터 적용할 분배(다섯 줄)를 저장한다. 같은 달에 다시 저장하면 덮어쓴다.
+     * 그 달(이번 달이나 앞으로의 달)부터 적용할 분배를 저장한다. 같은 달에 다시 저장하면 덮어쓴다.
      * 다른 달에 저장한 분배는 그대로라, 따로 정해 둔 뒤 달은 바뀌지 않고 따로 정하지 않은 뒤 달만 이 분배를 이어받는다.
      * 지난달은 바꾸지 않는다
      */
     async saveAllocation(month: YearMonth, lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
       if (month < monthOf(today)) throw new LedgerError('지난달 예산은 바꿀 수 없어요.')
       const state = await load()
-      const allocation: Allocation = { from: month, lines: checkLines(lines) }
+      const allocation: Allocation = { from: month, lines: checkLines(lines, allocationLineKeys(state.people, month)) }
       // allocationFor가 그 달이나 그 이전의 마지막 분배를 고르므로 달 순서로 둔다
       state.allocations = [...state.allocations.filter((a) => a.from !== month), allocation].sort((a, b) =>
         a.from < b.from ? -1 : a.from > b.from ? 1 : 0,
@@ -1471,7 +1581,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       let checked: LedgerState
       try {
-        checked = checkImported(local)
+        checked = checkImported(local, state.people)
       } catch (error) {
         // 깨진 옛 장부는 모두 invalid다. 분류 이름이 겹치는 것(코어에선 conflict)도 서버와 부딪힌 게 아니라 옛 장부 문제다
         if (error instanceof LedgerError) throw new LedgerError(`${IMPORT_BROKEN} ${error.message}`)

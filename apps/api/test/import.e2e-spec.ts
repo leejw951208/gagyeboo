@@ -33,8 +33,8 @@ function oldLedger(): OldLedger {
     name: '반려동물',
     sortOrder: 13,
     excludeFromTotal: false,
-    // 고른 아이콘·색·한도도 그대로 옮긴다
-    icon: '🐶',
+    // 고른 표시 글자·색·한도도 그대로 옮긴다
+    icon: '려',
     color: 'teal',
     monthlyLimit: 50_000,
   })
@@ -299,13 +299,11 @@ describe('옛 기록 가져오기 API', () => {
     expect(await db.select().from(transactions)).toEqual([])
   })
 
-  it('목록 밖의 아이콘이 있는 옛 장부는 400이고 서버 장부는 그대로다', async () => {
-    const before = await categories()
+  it('예전에 고른 이모지가 있는 옛 장부는 거절하지 않고 기본 글자로 받는다', async () => {
     const local = oldLedger()
-    local.categories[0].icon = '밥'
-    const res = await http().post('/api/import').send(local).expect(400)
-    expect(res.body).toEqual({ message: '옮길 수 없는 기록이 있어요. 아이콘을 목록에서 고르세요.' })
-    expect(await categories()).toEqual(before)
+    local.categories[0].icon = '🍚'
+    await http().post('/api/import').send(local).expect(201)
+    expect((await categories()).find((c) => c.name === '식비')).toMatchObject({ icon: null })
   })
 
   it('수입 분류에 한도가 있는 옛 장부는 400이고 서버 장부는 그대로다', async () => {

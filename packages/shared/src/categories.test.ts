@@ -38,7 +38,7 @@ describe('분류 고치기 검증', () => {
   })
 
   it('아이콘·색을 바꾸거나 null로 기본 모양으로 되돌린다', () => {
-    expect(updateCategorySchema.parse({ icon: '🍜' })).toEqual({ icon: '🍜' })
+    expect(updateCategorySchema.parse({ icon: '식' })).toEqual({ icon: '식' })
     expect(updateCategorySchema.parse({ color: 'teal' })).toEqual({ color: 'teal' })
     expect(updateCategorySchema.parse({ icon: null, color: null })).toEqual({ icon: null, color: null })
     // null만 보내도 바꿀 내용이 있는 것이다
@@ -64,9 +64,9 @@ describe('분류 고치기 검증', () => {
   })
 
   it('목록 밖의 아이콘·색은 화면과 같은 문구로 막는다', () => {
-    for (const icon of ['밥', '', '🍽', 1, true]) {
+    for (const icon of ['식비', '', 1, true]) {
       expect(firstMessage(updateCategorySchema.safeParse({ icon })), String(icon)).toBe(
-        '아이콘을 목록에서 고르세요.',
+        '표시 글자를 이름에서 고르세요.',
       )
     }
     for (const color of ['Red', 'crimson', '#ff0000', 0]) {
@@ -88,8 +88,8 @@ describe('분류 응답', () => {
     }
     const style = { icon: null, color: null, monthlyLimit: null }
     expect(categorySchema.safeParse({ ...category, ...style }).success).toBe(true)
-    expect(categorySchema.safeParse({ ...category, ...style, icon: '🍚', color: 'orange' }).success).toBe(true)
-    expect(categorySchema.safeParse({ ...category, ...style, icon: '🍚', color: 'crimson' }).success).toBe(false)
+    expect(categorySchema.safeParse({ ...category, ...style, icon: '식', color: 'orange' }).success).toBe(true)
+    expect(categorySchema.safeParse({ ...category, ...style, icon: '식', color: 'crimson' }).success).toBe(false)
     // 한도 칸(null이면 한도 없음)
     expect(categorySchema.safeParse({ ...category, ...style, monthlyLimit: 300_000 }).success).toBe(true)
     expect(categorySchema.safeParse({ ...category, icon: null, color: null }).success).toBe(false)

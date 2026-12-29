@@ -241,7 +241,7 @@ const IMPORT_SHAPE_ERROR = '옮길 기록을 읽을 수 없어요.'
 const importCategorySchema = createSelectSchema(categories, {
   id: z.string(),
   type: transactionTypeSchema,
-  // 아이콘·색이 생기기 전 데이터에는 두 칸이 없다(= 기본 모양). 아이콘이 목록에 있는지는 장부 코어가 본다
+  // 아이콘·색이 생기기 전 데이터에는 두 칸이 없다(= 기본 모양). 이름에 없는 표시 글자는 장부 코어가 비운다
   icon: z
     .string()
     .nullish()

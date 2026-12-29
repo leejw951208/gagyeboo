@@ -1,8 +1,8 @@
 import {
   CATEGORY_COLORS,
-  CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
   MAX_AMOUNT,
+  categoryLetters,
   categoryStyle,
   formatNumber,
   formatWon,
@@ -62,7 +62,7 @@ interface StylePanelProps {
 }
 
 /**
- * 분류 아이콘·색 고르기: 그 줄 아래에 색 11개와 아이콘 목록. 누르면 바로 저장한다.
+ * 분류 표시 글자·색 고르기: 그 줄 아래에 색 11개(통계 막대에 쓴다)와 이름의 글자. 누르면 바로 저장한다.
  * 지금 보이는 모양(고른 값, 없으면 기본 모양)이 눌린 칸이다. '기본 모양으로'는 둘 다 null로 되돌린다
  */
 function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
@@ -73,7 +73,7 @@ function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
   // 이미 보이는 모양을 다시 누르면 아무것도 하지 않는다(기본 모양이 고른 값으로 바뀌지 않게)
   const pick = (patch: CategoryPatch) => {
     if (patch.color !== undefined && patch.color === style.color) return
-    if (patch.icon !== undefined && patch.icon === style.icon) return
+    if (patch.icon !== undefined && patch.icon === style.letter) return
     onPick(patch)
   }
 
@@ -96,15 +96,15 @@ function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
         ))}
       </div>
       <p className="category-style-label" id={`${ids}-icon`}>
-        아이콘
+        표시 글자
       </p>
       <div className="category-style-icons" role="group" aria-labelledby={`${ids}-icon`}>
-        {CATEGORY_ICONS.map((icon) => (
+        {categoryLetters(category.name).map((icon) => (
           <button
             key={icon}
             type="button"
             className="icon-choice"
-            aria-pressed={style.icon === icon}
+            aria-pressed={style.letter === icon}
             onClick={() => pick({ icon })}
           >
             {icon}
@@ -492,7 +492,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                   ref={rowButton(`${category.id}:style`)}
                   type="button"
                   className="category-badge-button"
-                  aria-label={`${category.name} 아이콘·색 바꾸기`}
+                  aria-label={`${category.name} 표시 글자·색 바꾸기`}
                   aria-expanded={styling}
                   onClick={() => toggleStyle(category.id)}
                 >

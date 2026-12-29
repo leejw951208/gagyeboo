@@ -595,7 +595,7 @@ describe('옛 기록 가져오기', () => {
     }
     const rules = { ...current, transactions: [{ ...tx, amount: -1, date: '2026-02-30', categoryId: 'nope' }] }
     expect(importLedgerSchema.safeParse(rules).success).toBe(true)
-    // 목록 밖의 아이콘도 모양(글자)은 맞다. 장부 코어가 '아이콘을 목록에서 고르세요.'로 막는다
+    // 이름에 없는 표시 글자도 모양(글자)은 맞다. 장부 코어가 기본 글자로 비운다
     const icon = { ...current, categories: [{ ...category, icon: '밥' }, salary] }
     expect(importLedgerSchema.safeParse(icon).success).toBe(true)
     // 0원 한도·수입 분류의 한도도 모양(정수)은 맞다. 장부 코어가 막는다

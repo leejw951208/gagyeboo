@@ -77,13 +77,13 @@ describe('보낼 줄 넣고 빼기', () => {
     expect(JSON.parse(storage.getItem(OUTBOX_KEY)!)).toHaveLength(2)
   })
 
-  it('내역의 몫을 그대로 담는다. 몫이 목록 밖인 칸은 버린다(몫이 없는 예전 칸은 그대로)', () => {
+  it('내역의 몫을 그대로 담는다. 몫이 글자가 아닌 칸은 버린다(몫이 없는 예전 칸은 그대로)', () => {
     const storage = new MemoryStorage()
     putInOutbox(storage, ID_A, { ...lunch, owner: 'iseo' }, at('2026-12-04T01:00:00.000Z'))
     putInOutbox(storage, ID_B, lunch, at('2026-12-04T02:00:00.000Z'))
     expect(readOutbox(storage).map((item) => item.input.owner)).toEqual(['iseo', undefined])
     const raw = JSON.parse(storage.getItem(OUTBOX_KEY)!) as OutboxItem[]
-    raw[0].input = { ...raw[0].input, owner: 'mom' as 'iseo' }
+    raw[0].input = { ...raw[0].input, owner: 1 as unknown as string }
     storage.setItem(OUTBOX_KEY, JSON.stringify(raw))
     expect(readOutbox(storage).map((item) => item.id)).toEqual([ID_B])
   })

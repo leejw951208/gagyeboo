@@ -2,8 +2,8 @@ import { excludedCategoryIds, lineForEntry } from './allocation.js'
 import { limitStatus } from './categoryLimit.js'
 import { isInMonth, kstStartOfDay, monthOf, type IsoDate } from './date.js'
 import { formatWon } from './money.js'
-import { ALLOCATION_LINE_LABELS, isOwner } from './owner.js'
-import type { Allocation, Category, RecurringRule, Transaction } from './types.js'
+import { isOwnerLine, ownerLabel } from './owner.js'
+import type { Allocation, Category, Person, RecurringRule, Transaction } from './types.js'
 
 // 앱 안 알림(docs/superpowers/specs/2026-12-04-in-app-alerts-design.md).
 // 알림을 따로 저장하지 않고, 화면이 이미 가진 이번 달 데이터(내역·반복·분류 한도·분배)에서 계산한다.
@@ -28,6 +28,8 @@ export interface MonthAlertsInput {
   /** 이번 달 내역(예정 포함, 화면의 월 목록 그대로) */
   entries: readonly (Transaction & { planned?: boolean })[]
   categories: readonly Category[]
+  /** 사람 목록. 예산 알림의 이름에 쓴다 */
+  people: readonly Person[]
   /** 지금 있는 반복 항목. 지워져 연결만 남은 내역은 일반 내역으로 본다(자동 기록 알림, 분배의 고정 줄) */
   rules: readonly Pick<RecurringRule, 'id' | 'createdAt'>[]
   /** 이번 달 분배. 없으면 계획 알림이 없다 */
@@ -52,12 +54,13 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   지출 1건 합계 제외 내역은 분류 한도(monthLimitStatuses와 같다)에도 분배 줄에도 세지 않는다.
  *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자,
  *   공용 몫인 지금 있는 반복의 회차는 고정, 나머지는 누구 몫 줄).
- *   계획 알림은 공용·진우·이서 줄만 낸다. 고정 줄(반복으로 정해진 돈이라 매달 같은 알림이 된다)과
+ *   계획 알림은 공용·사람 줄만 낸다. 고정 줄(반복으로 정해진 돈이라 매달 같은 알림이 된다)과
  *   저축·투자 줄은 알림을 내지 않는다.
  */
 export function monthAlerts({
   entries,
   categories,
+  people,
   rules,
   allocation,
   today,
@@ -105,9 +108,9 @@ export function monthAlerts({
   const ruleIds = new Set(ruleMade.keys())
   for (const { line, amount } of allocation?.lines ?? []) {
     // 고정·저축·투자 줄은 알림을 내지 않는다
-    if (!isOwner(line) || amount <= 0) continue
+    if (!isOwnerLine(line) || amount <= 0) continue
     const spent = expenses.filter((e) => lineForEntry(e, excludedIds, ruleIds) === line)
-    alerts.push(...reachedAlerts(`plan:${line}`, `${ALLOCATION_LINE_LABELS[line]} 예산`, '을', amount, spent))
+    alerts.push(...reachedAlerts(`plan:${line}`, `${ownerLabel(line, people)} 예산`, '을', amount, spent))
   }
 
   return alerts

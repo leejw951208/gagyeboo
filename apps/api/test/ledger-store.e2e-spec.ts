@@ -343,9 +343,9 @@ describe('서버 장부 저장소', () => {
       lines: converted,
     })
     expect(await stored()).toEqual(legacy)
-    // 장부를 저장하면(분배가 아닌 변경이어도) 읽은 다섯 줄 모양으로 저장된다
+    // 장부를 저장하면(분배가 아닌 변경이어도) 줄 모양으로 저장된다. 금액을 정한 적 없는 사람 줄은 저장하지 않는다
     await service.run((l) => l.createTransaction(lunch(food.id)))
-    expect(await stored()).toEqual(converted)
+    expect(await stored()).toEqual(converted.filter((l) => l.line !== 'jinwoo'))
     expect((await service.run((l) => l.allocationFor('2026-11'))).allocation).toEqual({
       from: '2026-10',
       lines: converted,

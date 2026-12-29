@@ -1,8 +1,9 @@
 import {
   DEFAULT_OWNER,
-  OWNER_LABELS,
   isExcluded,
+  ownerLabel,
   type CategoryMap,
+  type Person,
   type Transaction,
 } from '@gagyeboo/shared/ledger'
 
@@ -17,7 +18,11 @@ function cell(value: string | number): string {
 }
 
 /** UTF-8 BOM을 붙여 엑셀에서 한글이 깨지지 않게 한다 */
-export function transactionsToCsv(txs: readonly Transaction[], categories: CategoryMap): string {
+export function transactionsToCsv(
+  txs: readonly Transaction[],
+  categories: CategoryMap,
+  people: readonly Person[],
+): string {
   const rows = [...txs]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .map((tx) => {
@@ -27,7 +32,7 @@ export function transactionsToCsv(txs: readonly Transaction[], categories: Categ
         tx.type === 'income' ? '수입' : '지출',
         category?.name ?? '카테고리 없음',
         tx.amount,
-        OWNER_LABELS[tx.owner ?? DEFAULT_OWNER],
+        ownerLabel(tx.owner ?? DEFAULT_OWNER, people),
         tx.paymentMethod ?? '',
         tx.merchant ?? '',
         tx.memo ?? '',

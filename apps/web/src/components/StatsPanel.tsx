@@ -18,7 +18,7 @@ interface Props {
   /** 그 달 내역(예정 반복 포함) */
   entries: readonly MonthEntry[]
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차를 고정 지출로 센다(진우·이서 몫 반복·연결만 남은 내역은 변동, isSharedRecurring) */
+  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차를 고정 지출로 센다(개인 몫 반복·연결만 남은 내역은 변동, isSharedRecurring) */
   ruleIds: ReadonlySet<string>
 }
 
@@ -133,7 +133,7 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
             고정비·변동비
           </h3>
           <HelpTip label="고정비·변동비 설명">
-            공용 몫 자동 기록 지출이 고정비, 그 밖의 지출이 변동비예요. 진우·이서 몫 자동 기록 지출은 변동비이고, 합계에 넣지 않는
+            공용 몫 자동 기록 지출이 고정비, 그 밖의 지출이 변동비예요. 개인 몫 자동 기록 지출은 변동비이고, 합계에 넣지 않는
             지출은 세지 않아요.
           </HelpTip>
         </div>

@@ -4,14 +4,13 @@ import { categoryColorSchema, transactionTypeSchema } from './categories.js'
 import { allocations } from './db/schema/allocations.js'
 import { categories } from './db/schema/categories.js'
 import { recurringFrequency, recurringRuleValues, recurringRules } from './db/schema/recurring.js'
-import { transactionOwner, transactions } from './db/schema/transactions.js'
+import { transactions } from './db/schema/transactions.js'
 import { excludedCategoryIds, readAllocationLines } from './ledger/allocation.js'
 import { isValidIsoDate, isValidYearMonth } from './ledger/date.js'
 import { EXCLUDE_ERROR } from './ledger/ledger.js'
 import { TRANSACTION_ID_ERROR } from './ledger/core.js'
 import { DRAFTS_MAX } from './ledger/merchant.js'
 import {
-  ALLOCATION_LINES,
   ALLOCATION_LINE_ERROR,
   DEFAULT_OWNER,
   OWNER_ERROR,
@@ -42,8 +41,8 @@ export const yearMonthSchema = z
  */
 export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
-/** 누구 몫(공용·진우·이서). DB enum의 값만 받는다. 문구는 장부 코어와 같다 */
-export const ownerSchema = z.enum(transactionOwner.enumValues, { error: OWNER_ERROR })
+/** 누구 몫('shared' 또는 사람 id). 있는 사람인지는 장부 코어가 본다. 문구는 장부 코어와 같다 */
+export const ownerSchema = z.string({ error: OWNER_ERROR }).min(1, { error: OWNER_ERROR })
 
 /** 거래 표에서 만든 입력 칸들. 아래 거래 입력·새 내역 만들기가 필요한 칸만 고른다 */
 const transactionColumnsSchema = createInsertSchema(transactions, {
@@ -213,13 +212,13 @@ export const updateRecurringRuleSchema = createUpdateSchema(recurringRules, {
 export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
 
 /**
- * 분배 한 줄(공용·진우·이서·고정·저축·투자). 줄은 DB에서 jsonb 한 칸(allocations.groups)에 담겨 열 정의가 없어
+ * 분배 한 줄(공용·사람·고정·저축·투자). 줄은 DB에서 jsonb 한 칸(allocations.groups)에 담겨 열 정의가 없어
  * 여기서 모양을 정한다. 하루 금액 보기(daily)는 빠지면 값 없이 받는다(장부 코어가 몫 줄은 꺼짐으로 맞춘다).
- * 다섯 줄이 줄마다 한 번인지, 금액 범위는 장부 코어가 본다. 옛 기록 가져오기도 같은 모양이다
+ * 그 달의 줄이 줄마다 한 번인지, 금액 범위는 장부 코어가 본다. 옛 기록 가져오기도 같은 모양이다
  */
 const allocationLineSchema = z
   .object({
-    line: z.enum(ALLOCATION_LINES, { error: ALLOCATION_LINE_ERROR }),
+    line: z.string({ error: ALLOCATION_LINE_ERROR }),
     amount: z
       .number({ error: '예산 금액을 확인하세요.' })
       .int({ error: '예산 금액을 확인하세요.' }),
@@ -227,7 +226,7 @@ const allocationLineSchema = z
   })
   .strict()
 
-/** 분배 저장: 이번 달부터 적용할 다섯 줄 */
+/** 분배 저장: 그 달부터 적용할 줄 */
 export const saveAllocationSchema = z.object({ lines: z.array(allocationLineSchema) }).strict()
 export type SaveAllocationBody = z.infer<typeof saveAllocationSchema>
 
@@ -314,7 +313,7 @@ const legacyAllocationGroupSchema = z.object({
   amount: z.number().int(),
   categoryIds: z.array(z.string()),
   daily: z.boolean().optional(),
-  owner: z.enum(['jinwoo', 'iseo']).optional(),
+  owner: z.string().optional(),
 })
 
 /**
@@ -347,6 +346,8 @@ const ledgerStateSchema = z.object({
   const excludedIds = excludedCategoryIds(state.categories)
   return {
     ...state,
+    // 옛 장부에는 사람 목록이 없다. 장부 코어가 서버의 목록에 맞춘다
+    people: [],
     allocations: state.allocations.map((a) => {
       if (!('lines' in a)) return { from: a.from, lines: readAllocationLines(a.groups, excludedIds) }
       if (a.lines.some((l) => l.line === 'fixed')) return a

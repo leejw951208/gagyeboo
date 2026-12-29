@@ -93,6 +93,16 @@ export function GridIcon() {
   )
 }
 
+export function PeopleIcon() {
+  return (
+    <LineIcon>
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 19.5c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5" />
+      <path d="M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2 .8 3.2 2.5 3.5 4.9" />
+    </LineIcon>
+  )
+}
+
 export function RepeatIcon() {
   return (
     <LineIcon>

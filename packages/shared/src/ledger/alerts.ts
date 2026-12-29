@@ -75,7 +75,7 @@ export function monthAlerts({
     const made = ruleMade.get(e.recurringRuleId)
     const saved = Date.parse(e.createdAt)
     if (made === undefined || saved < made || saved < kstStartOfDay(e.occurrenceDate)) continue
-    const label = e.memo || (categoryName.get(e.categoryId) ?? '분류 없음')
+    const label = e.memo || (categoryName.get(e.categoryId) ?? '카테고리 없음')
     alerts.push({
       key: `recorded:${e.id}`,
       kind: 'recorded',
@@ -107,7 +107,7 @@ export function monthAlerts({
     // 고정·저축·투자 줄은 알림을 내지 않는다
     if (!isOwner(line) || amount <= 0) continue
     const spent = expenses.filter((e) => lineForEntry(e, excludedIds, ruleIds) === line)
-    alerts.push(...reachedAlerts(`plan:${line}`, `${ALLOCATION_LINE_LABELS[line]} 계획`, '을', amount, spent))
+    alerts.push(...reachedAlerts(`plan:${line}`, `${ALLOCATION_LINE_LABELS[line]} 예산`, '을', amount, spent))
   }
 
   return alerts

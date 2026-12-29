@@ -136,8 +136,8 @@ describe('장부 API', () => {
         [{ ...lunch(dining), amount: undefined }, '금액을 1원 이상 정수로 입력하세요.'],
         [{ ...lunch(dining), date: '2026-02-30' }, '날짜를 확인하세요.'],
         [{ ...lunch(dining), date: 20261128 }, '날짜를 확인하세요.'],
-        [{ ...lunch(dining), type: 'income' }, '분류를 고르세요.'],
-        [{ ...lunch(dining), categoryId: 'nope' }, '분류를 고르세요.'],
+        [{ ...lunch(dining), type: 'income' }, '카테고리를 고르세요.'],
+        [{ ...lunch(dining), categoryId: 'nope' }, '카테고리를 고르세요.'],
         [{ ...lunch(dining), type: 'transfer' }, '수입인지 지출인지 고르세요.'],
       ]
       for (const [body, message] of cases) {
@@ -316,7 +316,7 @@ describe('장부 API', () => {
         await fails(
           http().post('/api/transactions').send({ ...lunch(dining), excludeFromTotal: bad }),
           400,
-          '합계 제외 여부를 확인하세요.',
+          '지출 합계에 넣을지 확인하세요.',
         )
       }
     })
@@ -552,7 +552,7 @@ describe('장부 API', () => {
         (await db.select().from(transactions)).map((r) => ({ ...r })).sort((a, b) => (a.id < b.id ? -1 : 1))
       const before = await snapshot()
       const cases: [object, number, string][] = [
-        [{ create: [coffee(dining), coffee('nope')], trash: [original.id] }, 400, '분류를 고르세요.'],
+        [{ create: [coffee(dining), coffee('nope')], trash: [original.id] }, 400, '카테고리를 고르세요.'],
         [{ create: [coffee(dining)], trash: [MISSING_ID] }, 404, '없는 내역입니다.'],
         [{ create: [coffee(dining)], trash: ['nope'] }, 404, '없는 내역입니다.'],
         [{ create: [coffee(dining)], reduce: [{ id: original.id, newAmount: 0 }] }, 400, '금액을 1원 이상 정수로 입력하세요.'],
@@ -1044,16 +1044,16 @@ describe('장부 API', () => {
     })
 
     it('반복 끝내기와 목록에서 지우기', async () => {
-      await fails(http().delete(rules(`/${rule.id}`)), 400, '진행 중인 반복은 반복 끝내기로 끝내세요.')
+      await fails(http().delete(rules(`/${rule.id}`)), 400, '진행 중인 자동 기록은 자동 기록 끝내기로 끝내세요.')
       const ended = await http().post(rules(`/${rule.id}/end`)).send({}).expect(204)
       expect(ended.text).toBe('')
       expect(await entries('2026-11')).toHaveLength(1)
       expect(await entries('2026-12')).toHaveLength(0)
-      await fails(http().post(rules(`/${rule.id}/end`)).send({}), 400, '이미 끝난 반복이에요.')
+      await fails(http().post(rules(`/${rule.id}/end`)).send({}), 400, '이미 끝난 자동 기록이에요.')
       await fails(
         http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: null }),
         400,
-        '이미 끝난 반복이에요.',
+        '이미 끝난 자동 기록이에요.',
       )
 
       await http().delete(rules(`/${rule.id}`)).expect(204)
@@ -1184,10 +1184,10 @@ describe('장부 API', () => {
 
       it('없는 반복 항목은 404, 회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요, JSON이 아니면 415', async () => {
         for (const id of [MISSING_ID, 'nope']) {
-          await fails(skip('2026-11-25', id), 404, '없는 반복 항목입니다.')
+          await fails(skip('2026-11-25', id), 404, '없는 자동 기록입니다.')
         }
-        await fails(skip('2026-11-24'), 400, '반복 회차가 아닙니다.')
-        await fails(skip('2026-08-25'), 400, '반복 회차가 아닙니다.')
+        await fails(skip('2026-11-24'), 400, '자동 기록 회차가 아닙니다.')
+        await fails(skip('2026-08-25'), 400, '자동 기록 회차가 아닙니다.')
         for (const date of ['2026-02-30', '2026-1-25', '20261025', 'abc']) {
           await fails(skip(date), 400, '날짜를 확인하세요.')
         }
@@ -1202,7 +1202,7 @@ describe('장부 API', () => {
     })
 
     it('회차가 아닌 날짜는 400, 형식이 틀린 날짜는 400 날짜를 확인하세요', async () => {
-      await fails(http().delete(rules(`/${rule.id}/occurrences/2026-10-24`)), 400, '반복 회차가 아닙니다.')
+      await fails(http().delete(rules(`/${rule.id}/occurrences/2026-10-24`)), 400, '자동 기록 회차가 아닙니다.')
       const badDates = ['2026-02-30', '2026-1-25', '20261025', 'abc']
       for (const date of badDates) {
         await fails(
@@ -1226,7 +1226,7 @@ describe('장부 API', () => {
 
     it('없는 반복 항목은 404', async () => {
       for (const id of [MISSING_ID, 'nope']) {
-        const missing = '없는 반복 항목입니다.'
+        const missing = '없는 자동 기록입니다.'
         await fails(http().put(rules(`/${id}/occurrences/2026-10-25`)).send(salary()), 404, missing)
         await fails(http().put(rules(`/${id}/from/2026-10-25`)).send(content()), 404, missing)
         await fails(http().get(rules(`/${id}/occurrences/2026-10-25/delete-preview`)), 404, missing)
@@ -1239,10 +1239,10 @@ describe('장부 API', () => {
 
     it('잘못된 등록은 400과 장부 코어와 같은 문구', async () => {
       const cases: [object, string][] = [
-        [{ frequency: 'weekly', endMonth: null, transaction: salary() }, '반복 주기를 고르세요.'],
+        [{ frequency: 'weekly', endMonth: null, transaction: salary() }, '기록 주기를 고르세요.'],
         [{ frequency: 'monthly', endMonth: '2026-13', transaction: salary() }, '날짜를 확인하세요.'],
         [{ frequency: 'monthly', endMonth: '2026-08', transaction: salary() }, '종료는 시작보다 이를 수 없어요.'],
-        [{ frequency: 'yearly', endMonth: '2027-07', transaction: salary() }, '매년 반복의 종료는 연도로 고르세요.'],
+        [{ frequency: 'yearly', endMonth: '2027-07', transaction: salary() }, '매년 자동 기록의 종료는 연도로 고르세요.'],
         [
           { frequency: 'monthly', endMonth: null, transaction: { ...salary(), date: '2025-11-28' } },
           '첫 날짜는 1년 전까지 고를 수 있어요.',
@@ -1277,9 +1277,9 @@ describe('장부 API', () => {
       await fails(
         http().post(rules()).send({ ...body, transaction: { ...salary(), date: '2026-09-29' } }),
         400,
-        '말일 반복은 첫 날짜를 그달 말일로 고르세요.',
+        '말일 자동 기록은 첫 날짜를 그달 말일로 고르세요.',
       )
-      await fails(http().post(rules()).send({ ...body, frequency: 'yearly' }), 400, '말일 반복은 매월만 고를 수 있어요.')
+      await fails(http().post(rules()).send({ ...body, frequency: 'yearly' }), 400, '말일 자동 기록은 매월만 고를 수 있어요.')
       await http().post(rules()).send({ ...body, monthEnd: 'yes' }).expect(400)
       expect(await listRules()).toHaveLength(2)
     })
@@ -1297,7 +1297,7 @@ describe('장부 API', () => {
       expect(await ofMade('2026-11')).toEqual([expect.objectContaining({ date: '2026-11-10', planned: false })])
       expect(await ofMade('2026-12')).toEqual([expect.objectContaining({ date: '2026-12-10', planned: true })])
 
-      await fails(http().post(`/api/transactions/${tx.id}/recurring`).send(body), 400, '이미 반복 내역이에요.')
+      await fails(http().post(`/api/transactions/${tx.id}/recurring`).send(body), 400, '이미 자동 기록 내역이에요.')
       await fails(http().post(`/api/transactions/${MISSING_ID}/recurring`).send(body), 404, '없는 내역입니다.')
       const other = await addTransaction({ ...salary(), date: '2026-11-01' })
       await fails(
@@ -1320,11 +1320,11 @@ describe('장부 API', () => {
       expect(await entries('2026-11')).toEqual([expect.objectContaining({ date: '2026-11-25', planned: false })])
       expect(await entries('2026-12')).toEqual([])
 
-      await fails(http().post(rules(`/${rule.id}/occurrences/2026-11-25/end`)).send({}), 400, '이미 끝난 반복이에요.')
+      await fails(http().post(rules(`/${rule.id}/occurrences/2026-11-25/end`)).send({}), 400, '이미 끝난 자동 기록이에요.')
       await fails(
         http().post(rules(`/${MISSING_ID}/occurrences/2026-11-25/end`)).send({}),
         404,
-        '없는 반복 항목입니다.',
+        '없는 자동 기록입니다.',
       )
       await fails(http().post(rules(`/${rule.id}/occurrences/2026-02-30/end`)).send({}), 400, '날짜를 확인하세요.')
     })
@@ -1362,12 +1362,12 @@ describe('장부 API', () => {
         transactions: 3,
         rules: 1,
       })
-      await fails(http().delete(`/api/categories/${dining}`), 400, '옮길 분류를 고르세요.')
+      await fails(http().delete(`/api/categories/${dining}`), 400, '옮길 카테고리를 고르세요.')
       for (const moveTo of [pay, dining, 'nope']) {
         await fails(
           http().delete(`/api/categories/${dining}`).query({ moveTo }),
           400,
-          '같은 유형의 다른 분류를 고르세요.',
+          '같은 유형의 다른 카테고리를 고르세요.',
         )
       }
 
@@ -1395,7 +1395,7 @@ describe('장부 API', () => {
       const left: Category[] = (await http().get('/api/categories').expect(200)).body
       expect(left.some((c) => c.name === '교육')).toBe(false)
       for (const id of [MISSING_ID, 'nope']) {
-        await fails(http().delete(`/api/categories/${id}`), 404, '없는 분류입니다.')
+        await fails(http().delete(`/api/categories/${id}`), 404, '없는 카테고리입니다.')
       }
     })
   })
@@ -1424,7 +1424,7 @@ describe('장부 API', () => {
       )
       expect(invest).toMatchObject({ type: 'expense', excludeFromTotal: true })
 
-      await fails(http().post('/api/allocations/start').send({}), 409, '이미 분배를 시작했어요.')
+      await fails(http().post('/api/allocations/start').send({}), 409, '이미 예산을 시작했어요.')
       expect(await allocationOf('2026-11')).toEqual({ allocation: started, started: true })
       expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
@@ -1466,7 +1466,7 @@ describe('장부 API', () => {
       expect(await allocationOf('2027-01')).toEqual({ allocation: jan, started: true })
       expect((await db.select().from(allocations)).map((a) => a.fromMonth).sort()).toEqual(['2026-11', '2027-01'])
 
-      await fails(http().put('/api/allocations/2026-10').send({ lines: lines(1) }), 400, '지난달 분배는 바꿀 수 없어요.')
+      await fails(http().put('/api/allocations/2026-10').send({ lines: lines(1) }), 400, '지난달 예산은 바꿀 수 없어요.')
       expect(await allocationOf('2026-10')).toEqual({ allocation: null, started: true })
     })
 
@@ -1535,14 +1535,14 @@ describe('장부 API', () => {
       await http().post('/api/allocations/start').send({}).expect(201)
       const [shared, jinwoo, iseo, fixed, saving] = lines(0)
       const cases: [object[], string][] = [
-        [[shared, jinwoo, iseo, fixed], '분배 줄을 확인하세요.'],
+        [[shared, jinwoo, iseo, fixed], '예산 줄을 확인하세요.'],
         // 고정 줄이 없는 네 줄(예전 모양)은 받지 않는다
-        [[shared, jinwoo, iseo, saving], '분배 줄을 확인하세요.'],
-        [[shared, shared, iseo, fixed, saving], '분배 줄을 확인하세요.'],
-        [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
-        [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
-        [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
-        [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '계획 금액을 확인하세요.'],
+        [[shared, jinwoo, iseo, saving], '예산 줄을 확인하세요.'],
+        [[shared, shared, iseo, fixed, saving], '예산 줄을 확인하세요.'],
+        [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '예산 줄을 확인하세요.'],
+        [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '예산 금액을 확인하세요.'],
+        [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '예산 금액을 확인하세요.'],
+        [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '예산 금액을 확인하세요.'],
         [[{ ...shared, daily: 'yes' }, jinwoo, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
         [[shared, jinwoo, iseo, { ...fixed, daily: true }, saving], '하루 금액 보기 여부를 확인하세요.'],
         [[shared, jinwoo, iseo, fixed, { ...saving, daily: true }], '하루 금액 보기 여부를 확인하세요.'],

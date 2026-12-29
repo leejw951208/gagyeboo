@@ -8,7 +8,7 @@ import { OwnerTag } from './OwnerTag'
 
 interface Props {
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
+  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '자동' 표시를 하지 않는다 */
   ruleIds: ReadonlySet<string>
   today: IsoDate
   onClose: () => void
@@ -70,9 +70,9 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
                   <li key={tx.id} className="trash-item">
                     <CategoryBadge category={category} />
                     <span className="row-main">
-                      <span className="row-category">{category?.name ?? '분류 없음'}</span>
+                      <span className="row-category">{category?.name ?? '카테고리 없음'}</span>
                       <OwnerTag owner={tx.owner} />
-                      {fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>}
+                      {fromLiveRule(tx, ruleIds) && <span className="tag">자동</span>}
                     </span>
                     <span className="row-sub">
                       <span>{dateLabel(tx.date, today)}</span>

@@ -110,29 +110,29 @@ export function RecurringManager({
     >
       <div className="sheet-body">
         <header className="sheet-head">
-          <h2 id={`${ids}-title`}>반복 항목</h2>
+          <h2 id={`${ids}-title`}>자동 기록</h2>
           <button type="button" className="text-button" onClick={close}>
             닫기
           </button>
         </header>
 
-        <section className="summary recurring-summary" aria-label="이번 달 고정 합계">
+        <section className="summary recurring-summary" aria-label="이번 달 자동 기록 합계">
           <dl className="ledger-sum">
             <div className="sum-row">
-              <dt>이번 달 고정 수입</dt>
+              <dt>이번 달 자동 기록 수입</dt>
               <dd className="amount income">{formatWon(totals.income)}</dd>
             </div>
             <div className="sum-row sum-last">
-              <dt>이번 달 고정 지출</dt>
+              <dt>이번 달 자동 기록 지출</dt>
               <dd className="amount">{formatWon(totals.expense)}</dd>
             </div>
           </dl>
-          <p className="recurring-summary-note">이번 달에 기록됐거나 기록될 반복 항목의 합이에요.</p>
+          <p className="recurring-summary-note">이번 달에 기록됐거나 기록될 자동 기록의 합이에요.</p>
         </section>
 
         {rules.length === 0 ? (
           <p className="recurring-empty">
-            아직 반복 항목이 없어요. 월급이나 관리비처럼 정해진 날 생기는 돈을 등록해 보세요.
+            아직 자동 기록이 없어요. 월급이나 관리비처럼 정해진 날 생기는 돈을 등록해 보세요.
           </p>
         ) : (
           groups
@@ -145,7 +145,7 @@ export function RecurringManager({
                     const pattern = patternOf(rule)
                     const ended = next === null
                     const category = categories.get(values.categoryId)
-                    const name = category?.name ?? '분류 없음'
+                    const name = category?.name ?? '카테고리 없음'
                     const sub = ended
                       ? [
                           scheduleLabel(pattern),
@@ -177,7 +177,7 @@ export function RecurringManager({
                           <span className="recurring-row-main">
                             <span className="recurring-name">{name}</span>
                             <OwnerTag owner={values.owner} />
-                            {isExcluded(values, categories) && <span className="tag">합계 제외</span>}
+                            {isExcluded(values, categories) && <span className="tag">합계에 안 넣음</span>}
                             {ended && <span className="tag">끝남</span>}
                           </span>
                           <span className="recurring-row-sub">
@@ -210,7 +210,7 @@ export function RecurringManager({
         )}
 
         <button type="button" className="category-add-open" onClick={onAdd}>
-          + 반복 추가
+          + 자동 기록 추가
         </button>
 
         <p className="form-error" role="alert">

@@ -20,9 +20,9 @@ export function ExcludeCheck({ checked, category, onChange }: Props) {
           disabled={byCategory}
           onChange={(e) => onChange(e.target.checked)}
         />
-        <span>지출 합계에서 제외</span>
+        <span>지출 합계에 넣지 않기</span>
       </label>
-      {byCategory && <p className="exclude-note">{category.name} 분류는 늘 합계에서 빠져요</p>}
+      {byCategory && <p className="exclude-note">{category.name} 카테고리는 늘 합계에 넣지 않아요</p>}
     </div>
   )
 }

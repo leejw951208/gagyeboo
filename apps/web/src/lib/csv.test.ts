@@ -28,7 +28,7 @@ describe('transactionsToCsv', () => {
       ],
       categories,
     )
-    expect(csv.startsWith('﻿날짜,구분,분류,금액,사람,결제수단,가맹점,메모,지출 합계 제외\r\n')).toBe(true)
+    expect(csv.startsWith('﻿날짜,구분,카테고리,금액,사람,결제수단,가맹점,메모,지출 합계에 넣지 않음\r\n')).toBe(true)
     expect(csv).toContain('2026-11-02,지출,식비,3000,공용,현금,,,\r\n2026-11-28,지출,식비,12000,공용,,,"점심, 김밥",')
   })
 

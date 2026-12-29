@@ -42,7 +42,7 @@ export const yearMonthSchema = z
  */
 export const searchQuerySchema = z.string({ error: SEARCH_QUERY_ERROR })
 
-/** 누구 몫(진우·이서·공용). DB enum의 값만 받는다. 문구는 장부 코어와 같다 */
+/** 누구 몫(공용·진우·이서). DB enum의 값만 받는다. 문구는 장부 코어와 같다 */
 export const ownerSchema = z.enum(transactionOwner.enumValues, { error: OWNER_ERROR })
 
 /** 거래 표에서 만든 입력 칸들. 아래 거래 입력·새 내역 만들기가 필요한 칸만 고른다 */
@@ -53,7 +53,7 @@ const transactionColumnsSchema = createInsertSchema(transactions, {
   amount: z.number({ error: AMOUNT_ERROR }).int({ error: AMOUNT_ERROR }),
   date: z.string({ error: DATE_ERROR }),
   // DB 열은 uuid지만, 없는 분류와 같은 문구가 나오게 모양은 문자열만 본다
-  categoryId: z.string({ error: '분류를 고르세요.' }),
+  categoryId: z.string({ error: '카테고리를 고르세요.' }),
   paymentMethod: z.string().nullable().default(null),
   memo: z.string().nullable().default(null),
   merchant: z.string({ error: MERCHANT_ERROR }).nullable().optional(),
@@ -191,9 +191,9 @@ export const ruleContentSchema = transactionInputSchema.omit({ date: true, merch
 
 /** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false */
 export const newRecurringRuleSchema = createInsertSchema(recurringRules, {
-  frequency: z.enum(recurringFrequency.enumValues, { error: '반복 주기를 고르세요.' }),
+  frequency: z.enum(recurringFrequency.enumValues, { error: '기록 주기를 고르세요.' }),
   endMonth: yearMonthSchema.nullable().default(null),
-  monthEnd: z.boolean({ error: '말일 반복 여부를 확인하세요.' }).default(false),
+  monthEnd: z.boolean({ error: '매월 말일 여부를 확인하세요.' }).default(false),
 })
   .pick({ frequency: true, endMonth: true, monthEnd: true })
   .extend({ transaction: transactionInputSchema })
@@ -221,8 +221,8 @@ const allocationLineSchema = z
   .object({
     line: z.enum(ALLOCATION_LINES, { error: ALLOCATION_LINE_ERROR }),
     amount: z
-      .number({ error: '계획 금액을 확인하세요.' })
-      .int({ error: '계획 금액을 확인하세요.' }),
+      .number({ error: '예산 금액을 확인하세요.' })
+      .int({ error: '예산 금액을 확인하세요.' }),
     daily: z.boolean({ error: '하루 금액 보기 여부를 확인하세요.' }).optional(),
   })
   .strict()
@@ -241,7 +241,7 @@ const IMPORT_SHAPE_ERROR = '옮길 기록을 읽을 수 없어요.'
 const importCategorySchema = createSelectSchema(categories, {
   id: z.string(),
   type: transactionTypeSchema,
-  // 아이콘·색이 생기기 전 데이터에는 두 칸이 없다(= 기본 모양). 아이콘이 목록에 있는지는 장부 코어가 본다
+  // 아이콘·색이 생기기 전 데이터에는 두 칸이 없다(= 기본 모양). 이름에 없는 표시 글자는 장부 코어가 비운다
   icon: z
     .string()
     .nullish()

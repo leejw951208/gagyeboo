@@ -1,80 +1,65 @@
 /*
-  가계부 화면 스타일
-  - 흰 바탕에 포인트는 짙은 파랑 하나. 버튼·선택·링크·수입 금액에 쓴다
-  - 본문은 먹색. 빨강은 삭제·마이너스 남은 돈·오류 안내와 내역(목록·달력)의 지출 금액, 통계 막대의 지출에
+  가계부 화면 스타일: 종이 장부
+  - 초록 표지 위에 종이 한 장. 버튼·선택은 표지와 같은 초록 하나
+  - 빨강은 지출 금액, 도장, 장부의 세로·합계 이중선, 삭제·오류 안내에. 파랑은 수입에
   - 주황(--warning)은 분류 한도를 80% 넘게 쓴 안내와 알림의 80% 점에만. 한도를 넘으면(알림은 100%에 닿으면) 빨강
   - 합계 제외 지출(저축·투자 등) 금액은 회색
   - 통계 막대는 수입 파랑·지출 빨강. 보고 있는 달이 아니거나 변동 지출이면 같은 색을 옅게(--*-faint)
-  - 분류마다 고른 색(키 11가지)은 뱃지 바탕(옅게)·뱃지 글자(진하게)·분류별 지출 막대(진하게)에만 쓴다
+  - 분류마다 고른 색(키 11가지)은 통계의 막대에만 쓴다. 도장은 모두 빨강
   - 다크 모드는 두지 않는다 (docs/features.md 3장)
 */
 
 :root {
-  --bg: #ffffff;
-  --surface: #f1f5fe;
-  --surface-rule: #dbe4fa;
-  --field: #ffffff;
-  --ink: #191f28;
-  --ink-soft: #6b7684;
-  --rule: #e5e8eb;
-  --rule-soft: #f2f4f6;
-  --accent: #1d4ed8;
-  --accent-soft: #f1f5fe;
+  --bg: #fdfefb;
+  --surface: #edf4ef;
+  --surface-rule: #a9cbb8;
+  --field: #fdfefb;
+  --ink: #1c2a24;
+  --ink-soft: #4c5d54;
+  /* 장부의 가로줄 */
+  --rule: #a9cbb8;
+  --rule-soft: #e6ece8;
+  /* 날짜가 바뀌는 줄 */
+  --rule-day: #6f9c84;
+  /* 누르거나 적는 칸의 테두리 */
+  --edge: #4c5d54;
+  --accent: #1d5743;
+  --accent-soft: #dcece2;
   --on-accent: #ffffff;
-  --income: var(--accent);
-  --danger: #d1242f;
-  --danger-soft: #fdecee;
-  /* 통계 막대의 옅은 수입·지출(--income·--danger를 흰색과 55% 섞음). 값은 막대 위 금액과 표로도 읽힌다 */
-  --income-faint: #99afed;
-  --expense-faint: #ea9ca1;
-  /* 흰 바탕의 작은 글자에서 4.5:1 이상 */
-  --warning: #b45309;
-  --switch-off: #d1d6db;
-  --backdrop: rgb(25 31 40 / 0.45);
-  --fab-shadow: 0 8px 18px -8px rgb(29 78 216 / 0.55);
+  --income: #174f9c;
+  --danger: #b8382f;
+  --danger-soft: #f8e8e5;
+  /* 통계 막대의 옅은 수입·지출. 값은 막대 위 금액과 표로도 읽힌다 */
+  --income-faint: #97aed0;
+  --expense-faint: #e0aaa5;
+  /* 종이 위의 작은 글자에서 4.5:1 이상 */
+  --warning: #94500a;
+  --switch-off: #7f8a84;
+  --backdrop: rgb(12 35 27 / 0.6);
   /* 아래에 떠 있는 먹색 막대(고르기 막대·되돌리기 안내)와 그 위의 글자색 */
-  --float-shadow: 0 12px 28px -12px rgb(25 31 40 / 0.6);
-  --accent-on-ink: #9cb8ff;
+  --float: #1c1e1f;
+  --float-shadow: 0 12px 28px -12px rgb(12 35 27 / 0.6);
+  --accent-on-ink: #ffd97a;
   --danger-on-ink: #ffa3a9;
+  /* 합계 아래의 붉은 이중 밑줄 */
+  --double: 4px double var(--danger);
 
-  /* 분류 색(키는 packages/shared CATEGORY_COLORS). 색마다 막대(흰 바탕·막대 바탕에서 3:1 이상),
-     뱃지 바탕(soft), 뱃지 글자(ink, soft 위에서 5:1 이상) */
+  /* 분류 색(키는 packages/shared CATEGORY_COLORS). 통계 막대에 쓴다(종이 위에서 3:1 이상) */
   --cat-red: #dc2626;
-  --cat-red-soft: #fee2e2;
-  --cat-red-ink: #b91c1c;
   --cat-orange: #ea580c;
-  --cat-orange-soft: #ffedd5;
-  --cat-orange-ink: #9a3412;
   --cat-amber: #b86e00;
-  --cat-amber-soft: #fef3c7;
-  --cat-amber-ink: #92400e;
   --cat-green: #15803d;
-  --cat-green-soft: #dcfce7;
-  --cat-green-ink: #166534;
   --cat-teal: #0d9488;
-  --cat-teal-soft: #ccfbf1;
-  --cat-teal-ink: #115e59;
   --cat-sky: #0284c7;
-  --cat-sky-soft: #e0f2fe;
-  --cat-sky-ink: #075985;
   --cat-blue: #2563eb;
-  --cat-blue-soft: #dbeafe;
-  --cat-blue-ink: #1e40af;
   --cat-indigo: #4f46e5;
-  --cat-indigo-soft: #e0e7ff;
-  --cat-indigo-ink: #3730a3;
   --cat-purple: #9333ea;
-  --cat-purple-soft: #f3e8ff;
-  --cat-purple-ink: #6b21a8;
   --cat-pink: #db2777;
-  --cat-pink-soft: #fce7f3;
-  --cat-pink-ink: #9d174d;
   --cat-gray: #6b7280;
-  --cat-gray-soft: #eef0f3;
-  --cat-gray-ink: #374151;
 
-  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+  --font-sans: 'IBM Plex Sans KR', -apple-system, BlinkMacSystemFont, system-ui,
     'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-serif: 'Gowun Batang', 'Apple SD Gothic Neo', serif;
 
   color-scheme: light;
 }
@@ -92,7 +77,7 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--bg);
+  background: var(--accent);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -158,6 +143,12 @@ button:disabled {
   color: var(--danger);
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+}
+
 /* ── 공통 버튼 ─────────────────────────────── */
 
 .icon-button {
@@ -166,8 +157,8 @@ button:disabled {
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: transparent;
 }
 
@@ -179,9 +170,8 @@ button:disabled {
   padding: 4px 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 14px;
-  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
@@ -194,47 +184,58 @@ button:disabled {
   margin: 0 auto;
 }
 
-.sidebar {
-  padding: 20px 16px 4px;
+/* 한쪽 너비에서만 보이는 글자. 그 화면에서는 읽어 주지도 않는다 */
+.wide-only {
+  display: none;
 }
 
-.masthead {
-  display: grid;
-  gap: 6px;
+.sidebar {
+  padding-top: env(safe-area-inset-top);
+}
+
+.masthead-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 8px 0;
+  color: var(--on-accent);
+}
+
+/* 표지에 붙인 흰 이름표. 안쪽에 붉은 테두리 */
+.plate {
+  width: 276px;
+  margin: 0 auto 14px;
+  padding: 10px 8px 6px;
+  outline: 1px solid var(--danger);
+  outline-offset: -6px;
+  background: var(--bg);
+  text-align: center;
 }
 
 .brand {
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  padding-left: 8px;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  letter-spacing: 8px;
 }
 
-/* 맨 위 줄: '가계부' 글자 옆에 알림 종 버튼 */
-.masthead-top {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-/* 손가락으로 누르기 쉽게 40px. 위아래를 겹쳐 글자 줄 높이(20px)를 늘리지 않는다 */
+/* 손가락으로 누르기 쉽게 44px */
 .alert-button {
   position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: -10px 0;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 4px;
   background: none;
-  color: var(--ink-soft);
+  color: inherit;
 }
 
-/* 버튼이 글자 줄 밖으로 겹쳐 있어, 초점 테두리는 안쪽에 그려 '가계부' 글자를 가리지 않는다 */
-.alert-button:focus-visible {
+.masthead-tools :focus-visible {
+  outline-color: currentColor;
   outline-offset: -2px;
 }
 
@@ -242,16 +243,15 @@ button:disabled {
 .alert-count {
   position: absolute;
   top: 3px;
-  left: 21px;
+  left: 23px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg);
-  color: var(--on-accent);
+  background: var(--bg);
+  color: var(--danger);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 18px;
   text-align: center;
@@ -261,29 +261,92 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.month-nav .icon-button {
+  border-color: transparent;
 }
 
 .month-title {
-  font-size: 27px;
+  font-family: var(--font-serif);
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.02em;
 }
 
 .back-to-now {
   flex-basis: 100%;
-  justify-self: start;
+  text-align: center;
+}
+
+/* 종이: 왼쪽에 붉은 세로 이중선. 월 합계(사이드바)와 본문이 한 장처럼 이어진다 */
+.sidebar-paper,
+.main {
+  --gutter: 52px;
+  --edge-right: 14px;
+  margin-right: 8px;
+  padding: 0 var(--edge-right) 0 var(--gutter);
+  /* 겹쳐 놓인 종이의 그림자 */
+  box-shadow: 3px 3px 0 #dfe9e2, 6px 6px 0 #b9cdc1;
+  background:
+    linear-gradient(var(--danger) 0 0) 40px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--danger) 0 0) 43px 0 / 1px 100% no-repeat,
+    var(--bg);
+}
+
+.sidebar-menu {
+  display: none;
+}
+
+/* 메뉴: 장부의 가로줄 한 줄에 하나. 오른쪽에 지금 값 */
+.menu-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--accent);
+  list-style: none;
+}
+
+.menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
   text-align: left;
+}
+
+.menu-list svg {
+  flex: none;
+  width: 18px;
+  color: var(--accent);
+}
+
+.menu-label {
+  flex: 1;
+}
+
+.menu-value {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .menu-list button:not(:disabled):hover {
+    background: var(--accent-soft);
+  }
 }
 
 /* 합계: 장부의 합계 줄 */
 
 .summary {
-  margin-top: 16px;
-  padding: 4px 18px 16px;
-  border-radius: 16px;
-  background: var(--surface);
+  padding-top: 8px;
 }
 
 .ledger-sum {
@@ -340,8 +403,8 @@ button:disabled {
 }
 
 .sum-total {
-  padding-top: 14px;
-  border-bottom: 0;
+  align-items: center;
+  border-bottom: var(--double);
 }
 
 .sum-total dt {
@@ -351,7 +414,7 @@ button:disabled {
 }
 
 .sum-total dd {
-  font-size: 25px;
+  font-size: 26px;
   letter-spacing: -0.01em;
 }
 
@@ -368,8 +431,6 @@ button:disabled {
   display: grid;
   gap: 4px;
   margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--surface-rule);
   font-size: 13px;
 }
 
@@ -389,11 +450,24 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-foot {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding: 10px 2px 0;
+/* 좁은 화면에서 접어 둔 합계: 남은 돈 아래에 수입·지출만 한 줄 */
+.sum-brief {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.month-summary[data-open='true'] .sum-brief,
+.month-summary[data-open='false'] .sum-detail {
+  display: none;
+}
+
+.sum-toggle {
+  margin-top: 4px;
+  font-size: 13px;
 }
 
 .notice {
@@ -408,7 +482,7 @@ button:disabled {
   gap: 10px;
   margin-bottom: 16px;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 4px;
   background: var(--surface);
 }
 
@@ -429,31 +503,46 @@ button:disabled {
 /* 본문 */
 
 .main {
-  padding: 8px 16px 128px;
+  padding-top: 4px;
+  padding-bottom: 110px;
 }
 
+/* 종이 위로 나온 색인 탭 */
 .panel-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  margin: 12px 0 4px;
-  border-bottom: 1px solid var(--rule);
+  display: flex;
+  gap: 4px;
+  padding-left: 52px;
 }
 
-.panel-switch button,
+.panel-switch button {
+  width: 84px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: #cfe3d6;
+}
+
+.panel-switch button[aria-pressed='true'] {
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.panel-switch button:focus-visible {
+  outline-offset: -4px;
+}
+
 .side-switch button {
   height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 15px;
-  font-weight: 500;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: none;
+  font-weight: 600;
 }
 
-.panel-switch button[aria-pressed='true'],
 .side-switch button[aria-pressed='true'] {
-  color: var(--accent);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .panel[data-active='false'] {
@@ -490,81 +579,56 @@ button:disabled {
 
 /* ── 분류 색·뱃지 ─────────────────────────── */
 
-/* data-cat-color가 붙은 요소 안에서 --cat(막대)·--cat-soft(바탕)·--cat-ink(글자)로 그 분류 색을 쓴다 */
+/* data-cat-color가 붙은 요소 안에서 --cat으로 그 분류 색을 쓴다 */
 [data-cat-color='red'] {
   --cat: var(--cat-red);
-  --cat-soft: var(--cat-red-soft);
-  --cat-ink: var(--cat-red-ink);
 }
 [data-cat-color='orange'] {
   --cat: var(--cat-orange);
-  --cat-soft: var(--cat-orange-soft);
-  --cat-ink: var(--cat-orange-ink);
 }
 [data-cat-color='amber'] {
   --cat: var(--cat-amber);
-  --cat-soft: var(--cat-amber-soft);
-  --cat-ink: var(--cat-amber-ink);
 }
 [data-cat-color='green'] {
   --cat: var(--cat-green);
-  --cat-soft: var(--cat-green-soft);
-  --cat-ink: var(--cat-green-ink);
 }
 [data-cat-color='teal'] {
   --cat: var(--cat-teal);
-  --cat-soft: var(--cat-teal-soft);
-  --cat-ink: var(--cat-teal-ink);
 }
 [data-cat-color='sky'] {
   --cat: var(--cat-sky);
-  --cat-soft: var(--cat-sky-soft);
-  --cat-ink: var(--cat-sky-ink);
 }
 [data-cat-color='blue'] {
   --cat: var(--cat-blue);
-  --cat-soft: var(--cat-blue-soft);
-  --cat-ink: var(--cat-blue-ink);
 }
 [data-cat-color='indigo'] {
   --cat: var(--cat-indigo);
-  --cat-soft: var(--cat-indigo-soft);
-  --cat-ink: var(--cat-indigo-ink);
 }
 [data-cat-color='purple'] {
   --cat: var(--cat-purple);
-  --cat-soft: var(--cat-purple-soft);
-  --cat-ink: var(--cat-purple-ink);
 }
 [data-cat-color='pink'] {
   --cat: var(--cat-pink);
-  --cat-soft: var(--cat-pink-soft);
-  --cat-ink: var(--cat-pink-ink);
 }
 [data-cat-color='gray'] {
   --cat: var(--cat-gray);
-  --cat-soft: var(--cat-gray-soft);
-  --cat-ink: var(--cat-gray-ink);
 }
 
-/* 분류 뱃지: 옅은 색 동그라미 안에 이모지, 없으면 이름 첫 글자(진한 색) */
+/* 분류 도장: 붉은 네모 안에 이름의 한 글자 */
 .category-badge {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--cat-soft, var(--cat-gray-soft));
-  color: var(--cat-ink, var(--cat-gray-ink));
-  font-size: 19px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--danger);
+  border-radius: 3px;
+  color: var(--danger);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
   line-height: 1;
   user-select: none;
-}
-
-.category-badge[data-letter='true'] {
-  font-size: 15px;
-  font-weight: 700;
 }
 
 .category-badge[data-size='sm'] {
@@ -573,19 +637,14 @@ button:disabled {
   font-size: 13px;
 }
 
-.category-badge[data-size='sm'][data-letter='true'] {
-  font-size: 11px;
-}
-
 /* 예정 내역·끝난 반복은 흐리게 */
 .row-planned .category-badge,
 .recurring-item[data-ended='true'] .category-badge {
   opacity: 0.55;
 }
 
-/* ── 내역 목록: 날짜별 장부 ─────────────────── */
+/* ── 내역 목록: 장부 한 장 ─────────────────── */
 
-.days,
 .rows,
 .shares,
 .excluded ul {
@@ -594,29 +653,234 @@ button:disabled {
   list-style: none;
 }
 
-.day-head {
+/* 좁은 화면은 날짜·도장·적요·금액 네 칸이고, 날짜 칸이 붉은 세로줄 왼쪽에 온다 */
+.ledger {
+  --cols: 40px 41px minmax(0, 1fr) 27%;
+  --date-width: 41px;
+  margin: 4px calc(var(--edge-right) * -1) 0 calc(var(--gutter) * -1);
+}
+
+.ledger[data-picking='true'] {
+  --cols: 40px 46px 38px minmax(0, 1fr) 27%;
+  --date-width: 86px;
+}
+
+.ledger-head,
+.ledger-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  width: 100%;
+}
+
+.ledger-head {
+  min-height: 30px;
+  border-top: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ledger-head > :last-child {
+  padding-right: 12px;
+  text-align: right;
+}
+
+.ledger-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 같은 날의 줄 사이는 날짜 칸을 비워 긋고, 날이 바뀌면 끝까지 진하게 긋는다 */
+.ledger-rows > li {
+  position: relative;
+}
+
+.ledger-rows > li::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: var(--date-width);
+  height: 1px;
+  background: var(--rule);
+  pointer-events: none;
+}
+
+.ledger-rows > li[data-last='true']::after {
+  left: 0;
+  background: var(--rule-day);
+}
+
+.ledger-row {
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 19px;
+  text-align: left;
+}
+
+.ledger-row:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) {
+  .ledger-row:not(.ledger-pick:has(:disabled)):hover {
+    background: rgb(29 87 67 / 0.07);
+  }
+}
+
+.ledger-date {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ledger-row .ledger-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-date strong {
+  font-weight: 600;
+}
+
+.ledger-weekday {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.ledger-weekday[data-weekday='0'] {
+  color: var(--danger);
+}
+
+.ledger-weekday[data-weekday='6'] {
+  color: var(--income);
+}
+
+.ledger-row > .category-badge {
+  justify-self: center;
+}
+
+.ledger-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  align-self: stretch;
+  align-content: center;
+  min-width: 0;
+  padding: 4px 6px;
+  border-left: 1px solid var(--rule);
+}
+
+.ledger-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: flex-end;
+  align-self: stretch;
+  padding: 0 12px 0 4px;
+  border-left: 1px solid var(--rule);
+  text-align: right;
+}
+
+.ledger-amount[data-kind='income'] {
+  color: var(--income);
+}
+
+.ledger-day-total {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 14px;
+}
+
+.ledger-amount .ledger-day-total {
+  flex-basis: 100%;
+}
+
+/* 예정·보내기 전·합계에 안 넣는 지출은 옅게 */
+.ledger-planned .ledger-note,
+.ledger-planned .ledger-amount,
+.ledger-pending .ledger-amount,
+.ledger-amount[data-kind='excluded'] {
+  color: var(--ink-soft);
+}
+
+.ledger-planned .category-badge {
+  opacity: 0.6;
+}
+
+/* 여러 건 지우기로 고르는 중: 줄 앞에 체크 칸 */
+.ledger-pick {
+  cursor: pointer;
+}
+
+.ledger-pick:has(:disabled) {
+  cursor: default;
+}
+
+.ledger-check {
+  justify-self: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ledger-pick[data-picked='true'] {
+  background: rgb(29 87 67 / 0.1);
+}
+
+.ledger-pick:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* 맨 아래 합계 줄 */
+.ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 46px;
+  padding: 0 12px 0 var(--gutter);
+  border-bottom: var(--double);
+}
+
+.ledger-foot > span:nth-of-type(1) {
+  flex: 1;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.ledger-foot .amount {
+  font-weight: 600;
+}
+
+/* 달력에서 고른 날의 제목 */
+.ledger-day {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 22px 0 6px;
-  border-bottom: 1px solid var(--ink);
+  padding: 12px var(--edge-right) 6px var(--gutter);
 }
 
-.day-head h3 {
-  font-size: 14px;
-  font-weight: 600;
+.ledger-day h3 {
+  font-family: var(--font-serif);
+  font-size: 18px;
 }
 
-.day-total {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 2px 10px;
+.ledger-day p {
   color: var(--ink-soft);
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
+
+/* ── 내역 한 줄(검색 결과) ─────────────────── */
 
 .row {
   display: grid;
@@ -710,9 +974,7 @@ button:disabled {
    줄을 누를 때의 회색 바탕 위에서도 칸이 보이게 테두리를 둔다 */
 .tag-owner {
   border-color: var(--surface-rule);
-  background: var(--surface);
   color: var(--ink);
-  font-weight: 500;
 }
 
 .row-amount {
@@ -723,20 +985,15 @@ button:disabled {
 }
 
 /* 금액 색: 수입 파랑, 지출 빨강, 합계 제외 지출 회색(달력과 같음). 예정·보내기 전은 회색 */
-.row:not(.row-planned, .row-pending) .row-amount[data-kind='income'] {
+.row:not(.row-planned) .row-amount[data-kind='income'] {
   color: var(--income);
 }
 
-.row:not(.row-planned, .row-pending) .row-amount[data-kind='expense'] {
+.row:not(.row-planned) .row-amount[data-kind='expense'] {
   color: var(--danger);
 }
 
-/* 보내기 전 내역(오프라인 입력의 보낼 줄): 합계에 들어가지 않아 금액을 회색으로, 표시는 파란 점선.
-   서버가 거절한 것은 빨간 표시 */
-.row-pending .row-amount {
-  color: var(--ink-soft);
-}
-
+/* 보내기 전 내역(오프라인 입력의 보낼 줄) 표시는 초록 점선, 서버가 거절한 것은 빨강 */
 .tag-pending {
   border-style: dashed;
   border-color: var(--accent);
@@ -750,40 +1007,6 @@ button:disabled {
 
 .row-amount[data-kind='excluded'] {
   color: var(--ink-soft);
-}
-
-/* 여러 건 지우기로 고르는 중: 줄 앞에 체크 칸, 고른 줄은 옅은 파랑 */
-.row-pick {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'check badge main amount'
-    'check badge sub amount';
-  column-gap: 12px;
-  cursor: pointer;
-}
-
-.row-check {
-  grid-area: check;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: inherit;
-}
-
-.row-pick[data-picked='true'] {
-  background: var(--accent-soft);
-}
-
-/* 예정·보내기 전 내역은 고를 수 없다 */
-.row-pick.row-planned,
-.row-pick.row-pending {
-  cursor: default;
-}
-
-.row-pick.row-planned:hover,
-.row-pick.row-pending:hover {
-  background: none;
 }
 
 /* ── 분류별 지출 ────────────────────────────── */
@@ -832,8 +1055,9 @@ button:disabled {
 
 .share-track {
   grid-area: track;
-  height: 8px;
+  height: 10px;
   margin-top: 8px;
+  overflow: hidden;
   border-radius: 4px;
   background: var(--rule-soft);
 }
@@ -881,10 +1105,8 @@ button:disabled {
 .share-stack {
   display: flex;
   gap: 2px;
-  height: 10px;
+  height: 18px;
   margin-top: 10px;
-  overflow: hidden;
-  border-radius: 5px;
 }
 
 .share-stack > span {
@@ -957,9 +1179,9 @@ button:disabled {
   left: -8px;
   z-index: 20;
   width: max-content;
-  max-width: min(260px, calc(100vw - 48px));
+  max-width: min(260px, calc(100vw - 170px));
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--ink);
   color: var(--on-accent);
   box-shadow: var(--float-shadow);
@@ -1092,7 +1314,6 @@ button:disabled {
   right: 0;
   bottom: 0;
   left: 0;
-  border-radius: 4px 4px 0 0;
   background: var(--trend-faint);
 }
 
@@ -1260,8 +1481,8 @@ button:disabled {
 .pick-toggle {
   height: 32px;
   padding: 0 14px;
-  border: 1px solid var(--rule);
-  border-radius: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: none;
   color: var(--ink-soft);
   font-size: 14px;
@@ -1283,7 +1504,7 @@ button:disabled {
   gap: 5px;
 }
 
-/* 필터가 걸려 있으면 글자 옆에 파란 점 */
+/* 필터가 걸려 있으면 글자 옆에 초록 점 */
 .filter-dot {
   width: 6px;
   height: 6px;
@@ -1299,7 +1520,7 @@ button:disabled {
   gap: 8px;
   margin-top: 8px;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: 4px;
   background: var(--surface);
 }
 
@@ -1316,8 +1537,8 @@ button:disabled {
   grid-template-columns: repeat(3, auto);
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--surface-rule);
-  border-radius: 11px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--bg);
 }
 
@@ -1332,7 +1553,7 @@ button:disabled {
   place-items: center;
   height: 32px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: 4px;
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 500;
@@ -1388,15 +1609,15 @@ button:disabled {
   min-width: 0;
   height: 40px;
   padding: 0 8px;
-  border: 1px solid var(--surface-rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   color: var(--ink);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
 }
 
-/* 고른 칸은 파랑으로 보여 무엇이 걸렸는지 알기 쉽게 */
+/* 고른 칸은 초록으로 보여 무엇이 걸렸는지 알기 쉽게 */
 .filter-select[data-chosen='true'] {
   border-color: var(--accent);
   color: var(--accent);
@@ -1409,7 +1630,7 @@ button:disabled {
   gap: 6px;
   margin: 10px 0 4px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--surface);
   font-size: 14px;
   line-height: 1.5;
@@ -1456,14 +1677,22 @@ button:disabled {
 
 .calendar {
   display: grid;
-  gap: 4px;
+  margin-top: 4px;
 }
 
 .calendar-weekdays,
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
+}
+
+.calendar-weekdays {
+  border-top: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+}
+
+.calendar-grid {
+  padding-right: 1px;
 }
 
 .calendar-weekdays span {
@@ -1481,39 +1710,39 @@ button:disabled {
 
 .calendar-weekdays [data-weekday='6'],
 .calendar-day[data-weekday='6'] .calendar-date {
-  color: var(--accent);
+  color: var(--income);
 }
 
 .calendar-day {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
   min-width: 0;
-  min-height: 60px;
-  padding: 4px 1px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  min-height: 62px;
+  margin: 0 -1px 0 0;
+  padding: 3px 1px;
+  border: 1px solid var(--rule);
+  border-top: 0;
   background: none;
   color: var(--ink);
 }
 
 .calendar-day[aria-pressed='true'] {
-  border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .calendar-date {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  font-size: 13px;
+  min-width: 24px;
+  height: 22px;
+  border-radius: 3px;
+  font-size: 14px;
   font-weight: 500;
 }
 
-/* 오늘: 날짜 숫자를 파란 동그라미로 */
+/* 오늘: 날짜 숫자를 초록 네모로 */
 .calendar-day[data-today='true'] .calendar-date {
   background: var(--accent);
   color: var(--on-accent);
@@ -1544,13 +1773,15 @@ button:disabled {
   color: var(--ink-soft);
 }
 
-/* 예정 반복: 같은 색을 흐리게 */
+/* 예정 반복: 점선 테두리에 옅은 글자 */
 .calendar-amount[data-planned='true'] {
+  padding: 0 2px;
+  border: 1px dashed currentColor;
+  color: var(--ink-soft);
   font-weight: 500;
-  opacity: 0.5;
 }
 
-/* 보내기 전 내역이 있는 날: 금액(합계)에는 넣지 않고 날짜 아래 파란 테두리 점만 */
+/* 보내기 전 내역이 있는 날: 금액(합계)에는 넣지 않고 날짜 아래 초록 테두리 점만 */
 .calendar-pending {
   width: 6px;
   height: 6px;
@@ -1561,12 +1792,15 @@ button:disabled {
 .calendar-detail {
   display: grid;
   gap: 8px;
-  margin-top: 8px;
-  border-top: 1px solid var(--rule);
+  margin-top: 4px;
 }
 
-.calendar-detail .days {
-  margin: 0;
+/* '+ 이 날 기록' */
+.day-add {
+  height: 48px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: none;
 }
 
 .calendar-empty {
@@ -1582,7 +1816,7 @@ button:disabled {
 
 @media (min-width: 900px) {
   .calendar-day {
-    min-height: 76px;
+    min-height: 84px;
   }
 
   .calendar-amount {
@@ -1607,15 +1841,15 @@ button:disabled {
 
 .allocation-head {
   display: grid;
-  gap: 6px;
   margin: 0;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--surface);
 }
 
 .allocation-head > div {
   display: flex;
+  align-items: baseline;
+  min-height: 39px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
   justify-content: space-between;
   gap: 12px;
 }
@@ -1652,7 +1886,6 @@ button:disabled {
 
 .allocation-row {
   padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
 }
 
 .allocation-row-head {
@@ -1664,8 +1897,9 @@ button:disabled {
 }
 
 .allocation-name {
-  font-size: 15px;
-  font-weight: 500;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .allocation-figures {
@@ -1679,8 +1913,9 @@ button:disabled {
 }
 
 .allocation-track {
-  height: 8px;
+  height: 10px;
   margin-top: 8px;
+  overflow: hidden;
   border-radius: 4px;
   background: var(--rule-soft);
 }
@@ -1769,8 +2004,8 @@ button:disabled {
   min-width: 0;
   height: 40px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   color: var(--ink);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
@@ -1807,7 +2042,7 @@ button:disabled {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 4px;
   background: var(--surface);
 }
 
@@ -1859,10 +2094,10 @@ button:disabled {
   height: 52px;
   padding: 0 22px;
   border: 0;
-  border-radius: 26px;
+  border-radius: 4px;
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: var(--fab-shadow);
+  box-shadow: 0 0 0 4px var(--bg);
   font-size: 16px;
   font-weight: 600;
   transition: transform 120ms ease-out;
@@ -1908,8 +2143,8 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  border-radius: 16px;
-  background: var(--ink);
+  border-radius: 4px;
+  background: var(--float);
   color: var(--on-accent);
   box-shadow: var(--float-shadow);
   animation: sheet-in 180ms ease-out;
@@ -1930,7 +2165,7 @@ button:disabled {
   height: 40px;
   padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--danger);
   color: var(--on-accent);
   font-size: 15px;
@@ -1977,33 +2212,6 @@ button:disabled {
   font-weight: 600;
 }
 
-/* ── 마우스 반짝이 ──────────────────────────── */
-
-/* 화면 전체를 덮는 투명한 층. popover 기본 모양(테두리·바탕·가운데 정렬)을 지운다 */
-.sparkles {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  width: auto;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  pointer-events: none;
-}
-
-.sparkle {
-  position: absolute;
-  line-height: 1;
-  text-shadow:
-    0 0 8px currentColor,
-    0 0 2px currentColor;
-  user-select: none;
-  will-change: transform, opacity;
-}
-
 /* ── 기록 시트 ──────────────────────────────── */
 
 .sheet {
@@ -2013,7 +2221,7 @@ button:disabled {
   margin: auto auto 0;
   padding: 0;
   border: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: 4px 4px 0 0;
   background: var(--bg);
   color: var(--ink);
   overflow-y: auto;
@@ -2067,7 +2275,7 @@ button:disabled {
   gap: 4px;
   width: min(100%, 240px);
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--rule-soft);
 }
 
@@ -2082,26 +2290,15 @@ button:disabled {
   display: grid;
   place-items: center;
   height: 38px;
-  border-radius: 9px;
+  border-radius: 4px;
   color: var(--ink-soft);
   font-weight: 500;
   cursor: pointer;
 }
 
 .type-option input:checked + span {
-  background: var(--ink);
-  color: var(--bg);
-}
-
-.type-option input[value='income']:checked + span {
   background: var(--accent);
   color: var(--on-accent);
-}
-
-/* 분류 관리처럼 목록만 바꾸는 탭은 수입·지출을 같은 색으로 */
-.type-toggle-plain .type-option input[value='income']:checked + span {
-  background: var(--ink);
-  color: var(--bg);
 }
 
 .type-option input:focus-visible + span,
@@ -2110,14 +2307,14 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* 누구 몫(진우·이서·공용): 기록 시트의 유형 아래와 붙여넣기 카드. 유형 고르기보다 가볍게, 고른 몫은 흰 칸에 파란 글자 */
+/* 누구 몫(진우·이서·공용): 기록 시트의 유형 아래와 붙여넣기 카드. 유형 고르기보다 가볍게, 고른 몫은 초록 칸에 흰 글자 */
 .owner-toggle {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   width: min(100%, 240px);
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--rule-soft);
 }
 
@@ -2131,7 +2328,7 @@ button:disabled {
   display: grid;
   place-items: center;
   height: 34px;
-  border-radius: 9px;
+  border-radius: 4px;
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 500;
@@ -2139,9 +2336,8 @@ button:disabled {
 }
 
 .owner-option input:checked + span {
-  background: var(--bg);
-  box-shadow: 0 1px 3px rgb(25 31 40 / 0.14);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -2155,12 +2351,6 @@ button:disabled {
   align-items: baseline;
   gap: 8px;
   border-bottom: 2px solid var(--ink);
-}
-
-.won-sign {
-  color: var(--ink-soft);
-  font-size: 24px;
-  font-weight: 500;
 }
 
 .amount-input input {
@@ -2197,8 +2387,8 @@ button:disabled {
 .quick {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: transparent;
   font-size: 14px;
   font-weight: 500;
@@ -2226,20 +2416,14 @@ button:disabled {
 .chip > span {
   display: block;
   padding: 7px 14px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   font-size: 14px;
   cursor: pointer;
 }
 
 .chip > span:hover {
   border-color: var(--ink-soft);
-}
-
-/* 기록 시트 분류 칩 앞의 작은 아이콘 */
-.chip-icon {
-  margin-right: 4px;
-  font-size: 13px;
 }
 
 .chip {
@@ -2249,7 +2433,7 @@ button:disabled {
 .chip-add {
   padding: 7px 14px;
   border: 1px dashed var(--accent);
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
   color: var(--accent);
   font-size: 14px;
@@ -2281,7 +2465,7 @@ button:disabled {
   height: 44px;
   padding: 0 12px;
   border: 1.5px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--field);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
@@ -2295,7 +2479,7 @@ button:disabled {
   height: 44px;
   padding: 0 16px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 15px;
@@ -2366,8 +2550,8 @@ button:disabled {
   width: 100%;
   height: 46px;
   padding: 0 12px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
@@ -2396,7 +2580,7 @@ button:disabled {
 .primary-button,
 .danger-button {
   height: 52px;
-  border-radius: 14px;
+  border-radius: 4px;
   font-size: 16px;
   font-weight: 600;
 }
@@ -2434,7 +2618,7 @@ button:disabled {
   border-bottom: 1px solid var(--rule);
 }
 
-/* 줄 앞 뱃지 버튼: 누르면 그 줄 아래에 아이콘·색 고르기가 펼쳐진다 */
+/* 줄 앞 도장 버튼: 누르면 그 줄 아래에 표시 글자·색 고르기가 펼쳐진다 */
 .category-badge-button {
   display: inline-grid;
   flex: none;
@@ -2444,12 +2628,12 @@ button:disabled {
   margin-right: 4px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 4px;
   background: none;
 }
 
 .category-badge-button[aria-expanded='true'] .category-badge {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cat);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 /* 긴 이름은 한 줄에서 말줄임 */
@@ -2477,7 +2661,7 @@ button:disabled {
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 4px;
   background: none;
   color: var(--ink-soft);
 }
@@ -2504,12 +2688,8 @@ button:disabled {
     background: var(--surface);
   }
 
-  .icon-choice:hover {
+  .icon-choice:not([aria-pressed='true']):hover {
     background: var(--rule-soft);
-  }
-
-  .icon-choice[aria-pressed='true']:hover {
-    background: var(--cat-soft);
   }
 
   .row-icon-danger:hover {
@@ -2517,7 +2697,7 @@ button:disabled {
   }
 
   .alert-button:hover {
-    background: var(--surface);
+    background: rgb(255 255 255 / 0.14);
   }
 }
 
@@ -2536,7 +2716,7 @@ button:disabled {
   height: 40px;
   padding: 0 10px;
   border: 1.5px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--field);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
@@ -2550,8 +2730,8 @@ button:disabled {
   flex: none;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: none;
   color: var(--ink-soft);
   font-size: 13px;
@@ -2608,8 +2788,8 @@ button:disabled {
   min-width: 0;
   height: 40px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   color: var(--ink);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
@@ -2628,8 +2808,8 @@ button:disabled {
   gap: 8px;
   margin-top: 4px;
   padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--bg);
 }
 
@@ -2681,20 +2861,24 @@ button:disabled {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cat);
 }
 
-/* 아이콘 칸. 고른 아이콘은 지금 색으로 옅게 깔고 테두리 */
+/* 표시 글자 칸. 고른 글자는 초록 */
 .icon-choice {
   height: 40px;
   padding: 0;
-  border: 0;
-  border-radius: 10px;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
   background: none;
-  font-size: 22px;
+  color: var(--danger);
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
 }
 
 .icon-choice[aria-pressed='true'] {
-  background: var(--cat-soft);
-  box-shadow: inset 0 0 0 2px var(--cat);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .category-style-actions {
@@ -2707,8 +2891,8 @@ button:disabled {
   gap: 10px;
   margin-top: 4px;
   padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--bg);
 }
 
@@ -2732,7 +2916,7 @@ button:disabled {
   height: 40px;
   padding: 0 16px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--danger);
   color: var(--on-accent);
   font-size: 14px;
@@ -2812,8 +2996,8 @@ button:disabled {
   width: 100%;
   min-height: 140px;
   padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   color: var(--ink);
   font-family: inherit;
@@ -2855,7 +3039,7 @@ button:disabled {
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--accent);
-  border-radius: 14px;
+  border-radius: 4px;
   background: var(--bg);
 }
 
@@ -2940,8 +3124,8 @@ button:disabled {
   width: 100%;
   height: 42px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   color: var(--ink);
   font-size: 16px;
@@ -2976,7 +3160,7 @@ button:disabled {
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--bg);
   color: var(--ink);
   font-family: inherit;
@@ -3015,41 +3199,242 @@ button:disabled {
 }
 
 @media (min-width: 900px) {
+  .wide-only {
+    display: inline;
+  }
+
+  .narrow-only {
+    display: none;
+  }
+
+  /* 표지 위에 종이 한 장. 칸마다 따로 내린다 */
   .app {
     display: grid;
-    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
     max-width: 1320px;
-    min-height: 100dvh;
-  }
-
-  .sidebar {
-    position: sticky;
-    top: 0;
-    align-self: start;
     height: 100dvh;
-    padding: 36px 28px;
+    padding: 28px 30px 36px;
+  }
+
+  .sidebar,
+  .main {
+    min-height: 0;
     overflow-y: auto;
+    background-color: var(--bg);
   }
 
-  .month-title {
-    font-size: 32px;
+  /* 이중선은 칸을 내려도 끊기지 않게 칸 자체에 긋는다 */
+  .sidebar {
+    padding: 24px 22px 26px 42px;
+    border-right: 2px solid var(--rule-day);
+    border-radius: 4px 0 0 4px;
+    background-image: linear-gradient(var(--danger) 0 0), linear-gradient(var(--danger) 0 0);
+    background-position:
+      26px 0,
+      29px 0;
+    background-size: 1px 100%;
+    background-repeat: no-repeat;
+    box-shadow: 0 5px 0 #dfe9e2, 0 10px 0 #b9cdc1;
   }
 
-  .summary {
-    margin-top: 24px;
+  .masthead {
+    position: relative;
+  }
+
+  .masthead-tools {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    z-index: 1;
+    padding: 0;
+    color: var(--ink);
+  }
+
+  .alert-count {
+    background: var(--danger);
+    color: var(--on-accent);
+  }
+
+  .menu-button {
+    display: none;
+  }
+
+  .plate {
+    width: auto;
+    margin: 0 0 16px;
+    padding: 10px 6px 14px;
+    border: 1px solid var(--danger);
+    outline: 0;
+  }
+
+  .month-nav {
+    padding: 0;
+  }
+
+  .panel-switch {
+    gap: 6px;
+    padding: 0;
+  }
+
+  .panel-switch button {
+    flex: 1;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: none;
+  }
+
+  .panel-switch button[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .sidebar-paper {
+    margin: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* 넓은 화면에서는 합계를 늘 모두 보인다 */
+  .month-summary[data-open='false'] .sum-detail {
+    display: flex;
+  }
+
+  .month-summary[data-open='false'] div.sum-notes,
+  .month-summary[data-open='false'] ul.sum-owners,
+  .month-summary[data-open='false'] dl.sum-owners {
+    display: grid;
+  }
+
+  .month-summary .sum-brief,
+  .sum-toggle {
+    display: none;
+  }
+
+  .sidebar-menu {
+    display: block;
+    margin-top: 20px;
   }
 
   .main {
-    margin: 16px 16px 16px 0;
-    padding: 24px 36px 120px;
-    border: 1px solid var(--rule);
-    border-radius: 18px;
+    margin: 0;
+    padding: 24px 22px 80px;
+    border-radius: 0 4px 4px 0;
+    background-image: none;
+    box-shadow: 0 5px 0 #dfe9e2, 0 10px 0 #b9cdc1;
+  }
+
+  .ledger {
+    --cols: 17% 14% minmax(0, 1fr) 17% 17%;
+    --foot-cols: 17% minmax(0, 1fr) 17% 17%;
+    --money-width: 34%;
+    --date-width: 17%;
+    margin: 8px 0 0;
+  }
+
+  .ledger[data-picking='true'] {
+    --cols: 7% 16% 13% minmax(0, 1fr) 15% 17%;
+    --foot-cols: 23% minmax(0, 1fr) 15% 17%;
+    --money-width: 32%;
+    --date-width: 23%;
+  }
+
+  .ledger[data-single='true'] {
+    --cols: 14% minmax(0, 1fr) 20% 20%;
+    --money-width: 40%;
+    --date-width: 0px;
+  }
+
+  .ledger[data-single='true'] .ledger-date {
+    display: none;
+  }
+
+  .ledger-head {
+    position: sticky;
+    top: -24px;
+    z-index: 2;
+  }
+
+  .ledger-head > span {
+    padding: 0 8px;
+  }
+
+  .ledger-head > .ledger-date {
+    text-align: left;
+  }
+
+  .ledger-head > :nth-last-child(2),
+  .ledger-head > :nth-last-child(3) {
+    padding-right: 8px;
+    text-align: right;
+  }
+
+  .ledger-row {
+    min-height: 36px;
+  }
+
+  .ledger-row .ledger-date {
+    padding-left: 8px;
+    text-align: left;
+  }
+
+  .ledger-row > .category-badge {
+    justify-self: start;
+    margin-left: 8px;
+  }
+
+  .ledger-note {
+    padding: 4px 8px;
+  }
+
+  /* 수입·지출 칸을 나눈다. 지출은 맨 오른쪽 칸 */
+  .ledger-amount {
+    grid-column: -2 / -1;
+    padding: 0 8px;
+  }
+
+  .ledger-amount[data-kind='income'] {
+    grid-column: -3 / -2;
+  }
+
+  .ledger-foot {
+    position: sticky;
+    bottom: -80px;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: var(--foot-cols);
+    gap: 0;
+    padding: 0;
+    border-top: 1px solid var(--accent);
     background: var(--bg);
+  }
+
+  .ledger-foot > * {
+    padding: 0 8px;
+  }
+
+  .ledger-foot .amount {
+    text-align: right;
+  }
+
+  /* 수입 칸의 세로줄. 수입 금액이 없는 줄에도 긋는다 */
+  .ledger-rows > li::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: var(--money-width);
+    bottom: 0;
+    width: 1px;
+    background: var(--rule);
+  }
+
+  .ledger-day {
+    padding: 16px 0 6px;
   }
 
   .sheet {
     margin: auto;
-    border-radius: 20px;
+    border-radius: 4px;
   }
 
   .sheet-body {
@@ -3069,26 +3454,46 @@ button:disabled {
   }
 
   .record-button {
-    right: 44px;
-    bottom: 40px;
-    height: 56px;
-    border-radius: 28px;
+    right: max(74px, calc(50vw - 586px));
+    /* 목록 아래 합계 줄을 가리지 않게 그 위에 */
+    bottom: 100px;
   }
 
   /* 넓은 화면에서는 기록 버튼(오른쪽 아래)과 겹치지 않아 올리지 않는다 */
   .float-stack,
   .float-stack[data-raised='true'] {
-    bottom: 40px;
+    bottom: 58px;
   }
 }
 
 @media (min-width: 1200px) {
-  /* 오른쪽 열은 380px 이상: 통계 살림 습관 2×2가 꺾이지 않고, 오른쪽 칸 숫자가 기록 버튼 왼쪽에서 끝난다 */
   .main {
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
-    align-items: start;
-    gap: 48px;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .panel-list,
+  .side-panels {
+    min-height: 0;
+    padding: 24px 22px;
+    overflow-y: auto;
+  }
+
+  /* 통계 끝이 기록 버튼에 가리지 않게 */
+  .side-panels {
+    padding-bottom: 90px;
+    border-left: 1px solid var(--rule);
+  }
+
+  .ledger-foot {
+    bottom: -24px;
+  }
+
+  /* 오른쪽 열에 있어 합계 줄과 겹치지 않는다 */
+  .record-button {
+    bottom: 58px;
   }
 
   .panel-switch {
@@ -3110,18 +3515,16 @@ button:disabled {
     height: auto;
     overflow: visible;
     clip: auto;
-    padding-bottom: 4px;
-    font-size: 19px;
+    font-size: 21px;
     font-weight: 700;
-    letter-spacing: -0.02em;
   }
 
-  /* 오른쪽 열은 '분배 | 통계' 중 고른 칸 하나만. 탭 이름이 제목을 대신해 칸 제목은 화면에서 숨긴다 */
+  /* 오른쪽 열은 '예산 | 통계' 중 고른 칸 하나만. 탭 이름이 제목을 대신해 칸 제목은 화면에서 숨긴다 */
   .side-switch {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    gap: 6px;
     margin-bottom: 4px;
-    border-bottom: 1px solid var(--rule);
   }
 
   .side-panels .panel[data-side='false'] {
@@ -3160,7 +3563,7 @@ button:disabled {
   display: grid;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--accent-soft);
 }
 
@@ -3201,8 +3604,8 @@ button:disabled {
 .recurring-end select {
   height: 40px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
   background: var(--field);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
@@ -3227,7 +3630,7 @@ button:disabled {
   justify-content: space-between;
   gap: 4px 12px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 14px;
@@ -3261,7 +3664,7 @@ button:disabled {
   flex: 1;
   height: 52px;
   border: 1px solid var(--accent);
-  border-radius: 14px;
+  border-radius: 4px;
   background: var(--bg);
   color: var(--accent);
   font-size: 16px;
@@ -3435,7 +3838,7 @@ button:disabled {
   gap: 4px 12px;
   margin: 0 0 10px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--accent-soft);
   color: var(--ink-soft);
   font-size: 13px;
@@ -3500,7 +3903,7 @@ button:disabled {
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background: none;
   color: var(--accent);
   font-size: 14px;
@@ -3535,7 +3938,7 @@ button:disabled {
   height: 46px;
   padding: 0 14px;
   border: 1.5px solid var(--accent);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--field);
   /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
   font-size: 16px;
@@ -3559,7 +3962,7 @@ button:disabled {
 .search-more {
   margin-bottom: 6px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--surface);
   color: var(--ink-soft);
   font-size: 13px;
@@ -3613,12 +4016,12 @@ button:disabled {
   grid-area: badge;
 }
 
-/* 80%·100% 알림: 뱃지 자리(36px) 가운데의 점. 80%는 주황, 100%는 빨강 */
+/* 80%·100% 알림: 도장 자리(32px) 가운데의 점. 80%는 주황, 100%는 빨강 */
 .alert-dot {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 .alert-dot::before {

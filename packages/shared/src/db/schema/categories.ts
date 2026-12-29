@@ -27,7 +27,7 @@ export const categories = pgTable(
     sortOrder: integer('sort_order').notNull(),
     /** 켜져 있으면 기록은 남지만 지출 합계에서 빠진다(저축 등). 수입 분류는 늘 false */
     excludeFromTotal: boolean('exclude_from_total').notNull().default(false),
-    /** 고른 아이콘(이모지, CATEGORY_ICONS 중 하나). null이면 이름표로 정한 기본 모양(categoryStyle) */
+    /** 고른 표시 글자(이름의 한 글자). null이거나 이름에 없는 글자(예전 이모지)면 기본 글자(categoryStyle) */
     icon: text(),
     /** 고른 색 키(CATEGORY_COLORS 중 하나). 색값은 화면(CSS)이 정한다. null이면 기본 모양 */
     color: text().$type<CategoryColor>(),

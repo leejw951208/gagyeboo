@@ -18,7 +18,7 @@ export interface Totals {
 }
 
 /** 지출 1건 합계 제외 값이 boolean이 아닐 때. 요청 검증(../api.ts)과 장부 코어가 같은 문구를 쓴다 */
-export const EXCLUDE_ERROR = '합계 제외 여부를 확인하세요.'
+export const EXCLUDE_ERROR = '지출 합계에 넣을지 확인하세요.'
 
 /** 지출 합계에서 빼는 지출인지: 분류가 합계 제외이거나 그 지출만 합계 제외 */
 export function isExcluded(
@@ -111,7 +111,7 @@ export function expenseByCategory(
   const rowsOf = (sums: Map<string, { amount: number; count: number }>): CategoryShare[] =>
     [...sums].map(([categoryId, { amount, count }]) => ({
       categoryId,
-      name: categories.get(categoryId)?.name ?? '분류 없음',
+      name: categories.get(categoryId)?.name ?? '카테고리 없음',
       amount,
       count,
       share: 0,
@@ -145,7 +145,7 @@ export function moveTotalWarning(
       : null
   const future =
     refs.rules > 0
-      ? `${past ? '반복 항목도' : '옮긴 반복 항목은'} 앞으로 지출 합계${added ? '에 더해져요.' : '에서 빠져요.'}`
+      ? `${past ? '자동 기록도' : '옮긴 자동 기록은'} 앞으로 지출 합계${added ? '에 더해져요.' : '에서 빠져요.'}`
       : null
   return [past, future].filter(Boolean).join(' ') || null
 }

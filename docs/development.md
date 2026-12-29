@@ -46,9 +46,11 @@ docker compose up -d --build     # DB + 서버 + 화면
 
 ```sh
 git checkout main && git pull
-git tag v1.0.0 && git push origin v1.0.0
+git tag -a v1.1.0 -m "바뀐 내용을 쓰는 사람 눈높이로 몇 줄 적는다"
+git push origin v1.1.0
 ```
 
+- 태그에 적은 설명(`-m`)이 배포 페이지에 그대로 나옵니다. 여러 줄이면 `-m` 대신 `-F <파일>`을 씁니다. `#`으로 시작하는 줄은 git이 지우니 제목은 굵은 글씨로 적습니다.
 - 이미지: `ghcr.io/leejw951208/gagyeboo`의 `latest`와 버전 태그(amd64·arm64). 설치용 구성은 `latest`를 받습니다.
 - ZIP: `gagyeboo-mac.zip`, `gagyeboo-windows.zip`을 GitHub 릴리스에 올립니다. 로컬에서 만들어 보려면 `python3 install/pack.py <출력 폴더>`를 실행합니다.
 - 첫 배포 뒤 GitHub 패키지 설정에서 이미지가 공개(Public)인지 확인합니다. 비공개면 다른 사람이 받을 수 없습니다.

@@ -3132,3 +3132,126 @@ describe('사람 목록', () => {
     expect(await names()).toEqual(['나', '이서'])
   })
 })
+
+describe('사람 완전히 지우기', () => {
+  const today = '2026-12-15'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  beforeEach(() => {
+    store = new MemoryStore()
+    ledger = createLedger(store)
+  })
+  const setBudget = async () => {
+    await ledger.startAllocation(today)
+    await ledger.saveAllocation(
+      '2026-12',
+      [
+        { line: 'shared', amount: 1 },
+        { line: 'jinwoo', amount: 2 },
+        { line: 'iseo', amount: 3 },
+        { line: 'fixed', amount: 4 },
+        { line: 'saving', amount: 5 },
+      ],
+      today,
+    )
+  }
+  const amounts = async (month: string) =>
+    (await ledger.allocationFor(month)).allocation?.lines.map((l) => [l.line, l.amount])
+
+  it('내역(휴지통 포함)·자동 기록·예산을 고른 몫으로 옮기고 지운다', async () => {
+    await setBudget()
+    const kept = await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    const trashed = await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    await ledger.deleteTransaction(trashed.id)
+    await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...lunch, date: '2026-12-25', owner: 'iseo' } },
+      today,
+    )
+    expect(await ledger.personReferences('iseo')).toEqual({ transactions: 1, trashed: 1, rules: 1 })
+    await expect(ledger.deletePerson('iseo', null)).rejects.toThrow('누구 몫으로 옮길지 고르세요.')
+    for (const bad of ['iseo', 'mom']) {
+      await expect(ledger.deletePerson('iseo', bad)).rejects.toThrow('공용이나 다른 사람을 고르세요.')
+    }
+
+    await ledger.deletePerson('iseo', 'jinwoo')
+    expect((await ledger.listPeople()).map((p) => p.id)).toEqual(['jinwoo'])
+    expect(store.state!.transactions.map((t) => t.owner)).toEqual(['jinwoo', 'jinwoo'])
+    expect(store.state!.transactions.find((t) => t.id === kept.id)!.updatedAt).toBe(kept.updatedAt)
+    expect(store.state!.recurringRules[0].values[0].owner).toBe('jinwoo')
+    expect(await amounts('2026-12')).toEqual([['shared', 1], ['jinwoo', 5], ['fixed', 4], ['saving', 5]])
+    // 지운 이름은 다시 쓸 수 있다
+    expect((await ledger.createPerson({ name: '이서' })).id).not.toBe('iseo')
+  })
+
+  it('기록이 없으면 옮길 몫 없이 지우고 예산 줄도 없앤다', async () => {
+    await setBudget()
+    await ledger.deletePerson('iseo', null)
+    expect(await amounts('2026-12')).toEqual([['shared', 1], ['jinwoo', 2], ['fixed', 4], ['saving', 5]])
+  })
+
+  it('전에 뺀 사람을 지워도 뺀 뒤 달의 예산은 늘지 않는다', async () => {
+    await setBudget()
+    await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    await ledger.updatePerson('iseo', { hidden: true }, today)
+    await ledger.deletePerson('iseo', 'shared')
+    expect(await amounts('2026-12')).toEqual([['shared', 4], ['jinwoo', 2], ['fixed', 4], ['saving', 5]])
+    expect(await amounts('2027-01')).toEqual([['shared', 1], ['jinwoo', 2], ['fixed', 4], ['saving', 5]])
+  })
+
+  it('마지막 한 명과 없는 사람은 지울 수 없고, 뺀 사람에게는 옮길 수 없다', async () => {
+    await ledger.updatePerson('iseo', { hidden: true }, today)
+    await expect(ledger.deletePerson('jinwoo', 'iseo')).rejects.toThrow('공용이나 다른 사람을 고르세요.')
+    await ledger.deletePerson('iseo', null)
+    await expect(ledger.deletePerson('jinwoo', 'shared')).rejects.toThrow('사람이 한 명은 있어야 해요.')
+    await expect(ledger.deletePerson('mom', null)).rejects.toMatchObject({ kind: 'not_found' })
+  })
+})
+
+describe('휴지통 비우기', () => {
+  const today = '2026-12-15'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  beforeEach(() => {
+    store = new MemoryStore()
+    ledger = createLedger(store)
+  })
+  const monthly = (date: string, endMonth: string | null = null) =>
+    ledger.createRecurringRule({ frequency: 'monthly', endMonth, transaction: { ...lunch, date } }, today)
+
+  it('휴지통의 내역만 실제로 지운다. 비어 있으면 아무 일 없다', async () => {
+    const kept = await ledger.createTransaction(lunch)
+    const gone = await ledger.createTransaction(lunch)
+    await ledger.deleteTransaction(gone.id)
+    await ledger.emptyTrash()
+    await ledger.emptyTrash()
+    expect(store.state!.transactions.map((t) => t.id)).toEqual([kept.id])
+    await expect(ledger.restoreTransactions([gone.id])).rejects.toMatchObject({ kind: 'not_found' })
+  })
+
+  it('비운 자동 기록 회차는 지난 회차도 예정 회차도 다시 생기지 않는다', async () => {
+    const rule = await monthly('2026-11-10')
+    const past = store.state!.transactions.find((t) => t.occurrenceDate === '2026-11-10')!
+    await ledger.deleteTransaction(past.id)
+    await ledger.skipOccurrence(rule.id, '2027-01-10')
+    await ledger.emptyTrash()
+    expect(await ledger.runRecurring(today)).toBe(0)
+    expect(await ledger.listMonthEntries('2026-11', today)).toEqual([])
+    expect(await ledger.listMonthEntries('2027-01', today)).toEqual([])
+    expect(await ledger.listMonthEntries('2027-02', today)).toHaveLength(1)
+    await expect(ledger.saveOccurrence(rule.id, '2027-01-10', lunch)).rejects.toThrow('이미 지워진 내역입니다.')
+    await expect(ledger.skipOccurrence(rule.id, '2027-01-10')).rejects.toThrow('이미 지워진 내역입니다.')
+    // 날짜가 되어도 채우지 않는다
+    await ledger.runRecurring('2027-01-20')
+    expect(store.state!.transactions.map((t) => t.occurrenceDate)).toEqual(['2026-12-10'])
+  })
+
+  it('종료를 늦추면 다시 열린 기간의 비운 회차는 다시 생긴다(휴지통 회차와 같다)', async () => {
+    const rule = await monthly('2026-12-20')
+    await ledger.saveOccurrence(rule.id, '2027-02-20', { ...lunch, date: '2027-02-20' })
+    await ledger.updateRule(rule.id, { content: null, endMonth: '2027-01' }, today)
+    await ledger.emptyTrash()
+    expect(await ledger.listMonthEntries('2027-02', today)).toEqual([])
+    await ledger.updateRule(rule.id, { content: null, endMonth: null }, today)
+    expect(await ledger.listMonthEntries('2027-02', today)).toHaveLength(1)
+  })
+})

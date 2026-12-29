@@ -290,6 +290,8 @@ const importRuleSchema = createSelectSchema(recurringRules, {
   updatedAt: z.string(),
   // 말일 반복이 생기기 전의 브라우저 저장소에는 칸이 없다(= 말일 반복 아님)
   monthEnd: z.boolean().default(false),
+  // 휴지통 비우기는 브라우저 저장소 시절에 없었다
+  skippedDates: z.array(z.string()).default([]),
 }).extend({
   values: z.array(
     createSelectSchema(recurringRuleValues, {

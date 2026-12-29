@@ -5,6 +5,7 @@ import {
   formatWon,
   monthAlerts,
   monthOf,
+  ownerLabel,
   shortWon,
   summarize,
   type CategoryMap,
@@ -121,7 +122,7 @@ export default function App() {
   // 모든 달 검색 시트. 결과를 눌러 고치는 동안에도 열어 둔다(기록 시트가 그 위에 뜬다)
   const [searching, setSearching] = useState(false)
   // 내역 칸의 필터. 달을 바꿔도 그대로 두고, 저장하지 않아 앱을 다시 열면 풀린다
-  const [filter, setFilter] = useState<EntryFilter>(NO_FILTER)
+  const [chosenFilter, setFilter] = useState<EntryFilter>(NO_FILTER)
   // 필터 줄을 펼쳤는지. 접어도 걸린 필터는 그대로다(버튼의 점과 목록 위 요약 줄로 보인다)
   const [filterOpen, setFilterOpen] = useState(false)
   // 여러 건 지우기로 고른 내역 id. null이면 고르는 중이 아니다(목록 보기에서만 고른다)
@@ -147,6 +148,11 @@ export default function App() {
 
   const categories = useCategories()
   const people = usePeople()
+  // 필터로 고른 사람이 그 사이 완전히 지워졌으면 사람 필터를 푼다
+  const filter =
+    chosenFilter.owner === null || ownerLabel(chosenFilter.owner, people) !== '' || people.length === 0
+      ? chosenFilter
+      : { ...chosenFilter, owner: null }
   const usage = useCategoryUsage()
   const paymentMethods = usePaymentMethods()
   const trash = useTrash()

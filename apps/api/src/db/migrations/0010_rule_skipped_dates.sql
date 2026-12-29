@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_rules" ADD COLUMN "skipped_dates" jsonb DEFAULT '[]'::jsonb NOT NULL;

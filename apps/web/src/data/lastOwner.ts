@@ -1,4 +1,4 @@
-import { DEFAULT_OWNER, isOwner, type Owner } from '@gagyeboo/shared/ledger'
+import { DEFAULT_OWNER, ownerChoices, type Owner, type Person } from '@gagyeboo/shared/ledger'
 import type { StorageLike } from './localLedger'
 
 // 새 내역의 '누구 몫' 처음 값: 이 기기에서 마지막으로 고른 몫을 기기 저장소(localStorage)에 둔다.
@@ -8,12 +8,12 @@ import type { StorageLike } from './localLedger'
 /** 마지막으로 고른 몫을 두는 키 */
 export const LAST_OWNER_KEY = 'gagyeboo:last-owner'
 
-/** 마지막으로 고른 몫. 없거나 못 읽거나 목록 밖 값이면 공용 */
-export function readLastOwner(storage: StorageLike | null): Owner {
+/** 마지막으로 고른 몫. 없거나 못 읽거나, 목록에 없는(뺀) 사람이면 공용 */
+export function readLastOwner(storage: StorageLike | null, people: readonly Person[]): Owner {
   if (!storage) return DEFAULT_OWNER
   try {
     const value = storage.getItem(LAST_OWNER_KEY)
-    return isOwner(value) ? value : DEFAULT_OWNER
+    return value !== null && ownerChoices(people).includes(value) ? value : DEFAULT_OWNER
   } catch {
     return DEFAULT_OWNER
   }

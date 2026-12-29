@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Owner } from './owner.js'
-import type { Allocation, AllocationLine, LegacyAllocationGroup, MonthEntry } from './types.js'
-import { dailyAllowance, lineForEntry, readAllocationLines, summarizeAllocation } from './allocation.js'
+import type { Allocation, AllocationLine, LegacyAllocationGroup, MonthEntry, Person } from './types.js'
+import { dailyAllowance, lineForEntry, linesInMonth, readAllocationLines, summarizeAllocation } from './allocation.js'
 
 // 분배는 공용·진우·이서·고정·저축·투자 다섯 줄(docs/superpowers/specs/2026-12-12-allocation-by-owner-design.md,
 // docs/superpowers/specs/2026-12-12-allocation-fixed-line-design.md)
@@ -268,8 +268,6 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
     ]
     expect(readAllocationLines(groups, EXCLUDED).map((l) => [l.line, l.amount])).toEqual([
       ['shared', 32],
-      ['jinwoo', 0],
-      ['iseo', 0],
       ['fixed', 0],
       ['saving', 100],
     ])
@@ -286,27 +284,15 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       ...over,
     })
     // 값이 없는 예전 분배: 생활비만 켜진 것으로 본다
-    expect(daily([g('생활비'), g('고정비')])).toEqual([true, false, false, null, null])
-    expect(daily([g('생활비', { daily: false }), g('고정비')])).toEqual([false, false, false, null, null])
+    expect(daily([g('생활비'), g('고정비')])).toEqual([true, null, null])
+    expect(daily([g('생활비', { daily: false }), g('고정비')])).toEqual([false, null, null])
     // 공용 줄에 든 항목 중 하나라도 켜져 있으면 켠다
-    expect(daily([g('생활비', { daily: false }), g('여행', { daily: true })])).toEqual([
-      true,
-      false,
-      false,
-      null,
-      null,
-    ])
-    expect(daily([g('진우', { owner: 'jinwoo', categoryIds: [], daily: true })])).toEqual([
-      false,
-      true,
-      false,
-      null,
-      null,
-    ])
+    expect(daily([g('생활비', { daily: false }), g('여행', { daily: true })])).toEqual([true, null, null])
+    expect(daily([g('진우', { owner: 'jinwoo', categoryIds: [], daily: true })])).toEqual([false, true, null, null])
     // 저축·투자 줄에는 하루 금액 보기가 없다(켜져 있던 저축 항목이어도)
     const saving = readAllocationLines([g('저축', { categoryIds: ['save'], daily: true })], EXCLUDED)
-    expect(saving.map((l) => l.daily ?? null)).toEqual([false, false, false, null, null])
-    expect(saving[4]).not.toHaveProperty('daily')
+    expect(saving.map((l) => l.daily ?? null)).toEqual([false, null, null])
+    expect(saving[2]).not.toHaveProperty('daily')
   })
 
   it('고정·저축·투자 줄에는 하루 금액 보기가 없다(저장된 줄에 켜져 있어도)', () => {
@@ -329,11 +315,9 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
     expect(read[4]).not.toHaveProperty('daily')
   })
 
-  it('항목이 없는 예전 분배는 다섯 줄 모두 0원, 하루 금액 보기는 모두 꺼짐', () => {
+  it('항목이 없는 예전 분배는 공용·고정·저축·투자만 0원, 하루 금액 보기는 모두 꺼짐', () => {
     expect(readAllocationLines([], EXCLUDED)).toEqual([
       { line: 'shared', amount: 0, daily: false },
-      { line: 'jinwoo', amount: 0, daily: false },
-      { line: 'iseo', amount: 0, daily: false },
       { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 0 },
     ])
@@ -346,8 +330,6 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
     ]
     expect(readAllocationLines(groups, EXCLUDED)).toEqual([
       { line: 'shared', amount: 0, daily: false },
-      { line: 'jinwoo', amount: 0, daily: false },
-      { line: 'iseo', amount: 0, daily: false },
       { line: 'fixed', amount: 0 },
       { line: 'saving', amount: 500 },
     ])
@@ -357,6 +339,27 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
     const current = lines(1, 2, 3, 4, 5)
     expect(readAllocationLines(current, EXCLUDED)).toEqual(current)
     expect(readAllocationLines(current, new Set())).toEqual(current)
+  })
+})
+
+describe('그 달의 사람에 맞추기(linesInMonth)', () => {
+  const people: Person[] = [
+    { id: 'jinwoo', name: '진우', sortOrder: 0, hiddenMonth: null },
+    { id: 'iseo', name: '이서', sortOrder: 1, hiddenMonth: '2026-11' },
+    { id: 'kid', name: '하루', sortOrder: 2, hiddenMonth: null },
+  ]
+
+  it('새로 더한 사람은 0원 줄이 생기고, 뺀 사람은 뺀 달까지만 줄이 있다', () => {
+    const amounts = (month: string) => linesInMonth(lines(1, 2, 3, 4, 5), people, month).map((l) => [l.line, l.amount])
+    expect(amounts('2026-11')).toEqual([['shared', 1], ['jinwoo', 2], ['iseo', 3], ['kid', 0], ['fixed', 4], ['saving', 5]])
+    expect(amounts('2026-12')).toEqual([['shared', 1], ['jinwoo', 2], ['kid', 0], ['fixed', 4], ['saving', 5]])
+  })
+
+  it('예산 줄이 없는 사람의 지출도 빠뜨리지 않고 고정 줄 앞에 센다', () => {
+    const allocation = { from: '2026-12', lines: linesInMonth(lines(1, 2, 3, 4, 5), people, '2026-12') }
+    const { rows, allocated } = summarizeAllocation(allocation, [entry('expense', 'food', 70, false, 'iseo')], EXCLUDED, new Set())
+    expect(rows.map((r) => [r.line.line, r.actual])).toEqual([['shared', 0], ['jinwoo', 0], ['kid', 0], ['iseo', 70], ['fixed', 0], ['saving', 0]])
+    expect(allocated).toBe(12)
   })
 })
 

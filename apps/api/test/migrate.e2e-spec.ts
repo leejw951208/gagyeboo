@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Pool } from 'pg'
 import { migrationsDir, runMigrationsOnStart, webDist } from '../src/config.js'
@@ -60,6 +62,7 @@ describe('시작 시 마이그레이션', () => {
       expect(rows.map((r) => r.tablename)).toEqual([
         'allocations',
         'categories',
+        'people',
         'recurring_rule_values',
         'recurring_rules',
         'transactions',
@@ -85,7 +88,7 @@ describe('시작 시 마이그레이션', () => {
          where table_name = 'transactions' and column_name = 'merchant'`,
       )
       expect(merchant.rows).toEqual([{ data_type: 'text', is_nullable: 'YES', column_default: null }])
-      // 누구 몫(0006): 진우·이서·공용 enum, null 없이 기본은 공용(이미 있던 줄도 공용으로 채워진다)
+      // 누구 몫(0008): 공용('shared') 또는 사람 id라 글자, null 없이 기본은 공용
       const owner = await fresh.query<{
         table_name: string
         udt_name: string
@@ -98,17 +101,50 @@ describe('시작 시 마이그레이션', () => {
       expect(owner.rows).toEqual(
         ['recurring_rule_values', 'transactions'].map((table_name) => ({
           table_name,
-          udt_name: 'transaction_owner',
+          udt_name: 'text',
           is_nullable: 'NO',
-          column_default: "'shared'::transaction_owner",
+          column_default: "'shared'::text",
         })),
       )
-      const ownerValues = await fresh.query<{ value: string }>(
-        `select unnest(enum_range(null::transaction_owner))::text as value`,
-      )
-      expect(ownerValues.rows.map((r) => r.value)).toEqual(['jinwoo', 'iseo', 'shared'])
+      // 빈 장부에는 예전 사람을 넣지 않는다(0009). 기본 사람은 서버가 처음 읽을 때 넣는다
+      expect((await fresh.query('select id from people')).rows).toEqual([])
     } finally {
       await fresh.end()
+    }
+  })
+
+  it('쓰던 장부(0007까지)를 올리면 기록의 몫은 그대로고 진우·이서가 사람 목록에 들어간다', async () => {
+    await admin.query(`drop database if exists ${FRESH_DB} with (force)`)
+    await admin.query(`create database ${FRESH_DB}`)
+    // 0007까지만 담은 마이그레이션 폴더로 예전 장부를 만든다
+    const old = await mkdtemp(join(tmpdir(), 'gagyeboo-migrations-'))
+    await cp(migrationsDir(), old, { recursive: true })
+    const journalPath = join(old, 'meta', '_journal.json')
+    const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { idx: number }[] }
+    journal.entries = journal.entries.filter((e) => e.idx <= 7)
+    await writeFile(journalPath, JSON.stringify(journal))
+    await runMigrations(freshUrl, old)
+    await rm(old, { recursive: true })
+    const db = new Pool({ connectionString: freshUrl })
+    try {
+      await db.query(`insert into categories (type, name, sort_order) values ('expense', '식비', 0)`)
+      await db.query(
+        `insert into transactions (id, type, amount, date, category_id, owner, created_at, updated_at)
+         select gen_random_uuid(), 'expense', 1000, '2026-12-01', c.id, o.owner::transaction_owner, now(), now()
+         from categories c, (values ('iseo'), ('jinwoo'), ('shared')) as o(owner)`,
+      )
+      await runMigrations(freshUrl)
+      expect((await db.query('select owner from transactions order by owner')).rows.map((r) => r.owner)).toEqual([
+        'iseo',
+        'jinwoo',
+        'shared',
+      ])
+      expect((await db.query('select id, name, hidden_month from people order by sort_order')).rows).toEqual([
+        { id: 'jinwoo', name: '진우', hidden_month: null },
+        { id: 'iseo', name: '이서', hidden_month: null },
+      ])
+    } finally {
+      await db.end()
     }
   })
 })

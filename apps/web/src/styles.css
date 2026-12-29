@@ -434,7 +434,7 @@ h3 {
   font-size: 13px;
 }
 
-/* 사람별 지출(진우 · 이서 · 공용): 합계 줄 바로 아래 한 사람에 한 줄. 이름은 왼쪽, 금액은 오른쪽 */
+/* 사람별 지출(공용 · 사람들): 합계 줄 바로 아래 한 사람에 한 줄. 이름은 왼쪽, 금액은 오른쪽 */
 .sum-owners {
   display: grid;
   gap: 4px;
@@ -978,7 +978,7 @@ h3 {
   border-style: dashed;
 }
 
-/* 몫 표시(진우·이서): 회색 테두리 표시(반복·합계 제외 등)와 구분되게 옅은 파랑 바탕을 채운다.
+/* 몫 표시(사람): 회색 테두리 표시(반복·합계 제외 등)와 구분되게 옅은 파랑 바탕을 채운다.
    줄을 누를 때의 회색 바탕 위에서도 칸이 보이게 테두리를 둔다 */
 .tag-owner {
   border-color: var(--surface-rule);
@@ -1592,7 +1592,7 @@ h3 {
   line-height: 24px;
 }
 
-/* 사람: 이름표 뒤에 전체·진우·이서·공용 */
+/* 사람: 이름표 뒤에 전체·공용·사람들 */
 .filter-owner-line {
   justify-content: flex-start;
   gap: 10px;
@@ -1605,7 +1605,12 @@ h3 {
 }
 
 .filter-owners {
-  grid-template-columns: repeat(4, auto);
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.filter-owners .filter-type span {
+  white-space: nowrap;
 }
 
 .filter-selects {
@@ -2321,15 +2326,21 @@ h3 {
   outline-offset: 2px;
 }
 
-/* 누구 몫(진우·이서·공용): 기록 시트의 유형 아래와 붙여넣기 카드. 유형 고르기보다 가볍게, 고른 몫은 초록 칸에 흰 글자 */
+/* 누구 몫(공용·사람들): 기록 시트의 유형 아래와 붙여넣기 카드. 유형 고르기보다 가볍게, 고른 몫은 초록 칸에 흰 글자 */
 .owner-toggle {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  width: min(100%, 240px);
+  width: fit-content;
+  max-width: 100%;
   padding: 4px;
   border-radius: 4px;
   background: var(--rule-soft);
+}
+
+.owner-option {
+  flex: 1 0 auto;
+  min-width: 74px;
 }
 
 .owner-option input {
@@ -2342,10 +2353,12 @@ h3 {
   display: grid;
   place-items: center;
   height: 34px;
+  padding: 0 10px;
   border-radius: 4px;
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2614,6 +2627,18 @@ h3 {
 }
 
 /* ── 분류 관리 ──────────────────────────────── */
+
+.people-intro {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.people-hidden-title {
+  margin-top: 20px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+}
 
 .category-list {
   margin: 0;

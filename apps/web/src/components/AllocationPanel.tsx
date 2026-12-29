@@ -1,8 +1,10 @@
 import {
-  ALLOCATION_LINE_LABELS,
+  SHARED_OWNER,
+  allocationLineLabel,
   dailyAllowance,
   excludedCategoryIds,
   formatWon,
+  isOwnerLine,
   summarizeAllocation,
   type AllocationRow,
   type CategoryMap,
@@ -11,7 +13,7 @@ import {
   type YearMonth,
 } from '@gagyeboo/shared/ledger'
 import { useState } from 'react'
-import { useAllocation, useStartAllocation } from '../data/queries'
+import { useAllocation, usePeople, useStartAllocation } from '../data/queries'
 import { HelpTip } from './HelpTip'
 
 interface Props {
@@ -29,6 +31,7 @@ interface Props {
 
 function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; today: IsoDate }) {
   const { line, actual, planned } = row
+  const people = usePeople()
   const hasPlan = line.amount > 0
   const left = line.amount - actual
   const over = hasPlan && left < 0
@@ -39,12 +42,12 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
     <li className="allocation-row" data-over={over}>
       <div className="allocation-row-head">
         <span className="allocation-name">
-          {ALLOCATION_LINE_LABELS[line.line]}
+          {allocationLineLabel(line.line, people)}
           {line.line === 'fixed' && (
             <>
               {' '}
               <HelpTip label="고정비 설명">
-                공용 몫 자동 기록 지출이 고정비예요. 진우·이서 몫 자동 기록은 그 사람 몫으로, 합계에 넣지 않는 카테고리(저축 등)는
+                공용 몫 자동 기록 지출이 고정비예요. 개인 몫 자동 기록은 그 사람 몫으로, 합계에 넣지 않는 카테고리(저축 등)는
                 저축·투자로 가요.
               </HelpTip>
             </>
@@ -79,7 +82,7 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
 }
 
 /**
- * 분배 탭: 공용·진우·이서·고정·저축·투자 다섯 줄마다 계획 대비 실제. 지출은 누구 몫 줄로 세고,
+ * 분배 탭: 공용·사람·고정·저축·투자 줄마다 계획 대비 실제. 지출은 누구 몫 줄로 세고,
  * 공용 몫인 지금 있는 반복의 회차는 고정 줄로, 합계 제외 분류(저축·투자 등)의 지출은 누구 몫과 상관없이
  * 저축·투자 줄로 센다(lineForEntry).
  * 분배는 달마다 따로 남아서, 지난달은 그때의 계획으로 보여 준다.
@@ -106,7 +109,7 @@ export function AllocationPanel({
     if (!started && month >= currentMonth) {
       return (
         <div className="empty allocation-start">
-          <p>수입을 공용·진우·이서·고정비·저축·투자로 나눠 예산을 정해 보세요.</p>
+          <p>수입을 공용·개인·고정비·저축·투자로 나눠 예산을 정해 보세요.</p>
           <p>내역의 누구 몫으로 세어, 사람마다 이번 달 예산대로 쓰고 있는지 볼 수 있어요.</p>
           <button
             type="button"
@@ -135,6 +138,11 @@ export function AllocationPanel({
   }
 
   const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()), ruleIds)
+  // 지난달에는 예산도 지출도 없는 사람 줄을 두지 않는다(그 뒤에 더한 사람이 지난달에 0원으로 보이지 않게)
+  const rows = summary.rows.filter(
+    ({ line, actual, planned }) =>
+      month >= currentMonth || !isOwnerLine(line.line) || line.line === SHARED_OWNER || line.amount + actual + planned > 0,
+  )
   return (
     <div className="allocation">
       <dl className="allocation-head">
@@ -162,7 +170,7 @@ export function AllocationPanel({
       )}
 
       <ol className="allocation-rows">
-        {summary.rows.map((row) => (
+        {rows.map((row) => (
           <LineRow key={row.line.line} row={row} month={month} today={today} />
         ))}
       </ol>

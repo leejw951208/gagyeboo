@@ -5,6 +5,7 @@ import { CLOCK, systemClock } from './clock.js'
 import { EntriesController } from './entries.controller.js'
 import { ImportController } from './import.controller.js'
 import { LedgerService } from './ledger.service.js'
+import { PeopleController } from './people.controller.js'
 import { RecurringController } from './recurring.controller.js'
 import { RecurringScheduler } from './recurring.scheduler.js'
 import { StatsController } from './stats.controller.js'
@@ -17,6 +18,7 @@ import { TransactionsController } from './transactions.controller.js'
     EntriesController,
     TransactionsController,
     RecurringController,
+    PeopleController,
     AllocationsController,
     ImportController,
     StatsController,

@@ -14,6 +14,7 @@ import type {
   CategoryPatch,
   DraftQuery,
   LedgerState,
+  Person,
   RecurringRule,
   RuleContent,
   RuleValues,
@@ -27,12 +28,18 @@ const categoryId = (type: 'income' | 'expense', index: number) => `${type}-${ind
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
+/** 테스트 장부의 사람 */
+const PEOPLE: Person[] = [
+  { id: 'jinwoo', name: '진우', sortOrder: 0, hiddenMonth: null },
+  { id: 'iseo', name: '이서', sortOrder: 1, hiddenMonth: null },
+]
+
 /** 메모리 저장소. 읽고 쓸 때 복사해서, 저장하지 않은 변경이 새어 나가지 않게 한다 */
 class MemoryStore implements LedgerStore {
   state: LedgerState | null = null
   constructor(private readonly makeCategoryId = categoryId) {}
   async load() {
-    this.state ??= freshLedgerState(this.makeCategoryId)
+    this.state ??= { ...freshLedgerState(this.makeCategoryId), people: copy(PEOPLE) }
     return copy(this.state)
   }
   async save(state: LedgerState) {
@@ -3018,5 +3025,110 @@ describe('최근 달 합계(monthTotals)', () => {
     await ledger.removeRule(rule.id, '2026-12-31')
     expect((await ledger.monthTotals('2026-12', 1, today))[0].expense).toBe(0)
     expect((await ledger.monthTotals('2026-12', 1, '2026-12-10'))[0].expense).toBe(300_000)
+  })
+})
+
+describe('사람 목록', () => {
+  const today = '2026-12-15'
+  let store: MemoryStore
+  let ledger: ReturnType<typeof createLedger>
+  beforeEach(() => {
+    store = new MemoryStore()
+    ledger = createLedger(store)
+  })
+  const names = async () => (await ledger.listPeople()).map((p) => p.name)
+
+  it('새 장부는 나 한 명으로 시작한다', () => {
+    expect(freshLedgerState(categoryId).people).toEqual([{ id: 'me', name: '나', sortOrder: 0, hiddenMonth: null }])
+  })
+
+  it('더한 사람은 맨 뒤에 붙고, 그 사람 몫으로 기록할 수 있다', async () => {
+    const kid = await ledger.createPerson({ name: ' 하루 ' })
+    expect(await names()).toEqual(['진우', '이서', '하루'])
+    expect((await ledger.createTransaction({ ...lunch, owner: kid.id })).owner).toBe(kid.id)
+  })
+
+  it('이름을 바꿔도 id는 그대로라 기록이 이어진다', async () => {
+    const tx = await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    expect(await ledger.updatePerson('iseo', { name: '배우자' }, today)).toMatchObject({ id: 'iseo', name: '배우자' })
+    expect(tx.owner).toBe('iseo')
+  })
+
+  it('빈 이름·긴 이름·겹치는 이름·예산 줄 이름은 막는다', async () => {
+    for (const [name, message] of [
+      ['  ', '이름을 입력하세요.'],
+      ['가'.repeat(11), '이름은 10자까지 쓸 수 있어요.'],
+      [' 진우', '이미 있는 이름이에요.'],
+      ['공용', '쓸 수 없는 이름이에요.'],
+    ]) {
+      await expect(ledger.createPerson({ name }), name).rejects.toThrow(message)
+    }
+    await expect(ledger.updatePerson('iseo', { name: '진우' }, today)).rejects.toThrow('이미 있는 이름이에요.')
+    await expect(ledger.updatePerson('mom', { name: '엄마' }, today)).rejects.toMatchObject({ kind: 'not_found' })
+    expect(await ledger.updatePerson('iseo', { name: '이서' }, today)).toMatchObject({ name: '이서' })
+  })
+
+  it('빼면 지난 기록은 그대로고, 새 내역에서는 고를 수 없다. 다시 추가하면 고를 수 있다', async () => {
+    const tx = await ledger.createTransaction({ ...lunch, owner: 'iseo' })
+    expect(await ledger.updatePerson('iseo', { hidden: true }, today)).toMatchObject({ hiddenMonth: '2026-12' })
+    // 뺀 사람 몫의 내역은 몫을 둔 채 고칠 수 있다
+    expect((await ledger.updateTransaction(tx.id, { ...lunch, amount: 5_000, owner: 'iseo' })).owner).toBe('iseo')
+    await expect(ledger.createTransaction({ ...lunch, owner: 'iseo' })).rejects.toThrow('누구 몫인지 고르세요.')
+    await expect(ledger.createPerson({ name: '이서' })).rejects.toThrow('목록에서 뺀 사람이에요.')
+    await ledger.updatePerson('iseo', { hidden: false }, today)
+    expect((await ledger.createTransaction({ ...lunch, owner: 'iseo' })).owner).toBe('iseo')
+  })
+
+  it('앞으로 기록할 자동 기록이 그 사람 몫이면 뺄 수 없고, 끝난 뒤에는 뺄 수 있다', async () => {
+    const rule = await ledger.createRecurringRule(
+      { frequency: 'monthly', endMonth: null, transaction: { ...lunch, owner: 'iseo' } },
+      today,
+    )
+    await expect(ledger.updatePerson('iseo', { hidden: true }, today)).rejects.toThrow('이 사람 몫의 자동 기록이 있어요.')
+    await ledger.endRule(rule.id, today)
+    expect((await ledger.updatePerson('iseo', { hidden: true }, today)).hiddenMonth).toBe('2026-12')
+  })
+
+  it('예산에는 뺀 달까지만 줄이 있고, 새로 더한 사람은 0원 줄이 생긴다', async () => {
+    await ledger.startAllocation(today)
+    await ledger.saveAllocation(
+      '2026-12',
+      [
+        { line: 'shared', amount: 1 },
+        { line: 'jinwoo', amount: 2 },
+        { line: 'iseo', amount: 3 },
+        { line: 'fixed', amount: 4 },
+        { line: 'saving', amount: 5 },
+      ],
+      today,
+    )
+    await ledger.updatePerson('iseo', { hidden: true }, today)
+    const kid = await ledger.createPerson({ name: '하루' })
+    const amounts = async (month: string) =>
+      (await ledger.allocationFor(month)).allocation?.lines.map((l) => [l.line, l.amount])
+    expect(await amounts('2026-12')).toEqual([['shared', 1], ['jinwoo', 2], ['iseo', 3], [kid.id, 0], ['fixed', 4], ['saving', 5]])
+    expect(await amounts('2027-01')).toEqual([['shared', 1], ['jinwoo', 2], [kid.id, 0], ['fixed', 4], ['saving', 5]])
+  })
+
+  it('옛 기록을 가져와도 사람 목록은 남고, 옛 기록에 쓰인 예전 사람만 더한다', async () => {
+    store.state = freshLedgerState(categoryId)
+    const local = freshLedgerState(categoryId)
+    const stamp = '2026-10-01T00:00:00.000Z'
+    local.transactions = [
+      {
+        ...lunch,
+        id: 'old',
+        merchant: null,
+        owner: 'iseo',
+        excludeFromTotal: false,
+        recurringRuleId: null,
+        occurrenceDate: null,
+        createdAt: stamp,
+        updatedAt: stamp,
+        deletedAt: null,
+      },
+    ]
+    await ledger.importState({ ...local, people: [] })
+    expect(await names()).toEqual(['나', '이서'])
   })
 })

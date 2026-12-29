@@ -11,7 +11,7 @@ interface Props {
   ruleIds: ReadonlySet<string>
 }
 
-/** 내역의 표시: 몫(진우·이서만)·예정·보내기 전·자동·합계에 안 넣음. 목록과 검색 결과가 같이 쓴다 */
+/** 내역의 표시: 몫(공용은 빼고)·예정·보내기 전·자동·합계에 안 넣음. 목록과 검색 결과가 같이 쓴다 */
 export function EntryTags({ entry, categories, ruleIds }: Props) {
   const pending = isPendingEntry(entry) ? entry.pending : null
   return (

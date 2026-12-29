@@ -100,7 +100,7 @@ describe('반복 자동 기록 알림', () => {
     expect(result.map((a) => a.message)).toEqual([
       '통신 55,000원이 자동으로 기록됐어요',
       '급여 3,000,000원이 자동으로 기록됐어요',
-      '분류 없음 10,000원이 자동으로 기록됐어요',
+      '카테고리 없음 10,000원이 자동으로 기록됐어요',
     ])
   })
 
@@ -264,14 +264,14 @@ describe('분배 계획 알림', () => {
         key: 'plan:shared:full',
         kind: 'full',
         at: kst('2026-12-03', '09:00'),
-        message: '공용 계획을 넘었어요 · 210,000원/200,000원',
+        message: '공용 예산을 넘었어요 · 210,000원/200,000원',
         categoryId: null,
       },
       {
         key: 'plan:shared:near',
         kind: 'near',
         at: kst('2026-12-02', '09:00'),
-        message: '공용 계획의 80%를 썼어요 · 170,000원/200,000원',
+        message: '공용 예산의 80%를 썼어요 · 170,000원/200,000원',
         categoryId: null,
       },
     ])
@@ -289,9 +289,9 @@ describe('분배 계획 알림', () => {
     ]
     const result = alerts({ entries, allocation: allocation(100_000, 100_000, 100_000) })
     expect(result.map((a) => [a.key, a.at, a.message])).toEqual([
-      ['plan:iseo:near', kst('2026-12-03', '09:00'), '이서 계획의 80%를 썼어요 · 90,000원/100,000원'],
-      ['plan:jinwoo:full', kst('2026-12-02', '09:00'), '진우 계획을 다 썼어요 · 100,000원/100,000원'],
-      ['plan:jinwoo:near', kst('2026-12-01', '09:00'), '진우 계획의 80%를 썼어요 · 80,000원/100,000원'],
+      ['plan:iseo:near', kst('2026-12-03', '09:00'), '이서 예산의 80%를 썼어요 · 90,000원/100,000원'],
+      ['plan:jinwoo:full', kst('2026-12-02', '09:00'), '진우 예산을 다 썼어요 · 100,000원/100,000원'],
+      ['plan:jinwoo:near', kst('2026-12-01', '09:00'), '진우 예산의 80%를 썼어요 · 80,000원/100,000원'],
     ])
   })
 
@@ -323,8 +323,8 @@ describe('분배 계획 알림', () => {
       allocation: allocation(100_000, 100_000, 0, 500_000),
     })
     expect(result.filter((a) => a.key.startsWith('plan:')).map((a) => [a.key, a.at, a.message])).toEqual([
-      ['plan:jinwoo:full', kst('2026-12-03'), '진우 계획을 다 썼어요 · 100,000원/100,000원'],
-      ['plan:shared:near', kst('2026-12-02', '09:00'), '공용 계획의 80%를 썼어요 · 80,000원/100,000원'],
+      ['plan:jinwoo:full', kst('2026-12-03'), '진우 예산을 다 썼어요 · 100,000원/100,000원'],
+      ['plan:shared:near', kst('2026-12-02', '09:00'), '공용 예산의 80%를 썼어요 · 80,000원/100,000원'],
     ])
   })
 

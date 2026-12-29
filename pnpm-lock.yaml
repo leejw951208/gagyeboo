@@ -247,15 +247,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/gowun-batang':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource/ibm-plex-sans-kr':
+        specifier: 6.0.0
+        version: 6.0.0
       '@gagyeboo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.3)(react@19.3.1)
-      pretendard:
-        specifier: 1.3.9
-        version: 1.3.9
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -1401,6 +1404,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/gowun-batang@6.0.0':
+    resolution: {integrity: sha512-RlJOe3Z9og83o5mDOfTMWrCtECmAowZ2lgOj7FLMq6MRDHZf1UA1D9dUHtls5cO2QglM5/wt8w/v04SLJ2zM/g==}
+
+  '@fontsource/ibm-plex-sans-kr@6.0.0':
+    resolution: {integrity: sha512-99CiECmFZNjwkyPTil2POasDMgUIKNhWyKi2zH2CtBK4RUAAt320lTI9i0W625cS+Ke/3JJHwh/Onka+macHNw==}
 
   '@inquirer/ansi@2.1.1':
     resolution: {integrity: sha512-WwCc5T9554vU/M3W6mztOJvZK/5RgMwQsGlSZSZpKA/H2IfsTWIPdn1WiS8+HHjhe3H0IsmQCXUlDbvGM6vvuA==}
@@ -4826,9 +4835,6 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  pretendard@1.3.9:
-    resolution: {integrity: sha512-PaQAADyLY5v4kYFwkpSJHbSSYIkiriY/1xXw75TKoZ9UQQqeU+tvP05yTdZAWibiIYoo8ZKtRv8PM7w0IaywSw==}
-
   pretty-bytes@5.6.0:
     resolution: {integrity: sha512-FFw039TmrBqFK8ma/7OL3sDz/VytdtJr044/QUJtH0wK9lb9jLq9tJyIxUwtQJHwar2BqtiA4iCWSwo9JLkzFg==}
     engines: {node: '>=6'}
@@ -6716,6 +6722,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource/gowun-batang@6.0.0': {}
+
+  '@fontsource/ibm-plex-sans-kr@6.0.0': {}
 
   '@inquirer/ansi@2.1.1': {}
 
@@ -10073,8 +10083,6 @@ snapshots:
   postgres-interval@1.2.0:
     dependencies:
       xtend: 4.0.2
-
-  pretendard@1.3.9: {}
 
   pretty-bytes@5.6.0: {}
 

@@ -101,15 +101,15 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
     >
       <div className="sheet-body">
         <header className="sheet-head">
-          <h2 id={`${ids}-title`}>{monthLabel(month)} 분배 설정</h2>
+          <h2 id={`${ids}-title`}>{monthLabel(month)} 예산 정하기</h2>
           <button type="button" className="text-button" onClick={requestClose}>
             닫기
           </button>
         </header>
         <p className="alloc-intro">
-          실제 쓴 돈은 내역의 누구 몫으로 세요. 공용 반복 지출은 고정 줄로, 저축·투자 분류는 저축·투자 줄로 세요.
+          실제 쓴 돈은 내역의 누구 몫으로 세요. 공용 자동 기록 지출은 고정비로, 저축·투자 카테고리는 저축·투자로 세요.
         </p>
-        {readOnly && <p className="alloc-readonly">지난달 분배는 바꿀 수 없어요</p>}
+        {readOnly && <p className="alloc-readonly">지난달 예산은 바꿀 수 없어요</p>}
 
         <ul className="alloc-groups">
           {lines.map((l) => {
@@ -122,11 +122,11 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
 
                 <div className="alloc-amount-line">
                   <label className="alloc-amount">
-                    <span>계획</span>
+                    <span>예산</span>
                     <input
                       inputMode="numeric"
                       autoComplete="off"
-                      aria-label={`${label} 계획 금액`}
+                      aria-label={`${label} 예산 금액`}
                       placeholder="0"
                       readOnly={readOnly}
                       value={l.amount === 0 ? '' : formatNumber(l.amount)}
@@ -170,7 +170,7 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
         </ul>
 
         <p className="alloc-total">
-          계획 합계 <span className="amount">{formatWon(total)}</span>
+          예산 합계 <span className="amount">{formatWon(total)}</span>
         </p>
 
         {!readOnly &&

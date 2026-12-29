@@ -82,7 +82,7 @@ describe('분류 API', () => {
       await http().post('/api/categories').send({ type: 'expense', name: 'Coffee' }).expect(201)
       for (const name of [' Coffee', 'coffee', 'COFFEE ']) {
         const res = await http().post('/api/categories').send({ type: 'expense', name }).expect(409)
-        expect(res.body).toEqual({ message: '이미 있는 분류예요.' })
+        expect(res.body).toEqual({ message: '이미 있는 카테고리예요.' })
       }
       await http().post('/api/categories').send({ type: 'income', name: 'coffee' }).expect(201)
       await http().post('/api/categories').send({ type: 'expense', name: '외식' }).expect(409)
@@ -117,8 +117,8 @@ describe('분류 API', () => {
 
     it('잘못된 입력은 400과 화면과 같은 문구', async () => {
       const cases: [object, string][] = [
-        [{ type: 'expense', name: '   ' }, '분류 이름을 입력하세요.'],
-        [{ type: 'expense', name: '가'.repeat(21) }, '분류 이름은 20자까지 쓸 수 있어요.'],
+        [{ type: 'expense', name: '   ' }, '카테고리 이름을 입력하세요.'],
+        [{ type: 'expense', name: '가'.repeat(21) }, '카테고리 이름은 20자까지 쓸 수 있어요.'],
         [{ type: 'transfer', name: '이체' }, '수입인지 지출인지 고르세요.'],
       ]
       for (const [body, message] of cases) {
@@ -150,7 +150,7 @@ describe('분류 API', () => {
       const dining = all.find((c) => c.name === '외식')!
       await http().patch(`/api/categories/${dining.id}`).send({ name: '외식' }).expect(200)
       const res = await http().patch(`/api/categories/${dining.id}`).send({ name: '식비' }).expect(409)
-      expect(res.body).toEqual({ message: '이미 있는 분류예요.' })
+      expect(res.body).toEqual({ message: '이미 있는 카테고리예요.' })
     })
 
     it('수입 분류는 합계 제외가 늘 꺼져 있다', async () => {
@@ -174,18 +174,18 @@ describe('분류 API', () => {
 
       const iconOnly = await http()
         .patch(`/api/categories/${dining.id}`)
-        .send({ icon: '🍜' })
+        .send({ icon: '식' })
         .expect(200)
-      expect(iconOnly.body).toMatchObject({ id: dining.id, name: '외식', icon: '🍜', color: null })
-      expect(await stored()).toEqual({ icon: '🍜', color: null, name: '외식' })
+      expect(iconOnly.body).toMatchObject({ id: dining.id, name: '외식', icon: '식', color: null })
+      expect(await stored()).toEqual({ icon: '식', color: null, name: '외식' })
 
       await http().patch(`/api/categories/${dining.id}`).send({ color: 'teal' }).expect(200)
-      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '외식' })
-      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({ icon: '🍜', color: 'teal' })
+      expect(await stored()).toEqual({ icon: '식', color: 'teal', name: '외식' })
+      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({ icon: '식', color: 'teal' })
 
       // 이름을 바꿔도 모양은 그대로
       await http().patch(`/api/categories/${dining.id}`).send({ name: '배달' }).expect(200)
-      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '배달' })
+      expect(await stored()).toEqual({ icon: '식', color: 'teal', name: '배달' })
 
       const reset = await http()
         .patch(`/api/categories/${dining.id}`)
@@ -198,8 +198,8 @@ describe('분류 API', () => {
     it('목록 밖의 아이콘·색은 400과 화면과 같은 문구, 아무것도 바꾸지 않는다', async () => {
       const dining = (await list()).find((c) => c.name === '외식')!
       const cases: [object, string][] = [
-        [{ icon: '밥' }, '아이콘을 목록에서 고르세요.'],
-        [{ icon: 1 }, '아이콘을 목록에서 고르세요.'],
+        [{ icon: '밥' }, '표시 글자를 이름에서 고르세요.'],
+        [{ icon: 1 }, '표시 글자를 이름에서 고르세요.'],
         [{ color: 'crimson' }, '색을 목록에서 고르세요.'],
         [{ color: '#ff0000' }, '색을 목록에서 고르세요.'],
         [{ name: '배달', color: 'Red' }, '색을 목록에서 고르세요.'],
@@ -239,7 +239,7 @@ describe('분류 API', () => {
         .send({ name: '배달', excludeFromTotal: false, monthlyLimit: 120_000 })
         .expect(200)
       expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
-      await http().patch(`/api/categories/${dining.id}`).send({ icon: '🍜' }).expect(200)
+      await http().patch(`/api/categories/${dining.id}`).send({ icon: '배' }).expect(200)
       expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
 
       const cleared = await http()
@@ -261,7 +261,7 @@ describe('분류 API', () => {
         [dining.id, { monthlyLimit: 2_147_483_648 }, '한도는 1원 이상 정수로 입력하세요.'],
         [dining.id, { monthlyLimit: '300000' }, '한도는 1원 이상 정수로 입력하세요.'],
         [dining.id, { name: '배달', monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
-        [salary.id, { monthlyLimit: 300_000 }, '수입 분류에는 한도를 둘 수 없어요.'],
+        [salary.id, { monthlyLimit: 300_000 }, '수입 카테고리에는 한도를 둘 수 없어요.'],
       ]
       for (const [id, body, message] of cases) {
         const res = await http().patch(`/api/categories/${id}`).send(body).expect(400)
@@ -275,7 +275,7 @@ describe('분류 API', () => {
       await http().patch(`/api/categories/${dining.id}`).send({}).expect(400)
       for (const id of ['3f1c9a3e-8a0a-4a4f-9f5e-1c2b3d4e5f60', 'not-a-uuid']) {
         const res = await http().patch(`/api/categories/${id}`).send({ name: '새 이름' }).expect(404)
-        expect(res.body).toEqual({ message: '없는 분류입니다.' })
+        expect(res.body).toEqual({ message: '없는 카테고리입니다.' })
       }
     })
   })

@@ -263,7 +263,7 @@ describe('예전 분배 읽기(readAllocationLines)', () => {
       { id: 'b', name: '섞임', amount: 20, categoryIds: ['save', 'food'] },
       { id: 'c', name: '빈 항목', amount: 3, categoryIds: [] },
       // 지운 분류(합계 제외 분류 목록에 없음)만 묶인 항목도 공용
-      { id: 'd', name: '옛 분류', amount: 4, categoryIds: ['gone'] },
+      { id: 'd', name: '옛 카테고리', amount: 4, categoryIds: ['gone'] },
       { id: 'e', name: '용돈', amount: 5, categoryIds: ['pocket'] },
     ]
     expect(readAllocationLines(groups, EXCLUDED).map((l) => [l.line, l.amount])).toEqual([

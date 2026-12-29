@@ -3,8 +3,8 @@ import { CATEGORY_LIMIT_ERROR, INCOME_LIMIT_ERROR } from './categoryLimit.js'
 import {
   CATEGORY_COLOR_ERROR,
   CATEGORY_ICON_ERROR,
+  categoryLetters,
   isCategoryColor,
-  isCategoryIcon,
   type CategoryColor,
 } from './categoryStyle.js'
 import {
@@ -232,22 +232,22 @@ function checkExclude(type: TransactionType, value: unknown, current: boolean): 
 
 /** 매월 말일 반복은 매월만, 첫 날짜는 그달 말일 */
 function checkMonthEnd(frequency: Frequency, anchorDate: IsoDate) {
-  if (frequency !== 'monthly') throw new LedgerError('말일 반복은 매월만 고를 수 있어요.')
+  if (frequency !== 'monthly') throw new LedgerError('말일 자동 기록은 매월만 고를 수 있어요.')
   const [y, m, d] = anchorDate.split('-').map(Number)
-  if (d !== daysInMonth(y, m)) throw new LedgerError('말일 반복은 첫 날짜를 그달 말일로 고르세요.')
+  if (d !== daysInMonth(y, m)) throw new LedgerError('말일 자동 기록은 첫 날짜를 그달 말일로 고르세요.')
 }
 
 /** 반복 종료 달 검증. 만들 때와 옛 기록을 가져올 때 같이 쓴다 */
 function checkEndMonth(frequency: Frequency, anchorDate: IsoDate, endMonth: YearMonth) {
   if (endMonth < monthOf(anchorDate)) throw new LedgerError('종료는 시작보다 이를 수 없어요.')
   if (frequency === 'yearly' && endMonth.slice(5) !== anchorDate.slice(5, 7)) {
-    throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
+    throw new LedgerError('매년 자동 기록의 종료는 연도로 고르세요.')
   }
 }
 
-/** 분류 아이콘: 목록(CATEGORY_ICONS) 안의 것이나 null(기본 모양) */
-function checkIcon(icon: string | null): string | null {
-  if (icon !== null && !isCategoryIcon(icon)) throw new LedgerError(CATEGORY_ICON_ERROR)
+/** 분류 표시 글자: 그 이름에 있는 글자나 null(기본 글자) */
+function checkIcon(icon: string | null, name: string): string | null {
+  if (icon !== null && !categoryLetters(name).includes(icon)) throw new LedgerError(CATEGORY_ICON_ERROR)
   return icon
 }
 
@@ -288,7 +288,7 @@ function checkLines(lines: readonly AllocationLine[]): AllocationLine[] {
     if (!given) throw new LedgerError(ALLOCATION_LINE_ERROR)
     const { amount, daily } = given
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_AMOUNT) {
-      throw new LedgerError('계획 금액을 확인하세요.')
+      throw new LedgerError('예산 금액을 확인하세요.')
     }
     const dailyError = isOwner(line)
       ? daily !== undefined && typeof daily !== 'boolean'
@@ -357,7 +357,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     }
     if (!isValidAmount(input.amount)) throw new LedgerError('금액을 1원 이상 정수로 입력하세요.')
     const category = state.categories.find((c) => c.id === input.categoryId)
-    if (!category || category.type !== input.type) throw new LedgerError('분류를 고르세요.')
+    if (!category || category.type !== input.type) throw new LedgerError('카테고리를 고르세요.')
     return {
       type: input.type,
       amount: input.amount,
@@ -440,15 +440,15 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     selfId?: string,
   ): string {
     const trimmed = name.trim()
-    if (trimmed === '') throw new LedgerError('분류 이름을 입력하세요.')
+    if (trimmed === '') throw new LedgerError('카테고리 이름을 입력하세요.')
     if ([...trimmed].length > CATEGORY_NAME_MAX) {
-      throw new LedgerError(`분류 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
+      throw new LedgerError(`카테고리 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`)
     }
     const key = nameKey(trimmed)
     const same = state.categories.find(
       (c) => c.type === type && c.id !== selfId && nameKey(c.name) === key,
     )
-    if (same) throw new LedgerError('이미 있는 분류예요.', 'conflict')
+    if (same) throw new LedgerError('이미 있는 카테고리예요.', 'conflict')
     return trimmed
   }
 
@@ -496,7 +496,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     current: CurrentContent = NEW_VALUES,
   ): RecurringRule {
     if (input.frequency !== 'monthly' && input.frequency !== 'yearly') {
-      throw new LedgerError('반복 주기를 고르세요.')
+      throw new LedgerError('기록 주기를 고르세요.')
     }
     // 가맹점은 반복 항목 내용에 두지 않는다
     const { date: anchorDate, merchant: _merchant, ...content } = validate(state, input.transaction, {
@@ -525,12 +525,12 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
   function findRule(state: LedgerState, ruleId: string): RecurringRule {
     const rule = state.recurringRules.find((r) => r.id === ruleId)
-    if (!rule) throw new LedgerError('없는 반복 항목입니다.', 'not_found')
+    if (!rule) throw new LedgerError('없는 자동 기록입니다.', 'not_found')
     return rule
   }
 
   function assertOccurrence(rule: RecurringRule, occurrenceDate: IsoDate) {
-    if (!isOccurrence(patternOf(rule), occurrenceDate)) throw new LedgerError('반복 회차가 아닙니다.')
+    if (!isOccurrence(patternOf(rule), occurrenceDate)) throw new LedgerError('자동 기록 회차가 아닙니다.')
   }
 
   /**
@@ -591,7 +591,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
   /** 옮겨 올 반복 항목 하나. 내용은 이미 확인한 분류(state)로 본다 */
   function checkImportedRule(state: LedgerState, rule: RecurringRule): RecurringRule {
     if (rule.frequency !== 'monthly' && rule.frequency !== 'yearly') {
-      throw new LedgerError('반복 주기를 고르세요.')
+      throw new LedgerError('기록 주기를 고르세요.')
     }
     if (!isValidIsoDate(rule.anchorDate)) throw new LedgerError('날짜를 확인하세요.')
     // 말일 여부가 생기기 전의 옛 장부에는 값이 없다(= 말일 반복 아님)
@@ -606,10 +606,10 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     for (const v of rule.values) {
       const previous = values[values.length - 1]
       const inOrder = previous ? v.from > previous.from : v.from === rule.anchorDate
-      if (!isValidIsoDate(v.from) || !inOrder) throw new LedgerError('반복 이력을 확인하세요.')
+      if (!isValidIsoDate(v.from) || !inOrder) throw new LedgerError('자동 기록 이력을 확인하세요.')
       values.push({ from: v.from, ...validateContent(state, v) })
     }
-    if (values.length === 0) throw new LedgerError('반복 이력을 확인하세요.')
+    if (values.length === 0) throw new LedgerError('자동 기록 이력을 확인하세요.')
     return {
       id: rule.id,
       frequency: rule.frequency,
@@ -642,7 +642,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       if (categoryIds.has(c.id)) throw new LedgerError(DUPLICATE_ID)
       if (!Number.isSafeInteger(c.sortOrder) || Math.abs(c.sortOrder) > MAX_AMOUNT) {
-        throw new LedgerError('분류 순서를 확인하세요.')
+        throw new LedgerError('카테고리 순서를 확인하세요.')
       }
       state.categories.push({
         id: c.id,
@@ -650,8 +650,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         name: validateCategoryName(state, c.type, c.name),
         sortOrder: c.sortOrder,
         excludeFromTotal: c.type === 'expense' && c.excludeFromTotal === true,
-        // 아이콘·색이 생기기 전의 장부에는 칸이 없다(= 기본 모양)
-        icon: checkIcon(c.icon ?? null),
+        // 옛 장부에서 고른 이모지처럼 이름에 없는 글자는 기본 글자(null)로 받는다. 칸이 없던 장부도 같다
+        icon: c.icon && categoryLetters(c.name).includes(c.icon) ? c.icon : null,
         color: checkColor(c.color ?? null),
         // 한도가 생기기 전의 장부에는 칸이 없다(= 한도 없음)
         monthlyLimit: checkLimit(c.type, c.monthlyLimit ?? null),
@@ -660,7 +660,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     }
     for (const type of ['expense', 'income'] as const) {
       if (!state.categories.some((c) => c.type === type)) {
-        throw new LedgerError('분류가 하나는 있어야 해요.')
+        throw new LedgerError('카테고리가 하나는 있어야 해요.')
       }
     }
 
@@ -679,12 +679,12 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         (recurringRuleId === null) !== (occurrenceDate === null) ||
         (occurrenceDate !== null && !isValidIsoDate(occurrenceDate))
       ) {
-        throw new LedgerError('반복 회차를 확인하세요.')
+        throw new LedgerError('자동 기록 회차를 확인하세요.')
       }
       if (recurringRuleId !== null && occurrenceDate !== null) {
         // 같은 회차는 한 번만(서버는 유니크 제약)
         const key = occurrenceKey(recurringRuleId, occurrenceDate)
-        if (occurrences.has(key)) throw new LedgerError('같은 반복 회차가 두 번 있어요.')
+        if (occurrences.has(key)) throw new LedgerError('같은 자동 기록 회차가 두 번 있어요.')
         occurrences.add(key)
       }
       state.transactions.push({
@@ -702,7 +702,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     const byMonth = [...local.allocations].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
     for (const a of byMonth) {
       if (!isValidYearMonth(a.from) || months.has(a.from)) {
-        throw new LedgerError('분배 달을 확인하세요.')
+        throw new LedgerError('예산 달을 확인하세요.')
       }
       months.add(a.from)
       state.allocations.push({ from: a.from, lines: checkLines(a.lines) })
@@ -744,7 +744,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
       const state = await load()
       const index = state.categories.findIndex((c) => c.id === id)
-      if (index < 0) throw new LedgerError('없는 분류입니다.', 'not_found')
+      if (index < 0) throw new LedgerError('없는 카테고리입니다.', 'not_found')
       const current = state.categories[index]
       const next: Category = { ...current }
       if (patch.name !== undefined) {
@@ -753,7 +753,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (patch.excludeFromTotal !== undefined) {
         next.excludeFromTotal = current.type === 'expense' && patch.excludeFromTotal
       }
-      if (patch.icon !== undefined) next.icon = checkIcon(patch.icon)
+      if (patch.icon !== undefined) next.icon = checkIcon(patch.icon, next.name)
       if (patch.color !== undefined) next.color = checkColor(patch.color)
       if (patch.monthlyLimit !== undefined) {
         next.monthlyLimit = checkLimit(current.type, patch.monthlyLimit)
@@ -778,18 +778,18 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     async deleteCategory(id: string, moveTo: string | null): Promise<void> {
       const state = await load()
       const category = state.categories.find((c) => c.id === id)
-      if (!category) throw new LedgerError('없는 분류입니다.', 'not_found')
+      if (!category) throw new LedgerError('없는 카테고리입니다.', 'not_found')
       // 모두 지우면 그 유형으로 기록할 수 없으니 마지막 하나는 남긴다
       const others = state.categories.some((c) => c.type === category.type && c.id !== id)
-      if (!others) throw new LedgerError('분류가 하나는 있어야 해요.')
+      if (!others) throw new LedgerError('카테고리가 하나는 있어야 해요.')
       const used =
         state.transactions.some((t) => t.categoryId === id) ||
         state.recurringRules.some((r) => r.values.some((v) => v.categoryId === id))
       if (used) {
-        if (moveTo === null) throw new LedgerError('옮길 분류를 고르세요.')
+        if (moveTo === null) throw new LedgerError('옮길 카테고리를 고르세요.')
         const target = state.categories.find((c) => c.id === moveTo)
         if (!target || target.type !== category.type || target.id === id) {
-          throw new LedgerError('같은 유형의 다른 분류를 고르세요.')
+          throw new LedgerError('같은 유형의 다른 카테고리를 고르세요.')
         }
         for (const t of state.transactions) if (t.categoryId === id) t.categoryId = moveTo
         for (const rule of state.recurringRules) {
@@ -814,7 +814,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
      */
     async startAllocation(today: IsoDate): Promise<Allocation> {
       const state = await load()
-      if (state.allocations.length > 0) throw new LedgerError('이미 분배를 시작했어요.', 'conflict')
+      if (state.allocations.length > 0) throw new LedgerError('이미 예산을 시작했어요.', 'conflict')
       const existing = new Set(
         state.categories.filter((c) => c.type === 'expense').map((c) => nameKey(c.name)),
       )
@@ -848,7 +848,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
      * 지난달은 바꾸지 않는다
      */
     async saveAllocation(month: YearMonth, lines: AllocationLine[], today: IsoDate): Promise<Allocation> {
-      if (month < monthOf(today)) throw new LedgerError('지난달 분배는 바꿀 수 없어요.')
+      if (month < monthOf(today)) throw new LedgerError('지난달 예산은 바꿀 수 없어요.')
       const state = await load()
       const allocation: Allocation = { from: month, lines: checkLines(lines) }
       // allocationFor가 그 달이나 그 이전의 마지막 분배를 고르므로 달 순서로 둔다
@@ -892,7 +892,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       if (!tx || tx.deletedAt !== null) throw new LedgerError('이미 지워진 내역입니다.')
       if (tx.recurringRuleId !== null && state.recurringRules.some((r) => r.id === tx.recurringRuleId)) {
-        throw new LedgerError('이미 반복 내역이에요.')
+        throw new LedgerError('이미 자동 기록 내역이에요.')
       }
       // 몫·합계 제외가 빠지면(예전 화면) 그 내역의 값을 그대로 반복 내용으로 쓴다
       const rule = newRule(state, input, today, tx)
@@ -1152,14 +1152,14 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const rule = findRule(state, ruleId)
       const next = nextOf(rule, today)
-      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      if (next === null) throw new LedgerError('이미 끝난 자동 기록이에요.')
       const { endMonth } = change
       if (endMonth !== null) {
         if (endMonth < monthOf(next)) {
           throw new LedgerError('종료는 다음 회차가 있는 달보다 이를 수 없어요.')
         }
         if (rule.frequency === 'yearly' && endMonth.slice(5) !== rule.anchorDate.slice(5, 7)) {
-          throw new LedgerError('매년 반복의 종료는 연도로 고르세요.')
+          throw new LedgerError('매년 자동 기록의 종료는 연도로 고르세요.')
         }
       }
       if (change.content) {
@@ -1195,18 +1195,18 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return rule
     },
 
-    /** '반복 끝내기': 다음 회차부터 지운다. 이미 기록된 내역은 남는다 */
+    /** '자동 기록 끝내기': 다음 회차부터 지운다. 이미 기록된 내역은 남는다 */
     async endRule(ruleId: string, today: IsoDate): Promise<void> {
       const state = await load()
       const rule = findRule(state, ruleId)
       const next = nextOf(rule, today)
-      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      if (next === null) throw new LedgerError('이미 끝난 자동 기록이에요.')
       cutFrom(state, rule, next, today)
       await save(state)
     },
 
     /**
-     * 반복 내역에서 '반복 끄기': 그 회차까지 남기고 반복을 끝낸다.
+     * 반복 내역에서 '자동 기록 끄기': 그 회차까지 남기고 반복을 끝낸다.
      * 그 회차와 오늘 중 늦은 날 다음 회차부터 지운다. 이미 기록된 내역은 남는다(endRule과 같은 방식)
      */
     async endRuleAfter(ruleId: string, occurrenceDate: IsoDate, today: IsoDate): Promise<void> {
@@ -1220,7 +1220,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         patternOf(rule),
         occurrenceDate > today ? occurrenceDate : today,
       )
-      if (next === null) throw new LedgerError('이미 끝난 반복이에요.')
+      if (next === null) throw new LedgerError('이미 끝난 자동 기록이에요.')
       cutFrom(state, rule, next, today)
       await save(state)
     },
@@ -1230,7 +1230,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const state = await load()
       const rule = findRule(state, ruleId)
       if (nextOf(rule, today) !== null) {
-        throw new LedgerError('진행 중인 반복은 반복 끝내기로 끝내세요.')
+        throw new LedgerError('진행 중인 자동 기록은 자동 기록 끝내기로 끝내세요.')
       }
       state.recurringRules = state.recurringRules.filter((r) => r.id !== ruleId)
       await save(state)

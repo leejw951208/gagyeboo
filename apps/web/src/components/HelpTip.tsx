@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 
 interface Props {
-  /** 버튼 이름(화면 낭독기가 읽는다). 예: '고정 설명' */
+  /** 버튼 이름(화면 낭독기가 읽는다). 예: '고정비 설명' */
   label: string
   /** 뜨는 설명 */
   children: ReactNode

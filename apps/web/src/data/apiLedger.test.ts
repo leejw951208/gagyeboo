@@ -133,14 +133,14 @@ const writes: Case[] = [
   ],
   ['내역 고치기', (l) => l.updateTransaction('t-1', lunch), 'PATCH', '/api/transactions/t-1', lunch],
   [
-    '반복 만들기',
+    '자동 기록 만들기',
     (l) => l.createRecurringRule({ frequency: 'monthly', endMonth: null, transaction: lunch }, today),
     'POST',
     '/api/recurring-rules',
     { frequency: 'monthly', endMonth: null, transaction: lunch },
   ],
   [
-    '반복 고치기',
+    '자동 기록 고치기',
     (l) => l.updateRule('r-1', { content, endMonth: '2027-03' }, today),
     'PATCH',
     '/api/recurring-rules/r-1',
@@ -161,7 +161,7 @@ const writes: Case[] = [
     content,
   ],
   [
-    '일반 내역을 반복으로',
+    '일반 내역을 자동 기록으로',
     (l) => l.makeRecurring('t-1', { frequency: 'yearly', endMonth: null, transaction: lunch }, today),
     'POST',
     '/api/transactions/t-1/recurring',
@@ -176,7 +176,7 @@ const writes: Case[] = [
   ],
   ['분배 시작(본문 없음)', (l) => l.startAllocation(today), 'POST', '/api/allocations/start', {}],
   [
-    '분배 저장(그 달, 다섯 줄)',
+    '예산 저장(그 달, 다섯 줄)',
     (l) => l.saveAllocation('2027-01', ALLOCATION_LINES_INPUT, today),
     'PUT',
     '/api/allocations/2027-01',
@@ -204,7 +204,7 @@ const noContent: Case[] = [
   ['분류 지우기(옮기기)', (l) => l.deleteCategory('c-1', 'c 2'), 'DELETE', '/api/categories/c-1?moveTo=c+2'],
   ['반복 끝내기(본문 없음)', (l) => l.endRule('r-1', today), 'POST', '/api/recurring-rules/r-1/end', {}],
   [
-    '이 회차까지 남기고 반복 끄기(본문 없음)',
+    '이 회차까지 남기고 자동 기록 끄기(본문 없음)',
     (l) => l.endRuleAfter('r-1', '2026-12-25', today),
     'POST',
     '/api/recurring-rules/r-1/occurrences/2026-12-25/end',
@@ -311,7 +311,7 @@ describe('서버 API 클라이언트', () => {
     expect(isConnectionError(await thrown(() => Promise.reject(new TypeError('Failed to fetch'))))).toBe(true)
     expect(isConnectionError(await thrown(() => new Response('', { status: 502 })))).toBe(true)
     // 서버가 답한 거절·오류는 연결 오류가 아니다
-    expect(isConnectionError(await thrown(() => json({ message: '분류를 고르세요.' }, 400)))).toBe(false)
+    expect(isConnectionError(await thrown(() => json({ message: '카테고리를 고르세요.' }, 400)))).toBe(false)
     expect(isConnectionError(await thrown(() => json({ message: '서버 오류' }, 500)))).toBe(false)
     expect(isConnectionError(await thrown(() => new Response('nope', { status: 404 })))).toBe(false)
     expect(isConnectionError(new Error(CONNECTION_ERROR))).toBe(false)

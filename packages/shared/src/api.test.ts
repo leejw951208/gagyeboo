@@ -110,7 +110,7 @@ describe('거래 입력', () => {
     }
     for (const bad of ['true', 1, null]) {
       expect(firstMessage(transactionInputSchema.safeParse({ ...lunch, excludeFromTotal: bad })), String(bad)).toBe(
-        '합계 제외 여부를 확인하세요.',
+        '지출 합계에 넣을지 확인하세요.',
       )
     }
   })
@@ -253,10 +253,10 @@ describe('반복 입력', () => {
     ).toBe(true)
     expect(
       firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'monthly', monthEnd: 'yes', transaction: lunch })),
-    ).toBe('말일 반복 여부를 확인하세요.')
+    ).toBe('매월 말일 여부를 확인하세요.')
     expect(
       firstMessage(newRecurringRuleSchema.safeParse({ frequency: 'weekly', endMonth: null, transaction: lunch })),
-    ).toBe('반복 주기를 고르세요.')
+    ).toBe('기록 주기를 고르세요.')
     expect(
       firstMessage(
         newRecurringRuleSchema.safeParse({ frequency: 'monthly', endMonth: '2026-13', transaction: lunch }),
@@ -306,16 +306,16 @@ describe('분배 저장', () => {
   })
 
   it('모르는 줄은 장부 코어와 같은 문구로 막는다', () => {
-    for (const line of ['invest', '공용', '고정', null, 1]) {
+    for (const line of ['invest', '공용', '고정비', null, 1]) {
       expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ line, amount: 0 }] })), String(line)).toBe(
-        '분배 줄을 확인하세요.',
+        '예산 줄을 확인하세요.',
       )
     }
   })
 
   it('정수가 아닌 계획 금액은 장부 코어와 같은 문구로 막는다', () => {
     expect(firstMessage(saveAllocationSchema.safeParse({ lines: [{ ...lines[0], amount: 1.5 }] }))).toBe(
-      '계획 금액을 확인하세요.',
+      '예산 금액을 확인하세요.',
     )
     expect(saveAllocationSchema.safeParse(lines).success).toBe(false)
   })
@@ -595,7 +595,7 @@ describe('옛 기록 가져오기', () => {
     }
     const rules = { ...current, transactions: [{ ...tx, amount: -1, date: '2026-02-30', categoryId: 'nope' }] }
     expect(importLedgerSchema.safeParse(rules).success).toBe(true)
-    // 목록 밖의 아이콘도 모양(글자)은 맞다. 장부 코어가 '아이콘을 목록에서 고르세요.'로 막는다
+    // 이름에 없는 표시 글자도 모양(글자)은 맞다. 장부 코어가 기본 글자로 비운다
     const icon = { ...current, categories: [{ ...category, icon: '밥' }, salary] }
     expect(importLedgerSchema.safeParse(icon).success).toBe(true)
     // 0원 한도·수입 분류의 한도도 모양(정수)은 맞다. 장부 코어가 막는다

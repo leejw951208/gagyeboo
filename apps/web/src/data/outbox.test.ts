@@ -90,8 +90,8 @@ describe('보낼 줄 넣고 빼기', () => {
 
   it('같은 id로 다시 넣으면(고쳐서 다시 보내기) 그 자리에서 내용을 바꾸고 거절 문구를 지운다. 넣은 시각은 그대로', () => {
     const storage = queued(ID_A, ID_B)
-    markRejected(storage, ID_A, '분류를 고르세요.')
-    expect(readOutbox(storage)[0].error).toBe('분류를 고르세요.')
+    markRejected(storage, ID_A, '카테고리를 고르세요.')
+    expect(readOutbox(storage)[0].error).toBe('카테고리를 고르세요.')
     putInOutbox(storage, ID_A, { ...lunch, categoryId: 'c-2' }, at('2026-12-05T00:00:00.000Z'))
     expect(readOutbox(storage)).toMatchObject([
       { id: ID_A, input: { categoryId: 'c-2' }, queuedAt: '2026-12-04T00:00:00.000Z', error: null },
@@ -109,7 +109,7 @@ describe('보낼 줄 넣고 빼기', () => {
 
   it('거절 문구는 줄에 있는 것에만 붙인다(그 사이 지웠으면 다시 생기지 않는다)', () => {
     const storage = queued(ID_A)
-    markRejected(storage, ID_B, '분류를 고르세요.')
+    markRejected(storage, ID_B, '카테고리를 고르세요.')
     expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: null }])
   })
 
@@ -189,21 +189,21 @@ describe('보내기', () => {
 
   it('서버가 거절하면(4xx) 그 내역에 문구를 붙여 남기고 다음 것으로 넘어간다', async () => {
     const storage = queued(ID_A, ID_B, ID_C)
-    const { send, sent } = sender((item) => (item.id === ID_A ? rejected('분류를 고르세요.') : 'ok'))
+    const { send, sent } = sender((item) => (item.id === ID_A ? rejected('카테고리를 고르세요.') : 'ok'))
     expect(await createOutboxFlusher({ storage, send })()).toEqual({ sent: 2, rejected: 1, stopped: false })
     expect(sent).toEqual([ID_A, ID_B, ID_C])
-    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '분류를 고르세요.' }])
+    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '카테고리를 고르세요.' }])
   })
 
   it('거절된 것도 다음 보내기 때 다시 보낸다(그 사이 고칠 수 있는 서버 사정일 수 있다). 한 번 보내기 안에서는 한 번만', async () => {
     const storage = queued(ID_A)
-    const { send } = sender(() => rejected('분류를 고르세요.'))
+    const { send } = sender(() => rejected('카테고리를 고르세요.'))
     const flush = createOutboxFlusher({ storage, send })
     await flush()
     expect(send).toHaveBeenCalledTimes(1)
     await flush()
     expect(send).toHaveBeenCalledTimes(2)
-    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '분류를 고르세요.' }])
+    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '카테고리를 고르세요.' }])
   })
 
   it('알 수 없는 오류(ApiError가 아님)는 연결 오류처럼 멈춘다(내역을 잃지 않게)', async () => {
@@ -236,7 +236,7 @@ describe('보내기', () => {
   it('보내는 동안 줄에 들어온 것·고쳐서 다시 넣은 것도 같은 흐름에서 보낸다. 그 사이 지운 것은 보내지 않는다', async () => {
     const storage = queued(ID_A, ID_B)
     putInOutbox(storage, ID_C, lunch)
-    markRejected(storage, ID_C, '분류를 고르세요.')
+    markRejected(storage, ID_C, '카테고리를 고르세요.')
     const bodies: [string, number][] = []
     const send = vi.fn(async (item: OutboxItem) => {
       bodies.push([item.id, item.input.amount])
@@ -262,7 +262,7 @@ describe('보내기', () => {
     const bodies: [string, number][] = []
     const send = vi.fn(async (item: OutboxItem) => {
       bodies.push([item.id, item.input.amount])
-      if (item.id === ID_A && item.input.amount === 1000) throw rejected('분류를 고르세요.')
+      if (item.id === ID_A && item.input.amount === 1000) throw rejected('카테고리를 고르세요.')
       if (item.id === ID_B) putInOutbox(storage, ID_A, { ...lunch, amount: 4000 })
     })
     expect(await createOutboxFlusher({ storage, send })()).toEqual({ sent: 2, rejected: 1, stopped: false })
@@ -288,7 +288,7 @@ describe('보내기', () => {
       const body = JSON.parse(init!.body as string) as { id: string }
       bodies.push(body)
       return body.id === ID_A
-        ? new Response(JSON.stringify({ message: '분류를 고르세요.' }), { status: 400 })
+        ? new Response(JSON.stringify({ message: '카테고리를 고르세요.' }), { status: 400 })
         : new Response(JSON.stringify(body), { status: 201 })
     })
     const ledger = createApiLedger(fetch)
@@ -301,7 +301,7 @@ describe('보내기', () => {
       { ...lunch, amount: 1000, id: ID_A },
       { ...lunch, amount: 2000, id: ID_B },
     ])
-    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '분류를 고르세요.' }])
+    expect(readOutbox(storage)).toMatchObject([{ id: ID_A, error: '카테고리를 고르세요.' }])
   })
 
   it('서버에 닿지 못하면(fetch 실패) 아무것도 빼지 않고 멈춘다', async () => {

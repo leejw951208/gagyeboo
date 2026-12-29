@@ -12,7 +12,7 @@ import { TransactionRow } from './TransactionRow'
 
 interface Props {
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id(줄의 '반복' 표시) */
+  /** 지금 있는 반복 항목 id(줄의 '자동' 표시) */
   ruleIds: ReadonlySet<string>
   today: IsoDate
   /** 결과 줄을 누르면 기록 시트로 고친다. 검색 시트는 그 아래에 열어 둔다 */
@@ -90,7 +90,7 @@ export function SearchSheet({ categories, ruleIds, today, onSelect, onClose }: P
               type="search"
               className="search-input"
               aria-label="검색어"
-              placeholder="가맹점, 메모, 분류, 결제수단, 금액"
+              placeholder="가맹점, 메모, 카테고리, 결제수단, 금액"
               enterKeyHint="search"
               autoComplete="off"
               maxLength={SEARCH_QUERY_MAX}
@@ -125,7 +125,6 @@ export function SearchSheet({ categories, ruleIds, today, onSelect, onClose }: P
                             categories={categories}
                             ruleIds={ruleIds}
                             onSelect={onSelect}
-                            showDate
                           />
                         ))}
                       </ul>

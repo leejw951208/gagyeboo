@@ -61,7 +61,7 @@ describe('보내기 전 내역', () => {
     const items = [
       item('p-1', { merchant: '스타벅스' }),
       item('p-2', { date: '2026-11-30' }),
-      item('p-3', { type: 'income', categoryId: 'c-pay' }, '분류를 고르세요.'),
+      item('p-3', { type: 'income', categoryId: 'c-pay' }, '카테고리를 고르세요.'),
     ]
     const rows = pendingEntries(items, '2026-12', [])
     expect(rows).toEqual([
@@ -86,7 +86,7 @@ describe('보내기 전 내역', () => {
         planned: false,
         pending: { error: null },
       },
-      expect.objectContaining({ id: 'p-3', type: 'income', pending: { error: '분류를 고르세요.' } }),
+      expect.objectContaining({ id: 'p-3', type: 'income', pending: { error: '카테고리를 고르세요.' } }),
     ])
     expect(rows.every(isPendingEntry)).toBe(true)
     expect(isPendingEntry(saved('a'))).toBe(false)

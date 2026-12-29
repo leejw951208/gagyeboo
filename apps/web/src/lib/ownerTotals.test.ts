@@ -26,7 +26,7 @@ const tx = (patch: Partial<Transaction> & Pick<Transaction, 'amount'>): Transact
 })
 
 describe('사람별 합계 줄', () => {
-  it('그달 지출을 진우 · 이서 · 공용 순서로 나눈다(0원인 몫도 적는다)', () => {
+  it('그달 지출을 공용 · 진우 · 이서 순서로 나눈다(0원인 몫도 적는다)', () => {
     expect(
       ownerTotals(
         [
@@ -40,14 +40,14 @@ describe('사람별 합계 줄', () => {
         categories,
       ),
     ).toEqual([
+      { owner: 'shared', label: '공용', amount: 520_000 },
       { owner: 'jinwoo', label: '진우', amount: 420_000 },
       { owner: 'iseo', label: '이서', amount: 310_000 },
-      { owner: 'shared', label: '공용', amount: 520_000 },
     ])
     expect(ownerTotals([tx({ amount: 5_000, owner: 'iseo' })], categories)).toEqual([
+      { owner: 'shared', label: '공용', amount: 0 },
       { owner: 'jinwoo', label: '진우', amount: 0 },
       { owner: 'iseo', label: '이서', amount: 5_000 },
-      { owner: 'shared', label: '공용', amount: 0 },
     ])
   })
 

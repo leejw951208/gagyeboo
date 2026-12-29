@@ -1,8 +1,8 @@
 import {
   CATEGORY_COLORS,
-  CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
   MAX_AMOUNT,
+  categoryLetters,
   categoryStyle,
   formatNumber,
   formatWon,
@@ -62,7 +62,7 @@ interface StylePanelProps {
 }
 
 /**
- * 분류 아이콘·색 고르기: 그 줄 아래에 색 11개와 아이콘 목록. 누르면 바로 저장한다.
+ * 분류 표시 글자·색 고르기: 그 줄 아래에 색 11개(통계 막대에 쓴다)와 이름의 글자. 누르면 바로 저장한다.
  * 지금 보이는 모양(고른 값, 없으면 기본 모양)이 눌린 칸이다. '기본 모양으로'는 둘 다 null로 되돌린다
  */
 function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
@@ -73,7 +73,7 @@ function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
   // 이미 보이는 모양을 다시 누르면 아무것도 하지 않는다(기본 모양이 고른 값으로 바뀌지 않게)
   const pick = (patch: CategoryPatch) => {
     if (patch.color !== undefined && patch.color === style.color) return
-    if (patch.icon !== undefined && patch.icon === style.icon) return
+    if (patch.icon !== undefined && patch.icon === style.letter) return
     onPick(patch)
   }
 
@@ -96,15 +96,15 @@ function CategoryStylePanel({ category, pending, onPick }: StylePanelProps) {
         ))}
       </div>
       <p className="category-style-label" id={`${ids}-icon`}>
-        아이콘
+        표시 글자
       </p>
       <div className="category-style-icons" role="group" aria-labelledby={`${ids}-icon`}>
-        {CATEGORY_ICONS.map((icon) => (
+        {categoryLetters(category.name).map((icon) => (
           <button
             key={icon}
             type="button"
             className="icon-choice"
-            aria-pressed={style.icon === icon}
+            aria-pressed={style.letter === icon}
             onClick={() => pick({ icon })}
           >
             {icon}
@@ -159,7 +159,7 @@ function CategoryDeletePanel({
   if (targets.length === 0) {
     return (
       <div className="category-delete">
-        <p className="category-delete-warning">분류가 하나는 있어야 해요.</p>
+        <p className="category-delete-warning">카테고리가 하나는 있어야 해요.</p>
         <div className="category-delete-actions">
           <button type="button" className="category-action" onClick={onCancel}>
             닫기
@@ -173,12 +173,12 @@ function CategoryDeletePanel({
   const target = targets.find((c) => c.id === moveTo)
 
   const question = !used
-    ? '이 분류를 지울까요?'
+    ? '이 카테고리를 지울까요?'
     : transactions > 0 && rules > 0
-      ? `이 분류의 내역 ${transactions}건과 반복 항목 ${rules}개를 어느 분류로 옮길까요?`
+      ? `이 카테고리의 내역 ${transactions}건과 자동 기록 ${rules}개를 어느 카테고리로 옮길까요?`
       : transactions > 0
-        ? `이 분류의 내역 ${transactions}건을 어느 분류로 옮길까요?`
-        : `이 분류를 쓰는 반복 항목 ${rules}개를 어느 분류로 옮길까요?`
+        ? `이 카테고리의 내역 ${transactions}건을 어느 카테고리로 옮길까요?`
+        : `이 카테고리를 쓰는 자동 기록 ${rules}개를 어느 카테고리로 옮길까요?`
 
   // 지출 합계 제외 설정이 다르면 지난 달 합계(내역)나 앞으로의 합계(반복 항목)가 바뀐다
   const totalWarning = used && target ? moveTotalWarning(category, target, references.data) : null
@@ -188,7 +188,7 @@ function CategoryDeletePanel({
       <p className="category-delete-question">{question}</p>
       {used && (
         <fieldset className="chips">
-          <legend className="sr-only">옮길 분류</legend>
+          <legend className="sr-only">옮길 카테고리</legend>
           {targets.map((c) => (
             <label key={c.id} className="chip">
               <input
@@ -442,7 +442,7 @@ export function CategoryManager({ categories, onClose }: Props) {
     >
       <div className="sheet-body">
         <header className="sheet-head">
-          <h2 id={`${ids}-title`}>분류 관리</h2>
+          <h2 id={`${ids}-title`}>카테고리</h2>
           <button type="button" className="text-button" onClick={close}>
             닫기
           </button>
@@ -492,7 +492,7 @@ export function CategoryManager({ categories, onClose }: Props) {
                   ref={rowButton(`${category.id}:style`)}
                   type="button"
                   className="category-badge-button"
-                  aria-label={`${category.name} 아이콘·색 바꾸기`}
+                  aria-label={`${category.name} 표시 글자·색 바꾸기`}
                   aria-expanded={styling}
                   onClick={() => toggleStyle(category.id)}
                 >
@@ -516,14 +516,14 @@ export function CategoryManager({ categories, onClose }: Props) {
                         aria-pressed={draftExclude}
                         onClick={() => setDraftExclude(!draftExclude)}
                       >
-                        합계 제외
+                        합계에 넣지 않기
                       </button>
                     )}
                   </form>
                 ) : (
                   <>
                     <span className="category-name">{category.name}</span>
-                    {category.excludeFromTotal && <span className="tag">합계 제외</span>}
+                    {category.excludeFromTotal && <span className="tag">합계에 안 넣음</span>}
                     {category.monthlyLimit !== null && (
                       <span className="tag">한도 {shortWon(category.monthlyLimit)}</span>
                     )}
@@ -612,7 +612,7 @@ export function CategoryManager({ categories, onClose }: Props) {
             <div className="category-add-row">
               <input
                 ref={addRef}
-                aria-label="새 분류 이름"
+                aria-label="새 카테고리 이름"
                 maxLength={CATEGORY_NAME_MAX}
                 placeholder="예: 커피"
                 enterKeyHint="done"
@@ -626,7 +626,7 @@ export function CategoryManager({ categories, onClose }: Props) {
               </button>
             </div>
             <p className="category-add-hint">
-              {type === 'expense' ? '지출' : '수입'} 분류로 추가돼요
+              {type === 'expense' ? '지출' : '수입'} 카테고리로 추가돼요
             </p>
             <p className="inline-error" role="alert">
               {errorAt('add')}
@@ -644,7 +644,7 @@ export function CategoryManager({ categories, onClose }: Props) {
               setError(null)
             }}
           >
-            + 분류 추가
+            + 카테고리 추가
           </button>
         )}
       </div>

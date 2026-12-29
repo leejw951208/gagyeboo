@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react'
 import { defaultClientConditions, defaultServerConditions, defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// 화면 색은 src/styles.css의 --bg와 맞춘다.
-const BACKGROUND = '#FFFFFF'
+// 종이색은 src/styles.css의 --bg, 표지색은 --accent와 맞춘다.
+const BACKGROUND = '#FDFEFB'
+const COVER = '#1D5743'
 
 // 개발·미리보기 서버가 /api를 넘길 곳. 기본은 개발 API(pnpm dev:api, 3000, 개발 DB)다.
 // 옛 기록을 실사용 서버로 옮길 때만 API_TARGET=http://localhost:8080으로 띄운다(README '옛 기록 옮기기').
@@ -38,7 +39,7 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         background_color: BACKGROUND,
-        theme_color: BACKGROUND,
+        theme_color: COVER,
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
@@ -54,7 +55,7 @@ export default defineConfig({
           {
             urlPattern: ({ request }) => request.destination === 'font',
             handler: 'CacheFirst',
-            options: { cacheName: 'fonts', expiration: { maxEntries: 150 } },
+            options: { cacheName: 'fonts', expiration: { maxEntries: 500 } },
           },
         ],
       },

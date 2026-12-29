@@ -1,0 +1,4 @@
+# 설치 파일은 받는 운영체제에 맞는 줄바꿈으로 고정한다
+*.command text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

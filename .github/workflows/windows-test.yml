@@ -1,0 +1,21 @@
+# Windows 실행 도구를 실제 Windows에서 시험한다. 도커는 흉내 낸 것을 쓴다(install/test_windows.py)
+name: Windows 실행 도구 시험
+on:
+  push:
+    paths: ['install/**', '.github/workflows/windows-test.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # 'Docker가 없을 때'도 시험하도록 이 서버에 깔린 도커를 치운다
+      - run: Get-Command docker -All | ForEach-Object { $_.Source; Remove-Item -LiteralPath $_.Source -Force }
+      - run: python install/test_windows.py
+        env:
+          PYTHONUTF8: '1'
+          PYTHONUNBUFFERED: '1'

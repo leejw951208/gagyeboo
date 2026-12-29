@@ -1749,6 +1749,12 @@ h3 {
   font-weight: 500;
 }
 
+/* 앞뒤 달의 날짜: 옅은 숫자만 */
+.calendar-outside .calendar-date {
+  opacity: 0.45;
+  font-weight: 400;
+}
+
 /* 오늘: 날짜 숫자를 초록 네모로 */
 .calendar-day[data-today='true'] .calendar-date {
   background: var(--accent);

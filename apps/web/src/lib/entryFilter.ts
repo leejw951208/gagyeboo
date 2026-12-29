@@ -29,7 +29,7 @@ export interface EntryFilter {
   categoryId: string | null
   payment: PaymentFilter
   recurring: RecurringFilter
-  /** 그 몫(진우·이서·공용)만. null이면 전체 */
+  /** 그 몫(공용·진우·이서)만. null이면 전체 */
   owner: Owner | null
 }
 

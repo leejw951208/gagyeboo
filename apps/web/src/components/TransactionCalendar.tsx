@@ -20,7 +20,7 @@ interface Props {
   /** 그 달 내역. 예정(날짜가 오늘보다 뒤)과 보내기 전 내역(합계에 넣지 않는다)도 함께 온다 */
   transactions: readonly MonthEntry[]
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id(목록의 '반복' 표시) */
+  /** 지금 있는 반복 항목 id(목록의 '자동' 표시) */
   ruleIds: ReadonlySet<string>
   /** 고른 날. 저장한 날짜를 따라가도록 App이 들고 있다 */
   selected: IsoDate
@@ -47,11 +47,11 @@ function describe(
   const parts = [dayLabel(date)]
   if (real?.income) parts.push(`수입 ${formatWon(real.income)}`)
   if (real?.expense) parts.push(`지출 ${formatWon(real.expense)}`)
-  if (real?.excludedExpense) parts.push(`합계 제외 지출 ${formatWon(real.excludedExpense)}`)
+  if (real?.excludedExpense) parts.push(`합계에 안 넣는 지출 ${formatWon(real.excludedExpense)}`)
   if (planned?.income) parts.push(`예정 수입 ${formatWon(planned.income)}`)
   if (planned?.expense) parts.push(`예정 지출 ${formatWon(planned.expense)}`)
   if (planned?.excludedExpense) {
-    parts.push(`예정 합계 제외 지출 ${formatWon(planned.excludedExpense)}`)
+    parts.push(`합계에 안 넣는 예정 지출 ${formatWon(planned.excludedExpense)}`)
   }
   if (count > 0) parts.push(`내역 ${count}건`)
   if (pendingCount > 0) parts.push(`보내기 전 ${pendingCount}건`)

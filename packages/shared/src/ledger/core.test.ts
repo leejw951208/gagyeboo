@@ -191,7 +191,7 @@ describe('createLedger', () => {
     await expect(ledger.createTransaction({ ...lunch, amount: 10.5 })).rejects.toThrow('금액')
     await expect(ledger.createTransaction({ ...lunch, date: '2026-02-30' })).rejects.toThrow('날짜')
     // 수입 거래에 지출 분류
-    await expect(ledger.createTransaction({ ...lunch, type: 'income' })).rejects.toThrow('분류')
+    await expect(ledger.createTransaction({ ...lunch, type: 'income' })).rejects.toThrow('카테고리')
     expect(await ledger.listTransactions('2026-11')).toHaveLength(0)
   })
 
@@ -285,13 +285,13 @@ describe('createLedger', () => {
   it('분류 이름이 비었거나 길거나 겹치면 만들지 않는다', async () => {
     const ledger = make()
     await expect(ledger.createCategory({ type: 'expense', name: '   ' })).rejects.toThrow(
-      '분류 이름을 입력하세요',
+      '카테고리 이름을 입력하세요',
     )
     await expect(ledger.createCategory({ type: 'expense', name: '가'.repeat(21) })).rejects.toThrow(
       '20자',
     )
     await expect(ledger.createCategory({ type: 'expense', name: ' 외식 ' })).rejects.toThrow(
-      '이미 있는 분류',
+      '이미 있는 카테고리',
     )
     // 다른 유형에는 같은 이름을 쓸 수 있다 (기본 '기타'가 양쪽에 있음)
     await expect(ledger.createCategory({ type: 'income', name: '외식' })).resolves.toMatchObject({
@@ -327,7 +327,7 @@ describe('createLedger', () => {
     // 자기 이름 그대로 저장하는 건 중복이 아니다
     await expect(ledger.updateCategory('expense-2', { name: '외식·배달' })).resolves.toBeTruthy()
     await expect(ledger.updateCategory('expense-1', { name: '외식·배달' })).rejects.toThrow(
-      '이미 있는 분류',
+      '이미 있는 카테고리',
     )
   })
 
@@ -342,7 +342,7 @@ describe('createLedger', () => {
   })
 
   it('없는 분류는 고칠 수 없다', async () => {
-    await expect(make().updateCategory('nope', { name: '새 이름' })).rejects.toThrow('없는 분류')
+    await expect(make().updateCategory('nope', { name: '새 이름' })).rejects.toThrow('없는 카테고리')
   })
 
   it('아이콘·색을 따로 고르고, null로 기본 모양으로 되돌린다. 다른 칸은 그대로', async () => {
@@ -432,7 +432,7 @@ describe('createLedger', () => {
       ['expense-2', { monthlyLimit: 2_147_483_648 }, '한도는 1원 이상 정수로 입력하세요.'],
       ['expense-2', { monthlyLimit: Number.NaN }, '한도는 1원 이상 정수로 입력하세요.'],
       ['expense-2', { monthlyLimit: '300000' }, '한도는 1원 이상 정수로 입력하세요.'],
-      ['income-1', { monthlyLimit: 300_000 }, '수입 분류에는 한도를 둘 수 없어요.'],
+      ['income-1', { monthlyLimit: 300_000 }, '수입 카테고리에는 한도를 둘 수 없어요.'],
       // 하나라도 틀리면 아무것도 바꾸지 않는다
       ['expense-2', { name: '배달', monthlyLimit: 0 }, '한도는 1원 이상 정수로 입력하세요.'],
     ] as const) {
@@ -724,9 +724,9 @@ describe('반복 회차 고치기·삭제', () => {
   })
 
   it('회차가 아닌 날짜나 없는 반복 항목은 막는다', async () => {
-    await expect(ledger.deleteFromOccurrence(rule.id, '2026-10-24')).rejects.toThrow('반복 회차가 아닙니다')
-    await expect(ledger.saveOccurrence(rule.id, '2026-08-25', salary)).rejects.toThrow('반복 회차가 아닙니다')
-    await expect(ledger.updateFromOccurrence('nope', '2026-10-25', c)).rejects.toThrow('없는 반복 항목')
+    await expect(ledger.deleteFromOccurrence(rule.id, '2026-10-24')).rejects.toThrow('자동 기록 회차가 아닙니다')
+    await expect(ledger.saveOccurrence(rule.id, '2026-08-25', salary)).rejects.toThrow('자동 기록 회차가 아닙니다')
+    await expect(ledger.updateFromOccurrence('nope', '2026-10-25', c)).rejects.toThrow('없는 자동 기록')
   })
 
   it('반복 항목 고치기: 내용은 다음 회차부터, 종료만 바꾸면 미리 고친 회차는 그대로', async () => {
@@ -750,13 +750,13 @@ describe('반복 회차 고치기·삭제', () => {
   })
 
   it('반복 끝내기와 목록에서 지우기', async () => {
-    await expect(ledger.removeRule(rule.id, today)).rejects.toThrow('반복 끝내기로')
+    await expect(ledger.removeRule(rule.id, today)).rejects.toThrow('자동 기록 끝내기로')
     await ledger.endRule(rule.id, today)
     expect(await ledger.listMonthEntries('2026-11', today)).toHaveLength(1)
     expect(await ledger.listMonthEntries('2026-12', today)).toHaveLength(0)
-    await expect(ledger.endRule(rule.id, today)).rejects.toThrow('이미 끝난 반복')
+    await expect(ledger.endRule(rule.id, today)).rejects.toThrow('이미 끝난 자동 기록')
     await expect(ledger.updateRule(rule.id, { content: null, endMonth: null }, today)).rejects.toThrow(
-      '이미 끝난 반복',
+      '이미 끝난 자동 기록',
     )
     await ledger.removeRule(rule.id, today)
     expect(await ledger.listRecurringRules()).toEqual([])
@@ -885,7 +885,7 @@ describe('이미 적은 내역의 반복 켜고 끄기', () => {
       const [occ] = await ledger.listMonthEntries('2026-09', today)
       expect(occ.recurringRuleId).toBe(rule.id)
       await expect(ledger.makeRecurring(occ.id, monthly(salary), today)).rejects.toThrow(
-        '이미 반복 내역이에요.',
+        '이미 자동 기록 내역이에요.',
       )
     })
 
@@ -957,11 +957,11 @@ describe('이미 적은 내역의 반복 켜고 끄기', () => {
 
     it('끝난 반복과 회차가 아닌 날짜는 거절한다', async () => {
       await expect(ledger.endRuleAfter(ruleId, '2026-10-24', today)).rejects.toThrow(
-        '반복 회차가 아닙니다.',
+        '자동 기록 회차가 아닙니다.',
       )
       await ledger.endRuleAfter(ruleId, '2026-11-25', today)
       await expect(ledger.endRuleAfter(ruleId, '2026-11-25', today)).rejects.toThrow(
-        '이미 끝난 반복이에요.',
+        '이미 끝난 자동 기록이에요.',
       )
       await expect(ledger.endRuleAfter('nope', '2026-11-25', today)).rejects.toMatchObject({
         kind: 'not_found',
@@ -1021,13 +1021,13 @@ describe('매월 말일', () => {
         { frequency: 'yearly', monthEnd: true, endMonth: null, transaction: rent },
         today,
       ),
-    ).rejects.toThrow('말일 반복은 매월만 고를 수 있어요.')
+    ).rejects.toThrow('말일 자동 기록은 매월만 고를 수 있어요.')
     await expect(
       ledger.createRecurringRule(
         { frequency: 'monthly', monthEnd: true, endMonth: null, transaction: { ...rent, date: '2026-11-29' } },
         today,
       ),
-    ).rejects.toThrow('말일 반복은 첫 날짜를 그달 말일로 고르세요.')
+    ).rejects.toThrow('말일 자동 기록은 첫 날짜를 그달 말일로 고르세요.')
     expect(await ledger.listRecurringRules()).toEqual([])
   })
 
@@ -1123,9 +1123,9 @@ describe('분류 삭제', () => {
     )
     await ledger.updateFromOccurrence(rule.id, '2026-12-28', { ...content, categoryId: 'expense-1' })
     expect(await ledger.categoryReferences('expense-2')).toEqual({ transactions: 3, rules: 1 })
-    await expect(ledger.deleteCategory('expense-2', null)).rejects.toThrow('옮길 분류를 고르세요')
-    await expect(ledger.deleteCategory('expense-2', 'income-1')).rejects.toThrow('같은 유형의 다른 분류')
-    await expect(ledger.deleteCategory('expense-2', 'expense-2')).rejects.toThrow('같은 유형의 다른 분류')
+    await expect(ledger.deleteCategory('expense-2', null)).rejects.toThrow('옮길 카테고리를 고르세요')
+    await expect(ledger.deleteCategory('expense-2', 'income-1')).rejects.toThrow('같은 유형의 다른 카테고리')
+    await expect(ledger.deleteCategory('expense-2', 'expense-2')).rejects.toThrow('같은 유형의 다른 카테고리')
     await ledger.deleteCategory('expense-2', 'expense-13') // 기타
     const raw = store.state!
     expect(raw.transactions.every((t) => t.categoryId !== 'expense-2')).toBe(true)
@@ -1136,7 +1136,7 @@ describe('분류 삭제', () => {
   it('유형마다 마지막 분류는 못 지운다', async () => {
     for (const id of ['income-2', 'income-3', 'income-4']) await ledger.deleteCategory(id, null)
     await expect(ledger.deleteCategory('income-1', null)).rejects.toThrow(
-      /^분류가 하나는 있어야 해요\.$/,
+      /^카테고리가 하나는 있어야 해요\.$/,
     )
   })
 
@@ -1146,7 +1146,7 @@ describe('분류 삭제', () => {
   })
 
   it('없는 분류는 지울 수 없다', async () => {
-    await expect(ledger.deleteCategory('nope', null)).rejects.toThrow('없는 분류')
+    await expect(ledger.deleteCategory('nope', null)).rejects.toThrow('없는 카테고리')
   })
 })
 
@@ -1468,12 +1468,12 @@ describe('이 회차만 건너뛰기', () => {
     await ledger.endRule(rule.id, today)
     const saved = copy(store.state)
     expect(await failure(ledger.skipOccurrence('nope', '2026-11-25'))).toEqual({
-      message: '없는 반복 항목입니다.',
+      message: '없는 자동 기록입니다.',
       kind: 'not_found',
     })
     for (const date of ['2026-11-24', '2026-08-25', '2026-12-25']) {
       expect(await failure(ledger.skipOccurrence(rule.id, date))).toEqual({
-        message: '반복 회차가 아닙니다.',
+        message: '자동 기록 회차가 아닙니다.',
         kind: 'invalid',
       })
     }
@@ -1541,7 +1541,7 @@ describe('분배', () => {
   it('두 번 시작은 거부한다', async () => {
     const ledger = make()
     await ledger.startAllocation(today)
-    await expect(ledger.startAllocation(today)).rejects.toThrow('이미 분배를 시작했어요')
+    await expect(ledger.startAllocation(today)).rejects.toThrow('이미 예산을 시작했어요')
   })
 
   it('같은 달 다시 저장하면 덮어쓰고, 다음 달 저장은 지난달을 남긴다', async () => {
@@ -1597,7 +1597,7 @@ describe('분배', () => {
     await ledger.startAllocation(today)
     const before = copy(store.state)
     await expect(ledger.saveAllocation('2026-10', lines(1_000_000), today)).rejects.toMatchObject({
-      message: '지난달 분배는 바꿀 수 없어요.',
+      message: '지난달 예산은 바꿀 수 없어요.',
       kind: 'invalid',
     })
     expect(store.state).toEqual(before)
@@ -1643,19 +1643,19 @@ describe('분배', () => {
     const valid = lines(0)
     const [shared, jinwoo, iseo, fixed, saving] = valid
     const cases: [unknown[], string][] = [
-      [valid.slice(0, 4), '분배 줄을 확인하세요.'],
+      [valid.slice(0, 4), '예산 줄을 확인하세요.'],
       // 고정 줄이 없는 네 줄(예전 모양)은 저장하지 않는다
-      [[shared, jinwoo, iseo, saving], '분배 줄을 확인하세요.'],
-      [[...valid, { line: 'shared', amount: 0 }], '분배 줄을 확인하세요.'],
-      [[shared, shared, iseo, fixed, saving], '분배 줄을 확인하세요.'],
-      [[shared, jinwoo, iseo, fixed, fixed], '분배 줄을 확인하세요.'],
-      [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '분배 줄을 확인하세요.'],
-      [[], '분배 줄을 확인하세요.'],
-      [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
-      [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '계획 금액을 확인하세요.'],
-      [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '계획 금액을 확인하세요.'],
-      [[shared, jinwoo, iseo, fixed, { ...saving, amount: 2_147_483_648 }], '계획 금액을 확인하세요.'],
-      [[shared, jinwoo, iseo, fixed, { ...saving, amount: '1' }], '계획 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, saving], '예산 줄을 확인하세요.'],
+      [[...valid, { line: 'shared', amount: 0 }], '예산 줄을 확인하세요.'],
+      [[shared, shared, iseo, fixed, saving], '예산 줄을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, fixed], '예산 줄을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { line: 'invest', amount: 0 }], '예산 줄을 확인하세요.'],
+      [[], '예산 줄을 확인하세요.'],
+      [[{ ...shared, amount: -1 }, jinwoo, iseo, fixed, saving], '예산 금액을 확인하세요.'],
+      [[{ ...shared, amount: 1.5 }, jinwoo, iseo, fixed, saving], '예산 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, { ...fixed, amount: -1 }, saving], '예산 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { ...saving, amount: 2_147_483_648 }], '예산 금액을 확인하세요.'],
+      [[shared, jinwoo, iseo, fixed, { ...saving, amount: '1' }], '예산 금액을 확인하세요.'],
       [[{ ...shared, daily: 'yes' }, jinwoo, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
       [[shared, { ...jinwoo, daily: null }, iseo, fixed, saving], '하루 금액 보기 여부를 확인하세요.'],
       // 고정·저축·투자 줄에는 하루 금액 보기가 없다
@@ -1912,9 +1912,9 @@ describe('옛 기록 가져오기', () => {
   })
 
   it('분류만 있는 서버에는 넣을 수 있다(분류도 옛 것으로 바뀐다)', async () => {
-    await serverLedger().createCategory({ type: 'expense', name: '서버에서 만든 분류' })
+    await serverLedger().createCategory({ type: 'expense', name: '서버에서 만든 카테고리' })
     await serverLedger().importState(await oldLedger())
-    expect(server.state!.categories.map((c) => c.name)).not.toContain('서버에서 만든 분류')
+    expect(server.state!.categories.map((c) => c.name)).not.toContain('서버에서 만든 카테고리')
   })
 
   it('서버 장부에 내역(휴지통 포함)·반복·분배가 하나라도 있으면 conflict', async () => {
@@ -1950,23 +1950,23 @@ describe('옛 기록 가져오기', () => {
     const valid = await oldLedger()
     const cases: [string, (s: LedgerState) => void][] = [
       ['금액을 1원 이상 정수로 입력하세요.', (s) => (s.transactions[0].amount = -1)],
-      ['분류를 고르세요.', (s) => (s.transactions[0].categoryId = 'nope')],
-      ['분류를 고르세요.', (s) => (s.transactions[0].categoryId = 'income-1')],
+      ['카테고리를 고르세요.', (s) => (s.transactions[0].categoryId = 'nope')],
+      ['카테고리를 고르세요.', (s) => (s.transactions[0].categoryId = 'income-1')],
       ['날짜를 확인하세요.', (s) => (s.transactions[0].date = '2026-02-30')],
       ['수입인지 지출인지 고르세요.', (s) => (s.categories[0].type = 'transfer' as 'income')],
-      ['분류 이름을 입력하세요.', (s) => (s.categories[0].name = '  ')],
-      ['이미 있는 분류예요.', (s) => (s.categories[1].name = ' 식비 ')],
+      ['카테고리 이름을 입력하세요.', (s) => (s.categories[0].name = '  ')],
+      ['이미 있는 카테고리예요.', (s) => (s.categories[1].name = ' 식비 ')],
       ['같은 id가 여러 번 있어요.', (s) => (s.categories[1].id = s.categories[0].id)],
-      ['분류 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
+      ['카테고리 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
       ['아이콘을 목록에서 고르세요.', (s) => (s.categories[0].icon = '밥')],
       ['색을 목록에서 고르세요.', (s) => (s.categories[0].color = 'crimson' as 'red')],
       ['한도는 1원 이상 정수로 입력하세요.', (s) => (s.categories[0].monthlyLimit = 0)],
       [
-        '수입 분류에는 한도를 둘 수 없어요.',
+        '수입 카테고리에는 한도를 둘 수 없어요.',
         (s) => (s.categories.find((c) => c.type === 'income')!.monthlyLimit = 1_000),
       ],
       [
-        '분류가 하나는 있어야 해요.',
+        '카테고리가 하나는 있어야 해요.',
         (s) => {
           s.categories = s.categories.filter((c) => c.type === 'expense')
           s.transactions = s.transactions.filter((t) => t.type === 'expense')
@@ -1974,29 +1974,29 @@ describe('옛 기록 가져오기', () => {
       ],
       ['기록 시각을 확인하세요.', (s) => (s.transactions[0].createdAt = '어제')],
       ['기록 시각을 확인하세요.', (s) => (s.transactions[0].deletedAt = '')],
-      ['반복 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = null)],
-      ['반복 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = '2026-09-31')],
+      ['자동 기록 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = null)],
+      ['자동 기록 회차를 확인하세요.', (s) => (s.transactions[3].occurrenceDate = '2026-09-31')],
       [
-        '같은 반복 회차가 두 번 있어요.',
+        '같은 자동 기록 회차가 두 번 있어요.',
         (s) => (s.transactions[4].occurrenceDate = s.transactions[3].occurrenceDate),
       ],
-      ['반복 주기를 고르세요.', (s) => (s.recurringRules[0].frequency = 'weekly' as 'monthly')],
+      ['기록 주기를 고르세요.', (s) => (s.recurringRules[0].frequency = 'weekly' as 'monthly')],
       ['날짜를 확인하세요.', (s) => (s.recurringRules[0].anchorDate = '2026-9-25')],
       ['날짜를 확인하세요.', (s) => (s.recurringRules[0].endMonth = '2026-13')],
       ['종료는 시작보다 이를 수 없어요.', (s) => (s.recurringRules[0].endMonth = '2026-08')],
-      ['반복 이력을 확인하세요.', (s) => (s.recurringRules[0].values = [])],
-      ['반복 이력을 확인하세요.', (s) => s.recurringRules[0].values.reverse()],
-      ['반복 이력을 확인하세요.', (s) => (s.recurringRules[0].values[0].from = '2026-09-26')],
+      ['자동 기록 이력을 확인하세요.', (s) => (s.recurringRules[0].values = [])],
+      ['자동 기록 이력을 확인하세요.', (s) => s.recurringRules[0].values.reverse()],
+      ['자동 기록 이력을 확인하세요.', (s) => (s.recurringRules[0].values[0].from = '2026-09-26')],
       ['금액을 1원 이상 정수로 입력하세요.', (s) => (s.recurringRules[0].values[1].amount = 0)],
       ['누구 몫인지 고르세요.', (s) => (s.transactions[0].owner = 'mom' as Owner)],
       ['누구 몫인지 고르세요.', (s) => (s.recurringRules[0].values[1].owner = '진우' as Owner)],
       ['같은 id가 여러 번 있어요.', (s) => s.recurringRules.push(copy(s.recurringRules[0]))],
       ['기록 시각을 확인하세요.', (s) => (s.recurringRules[0].updatedAt = 'nope')],
-      ['분배 달을 확인하세요.', (s) => (s.allocations[0].from = '2026-13')],
-      ['분배 달을 확인하세요.', (s) => (s.allocations[1].from = s.allocations[0].from)],
-      ['분배 줄을 확인하세요.', (s) => s.allocations[0].lines.pop()],
-      ['분배 줄을 확인하세요.', (s) => (s.allocations[0].lines[1].line = 'shared')],
-      ['계획 금액을 확인하세요.', (s) => (s.allocations[0].lines[0].amount = -1)],
+      ['예산 달을 확인하세요.', (s) => (s.allocations[0].from = '2026-13')],
+      ['예산 달을 확인하세요.', (s) => (s.allocations[1].from = s.allocations[0].from)],
+      ['예산 줄을 확인하세요.', (s) => s.allocations[0].lines.pop()],
+      ['예산 줄을 확인하세요.', (s) => (s.allocations[0].lines[1].line = 'shared')],
+      ['예산 금액을 확인하세요.', (s) => (s.allocations[0].lines[0].amount = -1)],
       [
         '하루 금액 보기 여부를 확인하세요.',
         (s) => (s.allocations[0].lines[0].daily = 'yes' as unknown as boolean),
@@ -2401,7 +2401,7 @@ describe('지출 1건 합계 제외', () => {
       () => 'resolved',
       (e: unknown) => (e instanceof LedgerError ? { message: e.message, kind: e.kind } : e),
     )
-  const EXCLUDE_ERROR = { message: '합계 제외 여부를 확인하세요.', kind: 'invalid' }
+  const EXCLUDE_ERROR = { message: '지출 합계에 넣을지 확인하세요.', kind: 'invalid' }
   /** 그 반복의 저장된 회차(휴지통 포함) → 합계 제외 */
   const excludedOf = (ruleId: string) =>
     Object.fromEntries(
@@ -2715,7 +2715,7 @@ describe('붙여넣기 초안 한 번에 저장(applyDrafts)', () => {
     await ledger.deleteTransaction(trashed.id)
     const before = copy(store.state)
     const cases: [Parameters<typeof ledger.applyDrafts>[0], { message: string; kind: string }][] = [
-      [{ create: [coffee, { ...coffee, categoryId: 'income-1' }], trash: [original.id], reduce: [] }, { message: '분류를 고르세요.', kind: 'invalid' }],
+      [{ create: [coffee, { ...coffee, categoryId: 'income-1' }], trash: [original.id], reduce: [] }, { message: '카테고리를 고르세요.', kind: 'invalid' }],
       [{ create: [{ ...coffee, amount: 0 }], trash: [], reduce: [] }, { message: '금액을 1원 이상 정수로 입력하세요.', kind: 'invalid' }],
       [{ create: [coffee], trash: ['nope'], reduce: [] }, { message: '없는 내역입니다.', kind: 'not_found' }],
       [{ create: [coffee], trash: [], reduce: [{ id: 'nope', newAmount: 1 }] }, { message: '없는 내역입니다.', kind: 'not_found' }],

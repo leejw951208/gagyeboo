@@ -57,7 +57,7 @@ export function PendingSheet({ item, categories, onDelete, onEdit, onClose }: Pr
         <div className="pending-summary">
           <CategoryBadge category={category} />
           <p className="pending-main">
-            <span className="row-category">{category?.name ?? '분류 없음'}</span>
+            <span className="row-category">{category?.name ?? '카테고리 없음'}</span>
             <span className="pending-sub">
               <span>{dayLabel(entry.date)}</span>
               {details.map((text, i) => (

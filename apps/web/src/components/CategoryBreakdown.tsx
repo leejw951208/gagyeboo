@@ -44,7 +44,7 @@ function LimitLine({ status }: { status: LimitStatus }) {
   )
 }
 
-/** 접힌 목록의 한 줄: 뱃지·이름·비율·금액. 합계에서 뺀 줄은 비율 대신 '합계 제외'. 한도 문구는 80% 이상일 때만 받는다 */
+/** 접힌 목록의 한 줄: 뱃지·이름·비율·금액. 합계에서 뺀 줄은 비율 대신 '합계에 안 넣음'. 한도 문구는 80% 이상일 때만 받는다 */
 function ShareLine({
   row,
   excluded,
@@ -60,7 +60,7 @@ function ShareLine({
     <li className="share-line" data-limit={limit ? limitLevel(limit) : undefined}>
       <CategoryBadge category={category} size="sm" />
       <span className="share-name">{row.name}</span>
-      <span className="share-pct">{excluded ? '합계 제외' : percent(row.share)}</span>
+      <span className="share-pct">{excluded ? '합계에 안 넣음' : percent(row.share)}</span>
       <span className="share-amount amount">{formatWon(row.amount)}</span>
       {limit && <LimitLine status={limit} />}
     </li>
@@ -104,7 +104,7 @@ function ShareRow({
 
 /**
  * 분류별 지출. 처음에는 접어서 분류 색으로 나눈 누적 막대 한 줄과 많이 쓴 분류 3개(한도 80% 이상 분류 포함)만 보이고,
- * '분류 N개 모두 보기'로 펼치면 줄마다 막대(가장 많이 쓴 분류 기준)와 한도 문구, 합계에서 뺀 기록까지 보인다.
+ * '카테고리 N개 모두 보기'로 펼치면 줄마다 막대(가장 많이 쓴 분류 기준)와 한도 문구, 합계에서 뺀 기록까지 보인다.
  * 합계에서 뺀 기록은 분류별로 모으고, 그 분류의 지출 일부만 합계 제외면 같은 분류가 위 목록에도 있다.
  * 펼친 상태는 기억하지 않는다
  */
@@ -136,7 +136,7 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
       aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}
     >
-      {expanded ? '접기' : `분류 ${summary.total}개 모두 보기`}
+      {expanded ? '접기' : `카테고리 ${summary.total}개 모두 보기`}
     </button>
   )
 
@@ -190,7 +190,7 @@ export function CategoryBreakdown({ month, transactions, categories }: Props) {
       )}
       {excluded.length > 0 && (
         <div className="excluded">
-          <h4>지출 합계에서 뺀 기록</h4>
+          <h4>지출 합계에 넣지 않은 기록</h4>
           <ul>
             {excluded.map((row) => {
               const limit = excludedLimits.get(row.categoryId)

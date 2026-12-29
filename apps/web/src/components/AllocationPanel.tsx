@@ -43,9 +43,9 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
           {line.line === 'fixed' && (
             <>
               {' '}
-              <HelpTip label="고정 설명">
-                공용 몫 반복 지출이 고정이에요. 진우·이서 몫 반복은 그 사람 줄로, 합계에서 빠지는 분류(저축 등)는
-                저축·투자 줄로 가요.
+              <HelpTip label="고정비 설명">
+                공용 몫 자동 기록 지출이 고정비예요. 진우·이서 몫 자동 기록은 그 사람 몫으로, 합계에 넣지 않는 카테고리(저축 등)는
+                저축·투자로 가요.
               </HelpTip>
             </>
           )}
@@ -71,7 +71,7 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
               <span>남음 {formatWon(left)}</span>
             ))}
           {planned > 0 && <span>예정 {formatWon(planned)}</span>}
-          {daily !== null && <span className="allocation-daily">하루 {formatWon(daily)}</span>}
+          {daily !== null && <span className="allocation-daily">하루에 {formatWon(daily)}까지</span>}
         </p>
       )}
     </li>
@@ -106,8 +106,8 @@ export function AllocationPanel({
     if (!started && month >= currentMonth) {
       return (
         <div className="empty allocation-start">
-          <p>수입을 공용·진우·이서·고정·저축·투자로 나눠 계획해 보세요.</p>
-          <p>내역의 누구 몫으로 세어, 사람마다 이번 달 계획대로 쓰고 있는지 볼 수 있어요.</p>
+          <p>수입을 공용·진우·이서·고정비·저축·투자로 나눠 예산을 정해 보세요.</p>
+          <p>내역의 누구 몫으로 세어, 사람마다 이번 달 예산대로 쓰고 있는지 볼 수 있어요.</p>
           <button
             type="button"
             className="primary-button"
@@ -119,7 +119,7 @@ export function AllocationPanel({
               })
             }
           >
-            분배 시작
+            예산 시작하기
           </button>
           <p className="inline-error" role="alert">
             {error}
@@ -129,7 +129,7 @@ export function AllocationPanel({
     }
     return (
       <div className="empty">
-        <p>이 달은 분배가 없어요.</p>
+        <p>이 달은 예산이 없어요.</p>
       </div>
     )
   }
@@ -145,19 +145,19 @@ export function AllocationPanel({
           <dd className="amount">{formatWon(summary.income)}</dd>
         </div>
         <div>
-          <dt>나눈 돈</dt>
+          <dt>예산 합계</dt>
           <dd className="amount">{formatWon(summary.allocated)}</dd>
         </div>
         {summary.unallocated >= 0 && (
           <div>
-            <dt>안 나눈 돈</dt>
+            <dt>여윳돈</dt>
             <dd className="amount">{formatWon(summary.unallocated)}</dd>
           </div>
         )}
       </dl>
       {summary.unallocated < 0 && (
         <p className="allocation-over allocation-overplan">
-          계획이 수입보다 {formatWon(-summary.unallocated)} 많아요
+          예산이 수입보다 {formatWon(-summary.unallocated)} 많아요
         </p>
       )}
 

@@ -12,11 +12,11 @@ describe('분류 추가 검증', () => {
 
   it('빈 이름, 21자, 잘못된 유형, 모르는 필드는 막는다', () => {
     expect(firstMessage(createCategorySchema.safeParse({ type: 'expense', name: '   ' }))).toBe(
-      '분류 이름을 입력하세요.',
+      '카테고리 이름을 입력하세요.',
     )
     expect(
       firstMessage(createCategorySchema.safeParse({ type: 'expense', name: '가'.repeat(21) })),
-    ).toBe('분류 이름은 20자까지 쓸 수 있어요.')
+    ).toBe('카테고리 이름은 20자까지 쓸 수 있어요.')
     expect(firstMessage(createCategorySchema.safeParse({ type: 'transfer', name: '이체' }))).toBe(
       '수입인지 지출인지 고르세요.',
     )

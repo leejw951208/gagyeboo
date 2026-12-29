@@ -2,13 +2,13 @@ import { boolean, date, integer, pgEnum, pgTable, text, timestamp, unique, uuid 
 import { DEFAULT_OWNER, OWNERS } from '../../ledger/owner.js'
 import { categories, transactionType } from './categories.js'
 
-/** 누구 몫(진우·이서·공용). 값과 이름표는 ledger/owner.ts 한곳에 둔다. 내역과 반복 항목 내용이 같이 쓴다 */
+/** 누구 몫(공용·진우·이서). 값과 이름표는 ledger/owner.ts 한곳에 둔다. 내역과 반복 항목 내용이 같이 쓴다 */
 export const transactionOwner = pgEnum('transaction_owner', OWNERS)
 
 /**
  * 거래(수입·지출 1건). id와 시각은 장부 코어가 만든다. deleted_at이 있으면 휴지통이다.
  * recurring_rule_id에는 외래 키를 걸지 않는다: 반복 항목을 목록에서 지워도
- * 이미 기록된 내역은 어느 반복에서 왔는지 그대로 기억한다(장부 코어 동작, 화면의 '반복' 표시)
+ * 이미 기록된 내역은 어느 반복에서 왔는지 그대로 기억한다(장부 코어 동작, 화면의 '자동' 표시)
  */
 export const transactions = pgTable(
   'transactions',

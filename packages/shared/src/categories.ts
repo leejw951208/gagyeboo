@@ -15,11 +15,11 @@ export { CATEGORY_NAME_MAX }
 
 /** 분류 이름: 앞뒤 공백을 지우고, 글자(코드 포인트) 기준 20자까지. 문구는 화면과 같다 */
 const nameField = z
-  .string({ error: '분류 이름을 입력하세요.' })
+  .string({ error: '카테고리 이름을 입력하세요.' })
   .trim()
-  .min(1, { error: '분류 이름을 입력하세요.' })
+  .min(1, { error: '카테고리 이름을 입력하세요.' })
   .refine((name) => [...name].length <= CATEGORY_NAME_MAX, {
-    error: `분류 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`,
+    error: `카테고리 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`,
   })
 
 /** 분류 아이콘: 고를 수 있는 목록(CATEGORY_ICONS) 안의 이모지만. 문구는 장부 코어와 같다 */

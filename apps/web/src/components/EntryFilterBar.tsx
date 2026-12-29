@@ -1,5 +1,5 @@
 import {
-  OWNERS,
+  OWNER_DISPLAY_ORDER,
   OWNER_LABELS,
   type Category,
   type CategoryMap,
@@ -32,16 +32,16 @@ const TYPES: { value: TransactionType | null; label: string }[] = [
   { value: 'income', label: '수입' },
 ]
 
-/** 사람(누구 몫) 고르기: 전체 다음 진우·이서·공용 */
+/** 사람(누구 몫) 고르기: 전체 다음 공용·진우·이서 */
 const OWNER_CHOICES: { value: Owner | null; label: string }[] = [
   { value: null, label: '전체' },
-  ...OWNERS.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
+  ...OWNER_DISPLAY_ORDER.map((owner) => ({ value: owner, label: OWNER_LABELS[owner] })),
 ]
 
-/** 반복만·반복 제외: 하나를 켜면 다른 하나는 꺼지고, 켜진 것을 다시 누르면 모두로 돌아간다 */
+/** 자동 기록만·자동 기록 제외: 하나를 켜면 다른 하나는 꺼지고, 켜진 것을 다시 누르면 모두로 돌아간다 */
 const RECURRING_CHOICES: { value: Exclude<RecurringFilter, 'all'>; label: string }[] = [
-  { value: 'only', label: '반복만' },
-  { value: 'exclude', label: '반복 제외' },
+  { value: 'only', label: '자동 기록만' },
+  { value: 'exclude', label: '자동 기록 제외' },
 ]
 
 // 결제수단 고르기 값. 라벨은 사용자가 적은 글이라 앞에 머리를 붙여 '모두'·'없음'과 겹치지 않게 한다
@@ -62,7 +62,7 @@ function paymentOf(value: string): PaymentFilter {
 }
 
 /**
- * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 반복만·반복 제외(둘 중 하나만), 사람(전체·진우·이서·공용),
+ * 내역 칸 머리의 '필터'를 누르면 펼쳐지는 줄: 유형(전체·지출·수입), 자동 기록만·자동 기록 제외(둘 중 하나만), 사람(전체·공용·진우·이서),
  * 분류, 결제수단.
  * 고르는 즉시 목록·달력에 걸린다
  */
@@ -144,12 +144,12 @@ export function EntryFilterBar({
       <div className="filter-line filter-selects">
         <select
           className="filter-select"
-          aria-label="분류"
+          aria-label="카테고리"
           data-chosen={filter.categoryId !== null}
           value={filter.categoryId ?? ''}
           onChange={(event) => onChange({ ...filter, categoryId: event.target.value || null })}
         >
-          <option value="">모든 분류</option>
+          <option value="">모든 카테고리</option>
           {groups.length > 0
             ? groups.map((g) => (
                 <optgroup key={g.type} label={g.label}>
@@ -159,7 +159,7 @@ export function EntryFilterBar({
             : choices.map(option)}
           {missingCategory && (
             <option value={filter.categoryId!}>
-              {categoryMap.get(filter.categoryId!)?.name ?? '분류 없음'}
+              {categoryMap.get(filter.categoryId!)?.name ?? '카테고리 없음'}
             </option>
           )}
         </select>

@@ -10,7 +10,7 @@ interface Props {
   /** 예정(planned, 날짜가 오늘보다 뒤)이면 흐리게, 보내기 전 내역(보낼 줄)이면 '보내기 전' 표시로 보인다 */
   entry: MonthEntry
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '반복' 표시를 하지 않는다 */
+  /** 지금 있는 반복 항목 id. 반복 항목이 지워져 연결만 남은 내역에는 '자동' 표시를 하지 않는다 */
   ruleIds: ReadonlySet<string>
   onSelect: (entry: MonthEntry) => void
   /** 줄 아래에 날짜('28일 토요일')도 보인다. 날짜별로 묶지 않은 목록(검색 결과)에서 쓴다 */
@@ -46,7 +46,7 @@ export function TransactionRow({
     <>
       <CategoryBadge category={category} />
       <span className="row-main">
-        <span className="row-category">{category?.name ?? '분류 없음'}</span>
+        <span className="row-category">{category?.name ?? '카테고리 없음'}</span>
         <OwnerTag owner={tx.owner} />
         {tx.planned ? (
           <span className="tag tag-planned">예정</span>
@@ -56,9 +56,9 @@ export function TransactionRow({
             보내기 전
           </span>
         ) : (
-          fromLiveRule(tx, ruleIds) && <span className="tag">반복</span>
+          fromLiveRule(tx, ruleIds) && <span className="tag">자동</span>
         )}
-        {excluded && <span className="tag">합계 제외</span>}
+        {excluded && <span className="tag">합계에 안 넣음</span>}
       </span>
       {(showDate || tx.merchant || tx.memo || tx.paymentMethod) && (
         // 날짜 · 가맹점 · 메모 · 결제수단. 맨 앞 조각만 구분선 없이(.row-sub > .row-pay:first-child)

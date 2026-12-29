@@ -7,7 +7,7 @@ import {
 } from '@gagyeboo/shared/ledger'
 
 const BOM = '﻿'
-const HEADER = ['날짜', '구분', '분류', '금액', '사람', '결제수단', '가맹점', '메모', '지출 합계 제외']
+const HEADER = ['날짜', '구분', '카테고리', '금액', '사람', '결제수단', '가맹점', '메모', '지출 합계에 넣지 않음']
 
 /** 엑셀이 수식으로 읽지 않게 하고, 쉼표·따옴표·줄바꿈을 감싼다 */
 function cell(value: string | number): string {
@@ -25,7 +25,7 @@ export function transactionsToCsv(txs: readonly Transaction[], categories: Categ
       return [
         tx.date,
         tx.type === 'income' ? '수입' : '지출',
-        category?.name ?? '분류 없음',
+        category?.name ?? '카테고리 없음',
         tx.amount,
         OWNER_LABELS[tx.owner ?? DEFAULT_OWNER],
         tx.paymentMethod ?? '',

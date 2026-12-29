@@ -88,7 +88,7 @@ export function RecurringFields({
     anchorDate === null ? null : recurringNote({ existing, anchorDate, today, pastCount })
 
   return (
-    <section className="recurring" aria-label="반복">
+    <section className="recurring" aria-label="자동 기록">
       {mode === 'new' ? (
         <button
           type="button"
@@ -97,23 +97,23 @@ export function RecurringFields({
           aria-checked={enabled}
           onClick={() => onEnabledChange(!enabled)}
         >
-          <span className="recurring-title">반복</span>
+          <span className="recurring-title">자동 기록</span>
           <span className="switch-track" aria-hidden="true" />
         </button>
       ) : (
-        <p className="recurring-title">반복</p>
+        <p className="recurring-title">자동 기록</p>
       )}
 
       {open && anchorDate === null && (
         <div className="recurring-body">
-          <p className="recurring-note">날짜를 고르면 반복 일정을 정할 수 있어요</p>
+          <p className="recurring-note">날짜를 고르면 자동 기록 일정을 정할 수 있어요</p>
         </div>
       )}
 
       {open && anchorDate !== null && (
         <div className="recurring-body">
           {mode === 'new' && (
-            <div className="type-toggle recurring-frequency" role="radiogroup" aria-label="반복 주기">
+            <div className="type-toggle recurring-frequency" role="radiogroup" aria-label="기록 주기">
               {CHOICES.map(({ value, label }) => (
                 <label key={value} className="type-option">
                   <input

@@ -3281,10 +3281,11 @@ h3 {
     position: relative;
   }
 
+  /* 종은 이름표 밖, '가계부' 이름과 같은 줄의 오른쪽 끝에(달 화살표와 떨어지게) */
   .masthead-tools {
     position: absolute;
-    top: 1px;
-    right: 1px;
+    top: 0;
+    right: 0;
     z-index: 1;
     padding: 0;
     color: var(--ink);
@@ -3301,14 +3302,23 @@ h3 {
 
   .plate {
     width: auto;
-    margin: 0 0 16px;
-    padding: 10px 6px 14px;
-    border: 1px solid var(--danger);
+    margin: -12px 0 16px;
+    padding: 0;
     outline: 0;
   }
 
-  .month-nav {
+  .brand {
     padding: 0;
+    font-size: 17px;
+    line-height: 44px;
+    text-align: left;
+  }
+
+  /* 넓은 화면의 이름표는 달만 담는다 */
+  .month-nav {
+    margin-top: 6px;
+    padding: 10px 6px;
+    border: 1px solid var(--danger);
   }
 
   .panel-switch {

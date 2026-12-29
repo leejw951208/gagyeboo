@@ -1,4 +1,5 @@
 import { formatWon, type Totals } from '@gagyeboo/shared/ledger'
+import { useState } from 'react'
 import type { OwnerTotal } from '../lib/ownerTotals'
 import { expenseWithPlanned } from '../lib/plannedTotal'
 
@@ -24,7 +25,6 @@ function comparison(current: number, previous: number) {
   return `지난달보다 지출이 ${formatWon(Math.abs(diff))} ${diff > 0 ? '늘었어요' : '줄었어요'}.`
 }
 
-/** 장부의 합계 줄처럼 수입·지출을 적고, 남은 돈 아래에 두 줄을 긋는다 */
 function plannedNote(planned: Totals): string | null {
   const parts = [
     planned.income > 0 ? `수입 ${formatWon(planned.income)}` : null,
@@ -34,23 +34,28 @@ function plannedNote(planned: Totals): string | null {
   return parts.length > 0 ? `예정 ${parts.join(' · ')}` : null
 }
 
+/**
+ * 장부의 합계 줄처럼 수입·지출을 적고, 남은 돈 아래에 두 줄을 긋는다.
+ * 좁은 화면에서는 남은 돈·수입·지출만 보이고 '자세히 보기'로 나머지를 펼친다(펼친 상태는 기억하지 않는다)
+ */
 export function MonthSummary({ totals, previous, planned, excludedNames, ownerTotals }: Props) {
   const note = plannedNote(planned)
+  const [open, setOpen] = useState(false)
   const withPlanned = expenseWithPlanned(totals, planned)
   return (
-    <section className="summary" aria-label="이번 달 합계">
+    <section className="summary month-summary" data-open={open} aria-label="이번 달 합계">
       <dl className="ledger-sum">
-        <div className="sum-row">
+        <div className="sum-row sum-detail">
           <dt>수입</dt>
           <dd className="amount income">{formatWon(totals.income)}</dd>
         </div>
-        <div className="sum-row">
+        <div className="sum-row sum-detail">
           <dt>지출</dt>
-          <dd className="amount">{formatWon(totals.expense)}</dd>
+          <dd className="amount expense">{formatWon(totals.expense)}</dd>
         </div>
         {withPlanned !== null && (
           // 지금까지 쓴 지출 + 날짜가 오기 전의 예정 지출. 남은 돈 계산에는 넣지 않아 지출 아래 옅은 줄로 둔다
-          <div className="sum-row sum-sub">
+          <div className="sum-row sum-sub sum-detail">
             <dt>이달 예상 지출</dt>
             <dd className="amount">{formatWon(withPlanned)}</dd>
           </div>
@@ -62,9 +67,13 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
           </dd>
         </div>
       </dl>
+      <p className="sum-brief">
+        <span className="amount income">수입 {formatWon(totals.income)}</span>
+        <span className="amount expense">지출 {formatWon(totals.expense)}</span>
+      </p>
       {ownerTotals && (
         // 사람별 지출(그달). 사이드바가 좁아도 줄이 꺾이지 않게 한 사람에 한 줄
-        <dl className="sum-owners" aria-label="사람별 지출">
+        <dl className="sum-owners sum-detail" aria-label="사람별 지출">
           {ownerTotals.map((row) => (
             <div key={row.owner}>
               <dt>{row.label}</dt>
@@ -73,7 +82,7 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
           ))}
         </dl>
       )}
-      <div className="sum-notes">
+      <div className="sum-notes sum-detail">
         {previous && <p>{comparison(totals.expense, previous.expense)}</p>}
         {totals.excludedExpense > 0 && (
           <p>
@@ -83,6 +92,14 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
         )}
         {note && <p>{note}</p>}
       </div>
+      <button
+        type="button"
+        className="text-button sum-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? '접기' : '자세히 보기'}
+      </button>
     </section>
   )
 }

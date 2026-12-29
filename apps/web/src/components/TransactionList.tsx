@@ -1,12 +1,15 @@
 import {
   dayLabel,
+  formatNumber,
   formatWon,
   groupByDay,
   type CategoryMap,
   type MonthEntry,
 } from '@gagyeboo/shared/ledger'
+import { filterSummary } from '../lib/entryFilter'
+import { showsDayTotal } from '../lib/ledgerRows'
 import { countsInTotals } from '../lib/pending'
-import { TransactionRow } from './TransactionRow'
+import { LedgerRow } from './LedgerRow'
 
 interface Props {
   /** 예정(planned) 반복 회차와 보내기 전 내역도 함께 온다. 표시와 함께 보이고 일별 합계에서 빠진다 */
@@ -23,8 +26,11 @@ interface Props {
   onTogglePick?: (entry: MonthEntry) => void
   /** 필터로 거른 목록인지. 남은 내역이 없을 때 안내가 달라진다 */
   filtered?: boolean
+  /** 달력에서 고른 하루의 내역. 제목에 날짜와 합계를 적고, 넓은 화면에서는 날짜 칸을 뺀다 */
+  singleDay?: boolean
 }
 
+/** 내역 목록: 날짜 칸이 있는 장부 한 장. 날짜는 그날 첫 줄에만 적고, 맨 아래에 합계를 둔다 */
 export function TransactionList({
   transactions,
   categories,
@@ -33,6 +39,7 @@ export function TransactionList({
   picked = null,
   onTogglePick,
   filtered = false,
+  singleDay = false,
 }: Props) {
   const days = groupByDay(transactions, categories, countsInTotals)
 
@@ -55,32 +62,65 @@ export function TransactionList({
     )
   }
 
+  const { count, income, expense } = filterSummary(transactions, categories)
   return (
-    <ol className="days">
-      {days.map((day) => (
-        <li key={day.date} className="day">
-          <div className="day-head">
-            <h3>{dayLabel(day.date)}</h3>
-            <p className="day-total">
-              {day.income > 0 && <span className="income">+{formatWon(day.income)}</span>}
-              {day.expense > 0 && <span className="expense">−{formatWon(day.expense)}</span>}
-            </p>
-          </div>
-          <ul className="rows">
-            {day.items.map((tx) => (
-              <TransactionRow
-                key={tx.id}
-                entry={tx}
-                categories={categories}
-                ruleIds={ruleIds}
-                onSelect={onSelect}
-                picked={picked ? picked.has(tx.id) : undefined}
-                onTogglePick={onTogglePick}
-              />
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ol>
+    <div className="ledger" data-single={singleDay} data-picking={picked !== null}>
+      {singleDay && (
+        <div className="ledger-day">
+          <h3>{dayLabel(days[0].date)}</h3>
+          {expense > 0 && <p className="amount">지출 {formatWon(expense)}</p>}
+        </div>
+      )}
+      {/* 칸 이름은 줄마다 화면 읽기용 글자로 따로 읽어 준다 */}
+      <div className="ledger-head" aria-hidden="true">
+        {picked && <span />}
+        <span className="ledger-date">날짜</span>
+        <span>
+          <span className="wide-only">카테고리</span>
+        </span>
+        <span>적요</span>
+        <span className="wide-only">수입</span>
+        <span className="wide-only">지출</span>
+        <span className="narrow-only">금액</span>
+      </div>
+      <ol className="ledger-rows">
+        {days.flatMap((day) => {
+          const dayTotal = showsDayTotal(day.items, categories) ? day.expense : null
+          return day.items.map((tx, index) => (
+            <LedgerRow
+              key={tx.id}
+              entry={tx}
+              categories={categories}
+              ruleIds={ruleIds}
+              onSelect={onSelect}
+              index={index}
+              count={day.items.length}
+              dayTotal={singleDay ? null : dayTotal}
+              picked={picked ? picked.has(tx.id) : undefined}
+              onTogglePick={onTogglePick}
+            />
+          ))
+        })}
+      </ol>
+      {!singleDay && (
+        <div className="ledger-foot">
+          <strong>합계</strong>
+          <span>{count}건</span>
+          <span className="amount income">
+            <span className="sr-only">수입 </span>
+            {income > 0 && (
+              <>
+                <span className="narrow-only">+</span>
+                {formatNumber(income)}
+              </>
+            )}
+          </span>
+          <span className="amount expense">
+            <span className="sr-only">지출 </span>
+            {formatNumber(expense)}
+          </span>
+        </div>
+      )}
+    </div>
   )
 }

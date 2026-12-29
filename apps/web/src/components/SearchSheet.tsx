@@ -125,7 +125,6 @@ export function SearchSheet({ categories, ruleIds, today, onSelect, onClose }: P
                             categories={categories}
                             ruleIds={ruleIds}
                             onSelect={onSelect}
-                            showDate
                           />
                         ))}
                       </ul>

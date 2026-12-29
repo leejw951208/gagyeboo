@@ -143,6 +143,7 @@ export function TransactionCalendar({
             categories={categories}
             ruleIds={ruleIds}
             onSelect={onSelect}
+            singleDay
           />
         ) : (
           <p className="calendar-empty">
@@ -150,7 +151,7 @@ export function TransactionCalendar({
             {filtered ? '조건에 맞는 내역이 없어요.' : '내역이 없어요.'}
           </p>
         )}
-        <button type="button" className="category-add-open" onClick={() => onAdd(selected)}>
+        <button type="button" className="day-add" onClick={() => onAdd(selected)}>
           + 이 날 기록
         </button>
       </section>

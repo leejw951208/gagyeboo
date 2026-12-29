@@ -84,3 +84,47 @@ export function SearchIcon() {
     </LineIcon>
   )
 }
+
+export function GridIcon() {
+  return (
+    <LineIcon>
+      <path d="M4 4.5h6.5V11H4zM13.5 4.5H20V11h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" />
+    </LineIcon>
+  )
+}
+
+export function RepeatIcon() {
+  return (
+    <LineIcon>
+      <path d="M19.5 11a7.5 7.5 0 0 0-13.6-3.5L4 9.5" />
+      <path d="M4 5v4.5h4.5" />
+      <path d="M4.5 13a7.5 7.5 0 0 0 13.6 3.5l1.9-2" />
+      <path d="M20 19v-4.5h-4.5" />
+    </LineIcon>
+  )
+}
+
+export function PieIcon() {
+  return (
+    <LineIcon>
+      <path d="M10.5 5A7.75 7.75 0 1 0 19 13.5h-8.5V5Z" />
+      <path d="M14.5 3.5V9.5h6a6.5 6.5 0 0 0-6-6Z" />
+    </LineIcon>
+  )
+}
+
+export function DownloadIcon() {
+  return (
+    <LineIcon>
+      <path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14" />
+    </LineIcon>
+  )
+}
+
+export function MenuIcon() {
+  return (
+    <LineIcon>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </LineIcon>
+  )
+}

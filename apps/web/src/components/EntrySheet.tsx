@@ -730,9 +730,6 @@ export function EntrySheet({
         <label className="amount-field" htmlFor={`${ids}-amount`}>
           <span className="field-label">금액</span>
           <span className="amount-input">
-            <span className="won-sign" aria-hidden="true">
-              ₩
-            </span>
             <input
               ref={amountRef}
               id={`${ids}-amount`}

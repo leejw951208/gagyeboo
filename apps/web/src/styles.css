@@ -223,6 +223,7 @@ h3 {
   color: var(--ink);
   font-family: var(--font-serif);
   font-size: 14px;
+  font-weight: 700;
   letter-spacing: 8px;
 }
 

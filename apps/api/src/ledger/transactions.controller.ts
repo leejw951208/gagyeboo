@@ -68,6 +68,13 @@ export class TransactionsController {
     return this.ledger.run((l) => l.listTrash())
   }
 
+  /** 휴지통 비우기: 휴지통의 내역을 모두 실제로 지운다. 되돌릴 수 없다. 비어 있으면 아무 일 없이 204 */
+  @Delete('trash')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async emptyTrash(): Promise<void> {
+    await this.ledger.run((l) => l.emptyTrash())
+  }
+
   /**
    * 여러 건을 한 번에 휴지통으로. 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404.
    * 이미 휴지통인 내역과 계산한 예정 회차 id는 건너뛴다

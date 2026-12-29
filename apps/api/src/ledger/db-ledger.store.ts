@@ -61,6 +61,7 @@ const ruleRow = (r: RecurringRule): typeof recurringRules.$inferInsert => ({
   anchorDate: r.anchorDate,
   endMonth: r.endMonth,
   monthEnd: r.monthEnd,
+  skippedDates: r.skippedDates,
   createdAt: at(r.createdAt),
   updatedAt: at(r.updatedAt),
 })
@@ -258,7 +259,7 @@ export class DbLedgerStore implements LedgerStore {
       .from(people)
       .orderBy(asc(people.sortOrder), asc(people.createdAt))
     if (peopleRows.length === 0) {
-      // 처음(빈 DB): 기본 사람을 넣는다. 사람은 지우지 않으므로 비는 것은 처음뿐이다
+      // 처음(빈 DB): 기본 사람을 넣는다. 마지막 한 명은 지울 수 없으므로 비는 것은 처음뿐이다
       peopleRows = DEFAULT_PEOPLE.map((p) => ({ ...p }))
       await tx.insert(people).values(peopleRows)
     }
@@ -321,6 +322,7 @@ export class DbLedgerStore implements LedgerStore {
         endMonth: r.endMonth,
         monthEnd: r.monthEnd,
         values: valuesByRule.get(r.id) ?? [],
+        skippedDates: r.skippedDates,
         createdAt: iso(r.createdAt),
         updatedAt: iso(r.updatedAt),
       })),
@@ -381,6 +383,7 @@ export class DbLedgerStore implements LedgerStore {
     await removeWhere(tx, recurringRuleValues, v.removed, valueKeysIn)
     await removeWhere(tx, recurringRules, r.removed, (ids) => inArray(recurringRules.id, ids))
     await removeWhere(tx, categories, c.removed, (ids) => inArray(categories.id, ids))
+    await removeWhere(tx, people, p.removed, (ids) => inArray(people.id, ids))
     await removeWhere(tx, allocations, a.removed, (months) => inArray(allocations.fromMonth, months))
 
     this.snapshot = next

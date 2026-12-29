@@ -92,6 +92,19 @@ export function useUpdatePerson() {
   )
 }
 
+export function usePersonReferences(id: string) {
+  return useQuery({
+    queryKey: ['ledger', 'person-references', id],
+    queryFn: () => ledger.personReferences(id),
+    staleTime: 0,
+  })
+}
+
+/** 사람을 완전히 지우기. 그 사람 몫의 기록이 있으면 moveTo로 옮긴 뒤 지운다 */
+export function useDeletePerson() {
+  return useLedgerMutation(({ id, moveTo }: { id: string; moveTo: string | null }) => ledger.deletePerson(id, moveTo))
+}
+
 /**
  * 그 달의 내역과 예정 반복 회차. 예정 판정은 서버가 서버의 오늘로 한다.
  * today는 보내지 않지만 쿼리 키에 넣어, 자정을 넘기면(다시 열면) 다시 불러온다
@@ -439,6 +452,11 @@ export function useLookupDrafts() {
 /** 붙여넣기 초안 한 번에 저장: 새 내역·원래 내역 휴지통·금액 줄이기. 만든 내역을 돌려준다 */
 export function useApplyDrafts() {
   return useLedgerMutation((input: DraftsApply) => ledger.applyDrafts(input))
+}
+
+/** 휴지통 비우기(실제 삭제) */
+export function useEmptyTrash() {
+  return useLedgerMutation<void, void>(() => ledger.emptyTrash())
 }
 
 /** 휴지통에서 되살리기. 방금 지운 것 되돌리기와 휴지통 화면이 같이 쓴다 */

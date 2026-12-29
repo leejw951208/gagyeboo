@@ -3,7 +3,7 @@ import { isExcluded, type CategoryMap } from './ledger.js'
 import type { Person, Transaction } from './types.js'
 
 // 누구 몫. 공용('shared')이거나 사람 목록(people)의 사람 id다. 누가 적었는지(작성자)가 아니라 누구 몫으로 쓴 돈인지다.
-// 사람은 화면의 '사람'에서 더하고 이름을 바꾼다. 지우지 않고 목록에서 빼기만 해서(hiddenMonth) 지난 기록의 이름이 남는다.
+// 사람은 화면의 '사람'에서 더하고 이름을 바꾼다. 목록에서 빼면(hiddenMonth) 지난 기록의 이름이 남고, 완전히 지우면 기록을 다른 몫으로 옮긴다.
 // zod를 끌어오지 않는 곳에 두어 화면 번들이 가볍다
 
 /** 공용('shared') 또는 사람 id */

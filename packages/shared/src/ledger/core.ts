@@ -34,6 +34,7 @@ import {
   SHARED_OWNER,
   allocationLineKeys,
   isOwnerLine,
+  ownerChoices,
   type AllocationLineKey,
   type Owner,
 } from './owner.js'
@@ -66,6 +67,7 @@ import type {
   NewRecurringInput,
   Person,
   PersonPatch,
+  PersonReferences,
   RecurringRule,
   RuleContent,
   RuleValues,
@@ -191,6 +193,15 @@ export function valuesAt(rule: RecurringRule, date: IsoDate): RuleValues {
 }
 
 const occurrenceKey = (ruleId: string, occurrenceDate: IsoDate) => `${ruleId}|${occurrenceDate}`
+
+/** 다시 만들지 않을 회차: 저장된 내역(휴지통 포함)이 있거나, 휴지통 비우기로 내역까지 지운 회차 */
+const takenOccurrences = (state: LedgerState) =>
+  new Set([
+    ...state.transactions
+      .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
+      .map((t) => occurrenceKey(t.recurringRuleId!, t.occurrenceDate!)),
+    ...state.recurringRules.flatMap((r) => r.skippedDates.map((d) => occurrenceKey(r.id, d))),
+  ])
 
 /** 저장하지 않고 계산한 예정 회차의 id 머리 */
 const VIRTUAL_ID_PREFIX = 'rule:'
@@ -418,11 +429,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
 
   /** 날짜가 오늘 이하인 회차 중 아직 없는 것을 저장한다. 지운 회차도 '있는 것'으로 본다 */
   function fill(state: LedgerState, today: IsoDate): number {
-    const existing = new Set(
-      state.transactions
-        .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
-        .map((t) => occurrenceKey(t.recurringRuleId!, t.occurrenceDate!)),
-    )
+    const existing = takenOccurrences(state)
     let created = 0
     for (const rule of state.recurringRules) {
       for (const occ of occurrencesBetween(patternOf(rule), rule.anchorDate, today)) {
@@ -512,6 +519,32 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     return found
   }
 
+  /**
+   * 지우는 사람의 예산 줄을 없앤다. moveTo가 있으면 금액을 그 줄에 더한다.
+   * 뺀 사람의 줄은 뺀 달까지만 있었으므로, 그 뒤 달의 예산은 늘지 않게 다음 달부터 따로 둔다
+   */
+  function removePersonLines(state: LedgerState, person: Person, moveTo: Owner | null) {
+    const { id, hiddenMonth } = person
+    const without = (a: Allocation) => a.lines.filter((l) => l.line !== id).map((l) => ({ ...l }))
+    if (moveTo !== null && hiddenMonth !== null) {
+      const after = addMonths(hiddenMonth, 1)
+      const current = state.allocations.findLast((a) => a.from <= after)
+      if (current && current.from < after && current.lines.some((l) => l.line === id && l.amount > 0)) {
+        state.allocations.splice(state.allocations.indexOf(current) + 1, 0, { from: after, lines: without(current) })
+      }
+    }
+    state.allocations = state.allocations.map((a) => {
+      const amount = a.lines.find((l) => l.line === id)?.amount ?? 0
+      const lines = without(a)
+      if (moveTo !== null && amount > 0 && (hiddenMonth === null || a.from <= hiddenMonth)) {
+        const target = lines.find((l) => l.line === moveTo)
+        if (target) target.amount = Math.min(MAX_AMOUNT, target.amount + amount)
+        else lines.push({ line: moveTo, amount, daily: false })
+      }
+      return { from: a.from, lines }
+    })
+  }
+
   const nextPersonOrder = (people: readonly Person[]) => Math.max(-1, ...people.map((p) => p.sortOrder)) + 1
 
   /** 같은 유형 맨 뒤 순서 */
@@ -553,6 +586,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       endMonth,
       monthEnd,
       values: [{ from: anchorDate, ...content }],
+      skippedDates: [],
       createdAt: stamp,
       updatedAt: stamp,
     }
@@ -652,6 +686,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       endMonth: rule.endMonth,
       monthEnd,
       values,
+      // 휴지통 비우기는 옛 장부에 없던 기능이다
+      skippedDates: [],
       createdAt: checkStamp(rule.createdAt),
       updatedAt: checkStamp(rule.updatedAt),
     }
@@ -872,6 +908,43 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       return next
     },
 
+    async personReferences(id: string): Promise<PersonReferences> {
+      const state = await load()
+      const own = state.transactions.filter((t) => t.owner === id)
+      const trashed = own.filter((t) => t.deletedAt !== null).length
+      return {
+        transactions: own.length - trashed,
+        trashed,
+        rules: state.recurringRules.filter((r) => r.values.some((v) => v.owner === id)).length,
+      }
+    },
+
+    /**
+     * 사람을 완전히 지운다. 그 사람 몫의 내역(휴지통 포함)·반복 항목 이력이 있으면 moveTo(공용이나 빼지 않은 다른 사람)로
+     * 예산과 함께 옮긴 뒤 지운다. 옮긴 내역의 updatedAt은 그대로 둔다(deleteCategory와 같다)
+     */
+    async deletePerson(id: string, moveTo: Owner | null): Promise<void> {
+      const state = await load()
+      const person = state.people.find((p) => p.id === id)
+      if (!person) throw new LedgerError('없는 사람입니다.', 'not_found')
+      if (state.people.length === 1) throw new LedgerError('사람이 한 명은 있어야 해요.')
+      const used =
+        state.transactions.some((t) => t.owner === id) ||
+        state.recurringRules.some((r) => r.values.some((v) => v.owner === id))
+      if (used && moveTo === null) throw new LedgerError('누구 몫으로 옮길지 고르세요.')
+      if (moveTo !== null) {
+        const choices = ownerChoices(state.people)
+        if (moveTo === id || !choices.includes(moveTo)) throw new LedgerError('공용이나 다른 사람을 고르세요.')
+        for (const t of state.transactions) if (t.owner === id) t.owner = moveTo
+        for (const rule of state.recurringRules) {
+          for (const v of rule.values) if (v.owner === id) v.owner = moveTo
+        }
+      }
+      removePersonLines(state, person, moveTo)
+      state.people = state.people.filter((p) => p.id !== id)
+      await save(state)
+    },
+
     async categoryReferences(id: string): Promise<CategoryReferences> {
       const state = await load()
       return {
@@ -1041,11 +1114,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       const stored = alive(state)
         .filter((t) => isInMonth(t.date, month))
         .map(markPlanned(today))
-      const existing = new Set(
-        state.transactions
-          .filter((t) => t.recurringRuleId !== null && t.occurrenceDate !== null)
-          .map((t) => occurrenceKey(t.recurringRuleId!, t.occurrenceDate!)),
-      )
+      const existing = takenOccurrences(state)
       const [y, m] = month.split('-').map(Number)
       const planned: MonthEntry[] = []
       for (const rule of state.recurringRules) {
@@ -1136,10 +1205,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (!stored) {
         assertOccurrence(rule, occurrenceDate)
         // 휴지통에 간 회차는 되살리지 않는다. 새로 만들면 같은 회차가 둘이 된다(서버는 유니크 제약에 걸린다)
-        const trashed = state.transactions.some(
-          (t) => t.recurringRuleId === ruleId && t.occurrenceDate === occurrenceDate,
-        )
-        if (trashed) throw new LedgerError('이미 지워진 내역입니다.')
+        if (takenOccurrences(state).has(occurrenceKey(ruleId, occurrenceDate))) throw new LedgerError('이미 지워진 내역입니다.')
       }
       // 가맹점·몫·합계 제외가 빠지면 저장된 회차는 그 값, 예정 회차는 가맹점 없음·그 회차의 반복 내용(valuesAt) 값
       const ruleValues = valuesAt(rule, occurrenceDate)
@@ -1223,6 +1289,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         return stored
       }
       assertOccurrence(rule, occurrenceDate)
+      if (rule.skippedDates.includes(occurrenceDate)) throw new LedgerError('이미 지워진 내역입니다.')
       const { from: _from, ...content } = valuesAt(rule, occurrenceDate)
       const stamp = now().toISOString()
       const tx: Transaction = {
@@ -1290,16 +1357,18 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       // 지운 회차는 다시 만들지 않는 규칙 때문에 그 자리만 영영 빈 채로 남지 않게 하려는 것이다.
       // 진행 중인 반복만 여기 오므로 다시 열린 기간은 모두 오늘 이후다.
       if (previousEnd !== null && (endMonth === null || endMonth > previousEnd)) {
+        const reopened = (date: IsoDate) =>
+          monthOf(date) > previousEnd && (endMonth === null || monthOf(date) <= endMonth)
         state.transactions = state.transactions.filter(
           (t) =>
             !(
               t.recurringRuleId === rule.id &&
               t.deletedAt !== null &&
               t.occurrenceDate !== null &&
-              monthOf(t.occurrenceDate) > previousEnd &&
-              (endMonth === null || monthOf(t.occurrenceDate) <= endMonth)
+              reopened(t.occurrenceDate)
             ),
         )
+        rule.skippedDates = rule.skippedDates.filter((d) => !reopened(d))
       }
       await save(state)
       return rule
@@ -1419,7 +1488,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     },
 
     /**
-     * 휴지통으로 보낸다(deletedAt 기록). 실제 삭제는 하지 않는다. 없는 내역은 not_found.
+     * 휴지통으로 보낸다(deletedAt 기록). 실제 삭제는 emptyTrash가 한다. 없는 내역은 not_found.
      * 이미 휴지통이면 아무 일 없이 끝난다(두 기기가 같이 지워도 오류가 아니게).
      * 계산한 예정 내역은 저장된 적이 없어 지울 것이 없으므로 그대로 끝난다
      */
@@ -1446,6 +1515,23 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
           Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!) ||
           (a.date < b.date ? 1 : a.date > b.date ? -1 : 0),
       )
+    },
+
+    /**
+     * 휴지통 비우기: 휴지통의 내역을 모두 실제로 지운다. 되돌릴 수 없다.
+     * 지금 있는 반복 항목의 회차는 날짜를 반복 항목에 남겨(skippedDates) 다시 만들지 않는다
+     */
+    async emptyTrash(): Promise<void> {
+      const state = await load()
+      const trashed = state.transactions.filter((t) => t.deletedAt !== null)
+      if (trashed.length === 0) return
+      const rules = new Map(state.recurringRules.map((r) => [r.id, r]))
+      for (const { recurringRuleId, occurrenceDate } of trashed) {
+        const rule = recurringRuleId === null ? undefined : rules.get(recurringRuleId)
+        if (rule && occurrenceDate !== null) rule.skippedDates = [...rule.skippedDates, occurrenceDate].sort()
+      }
+      state.transactions = state.transactions.filter((t) => t.deletedAt === null)
+      await save(state)
     },
 
     /**

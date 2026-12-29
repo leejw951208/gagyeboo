@@ -377,6 +377,7 @@ describe('옛 기록 가져오기', () => {
     anchorDate: '2026-09-25',
     endMonth: null,
     monthEnd: false,
+    skippedDates: [],
     values: [
       {
         from: '2026-09-25',

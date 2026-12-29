@@ -40,12 +40,22 @@ export interface CategoryReferences {
   rules: number
 }
 
+/** 사람을 완전히 지우기 전에 보여 줄, 그 사람 몫의 데이터 수 */
+export interface PersonReferences {
+  /** 살아 있는 내역 수 */
+  transactions: number
+  /** 휴지통에 있는 내역 수 */
+  trashed: number
+  /** 이력 어디에든 그 사람 몫이 있는 반복 항목 수 */
+  rules: number
+}
+
 /** 분류에서 고칠 수 있는 것. 유형과 순서는 바꾸지 않는다. 아이콘·색은 null로 기본 모양으로 되돌리고, 한도는 null로 지운다 */
 export type CategoryPatch = Partial<
   Pick<Category, 'name' | 'excludeFromTotal' | 'icon' | 'color' | 'monthlyLimit'>
 >
 
-/** 누구 몫을 나눌 때 고르는 사람. 지우지 않고 목록에서 빼기만 한다 */
+/** 누구 몫을 나눌 때 고르는 사람. 목록에서 빼거나(기록은 그대로), 기록을 다른 몫으로 옮기고 완전히 지운다 */
 export interface Person {
   id: string
   name: string
@@ -168,6 +178,8 @@ export interface RecurringRule {
   monthEnd: boolean
   /** from 오름차순. 첫 원소의 from은 anchorDate */
   values: RuleValues[]
+  /** 휴지통 비우기로 내역을 실제로 지운 회차. 휴지통 회차처럼 다시 만들지 않는다 */
+  skippedDates: IsoDate[]
   createdAt: string
   updatedAt: string
 }

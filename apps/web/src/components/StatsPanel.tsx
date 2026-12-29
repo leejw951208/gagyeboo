@@ -37,12 +37,12 @@ function FixedVariableSplit({ entries, categories, ruleIds }: Omit<Props, 'month
       <p className="split-figures">
         <span className="nowrap">
           <span className="split-key" data-kind="fixed" aria-hidden="true" />
-          고정 <span className="amount">{formatWon(fixed)}</span>
+          고정비 <span className="amount">{formatWon(fixed)}</span>
         </span>{' '}
         ·{' '}
         <span className="nowrap">
           <span className="split-key" data-kind="variable" aria-hidden="true" />
-          변동 <span className="amount">{formatWon(variable)}</span>
+          변동비 <span className="amount">{formatWon(variable)}</span>
         </span>
       </p>
       {/* 지출이 없으면 나눌 몫이 없어 막대를 두지 않는다 */}
@@ -54,12 +54,12 @@ function FixedVariableSplit({ entries, categories, ruleIds }: Omit<Props, 'month
               <span className="split-part" data-kind="variable" style={{ flexGrow: variable }} />
             )}
           </div>
-          <span className="split-pct">고정 비율 {percent(fixed / total)}</span>
+          <span className="split-pct">고정비 비율 {percent(fixed / total)}</span>
         </div>
       )}
       {plannedFixed > 0 && (
         <p className="split-planned">
-          예정 고정 지출 <span className="amount">{formatWon(plannedFixed)}</span>
+          예정 고정비 <span className="amount">{formatWon(plannedFixed)}</span>
         </p>
       )}
     </div>
@@ -114,7 +114,7 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
     <div className="stats">
       <section className="stats-block" aria-labelledby="h-stats-categories">
         <h3 id="h-stats-categories" className="stats-title">
-          분류별 지출
+          카테고리별 지출
         </h3>
         <CategoryBreakdown month={month} transactions={recorded} categories={categories} />
       </section>
@@ -130,10 +130,10 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
       <section className="stats-block" aria-labelledby="h-stats-split">
         <div className="stats-title-row">
           <h3 id="h-stats-split" className="stats-title">
-            고정·변동 지출
+            고정비·변동비
           </h3>
-          <HelpTip label="고정·변동 지출 설명">
-            공용 몫 반복 지출이 고정, 그 밖의 지출이 변동이에요. 진우·이서 몫 반복 지출은 변동이고, 합계에서 빠지는
+          <HelpTip label="고정비·변동비 설명">
+            공용 몫 자동 기록 지출이 고정비, 그 밖의 지출이 변동비예요. 진우·이서 몫 자동 기록 지출은 변동비이고, 합계에 넣지 않는
             지출은 세지 않아요.
           </HelpTip>
         </div>

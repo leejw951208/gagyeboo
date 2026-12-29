@@ -313,7 +313,7 @@ describe('옛 기록 가져오기 API', () => {
     const local = oldLedger()
     local.categories.find((c) => c.type === 'income')!.monthlyLimit = 100_000
     const res = await http().post('/api/import').send(local).expect(400)
-    expect(res.body).toEqual({ message: '옮길 수 없는 기록이 있어요. 수입 분류에는 한도를 둘 수 없어요.' })
+    expect(res.body).toEqual({ message: '옮길 수 없는 기록이 있어요. 수입 카테고리에는 한도를 둘 수 없어요.' })
     expect(await categories()).toEqual(before)
   })
 

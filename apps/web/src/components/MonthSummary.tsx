@@ -10,7 +10,7 @@ interface Props {
   planned: Totals
   /** 지출 합계에서 뺀 분류 이름(금액이 큰 순서) */
   excludedNames: readonly string[]
-  /** 사람별 지출(진우 · 이서 · 공용, lib/ownerTotals). 그달 지출이 없으면 null(보이지 않는다) */
+  /** 사람별 지출(공용 · 진우 · 이서, lib/ownerTotals). 그달 지출이 없으면 null(보이지 않는다) */
   ownerTotals: readonly OwnerTotal[] | null
 }
 
@@ -51,7 +51,7 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
         {withPlanned !== null && (
           // 지금까지 쓴 지출 + 날짜가 오기 전의 예정 지출. 남은 돈 계산에는 넣지 않아 지출 아래 옅은 줄로 둔다
           <div className="sum-row sum-sub">
-            <dt>예정 포함 지출</dt>
+            <dt>이달 예상 지출</dt>
             <dd className="amount">{formatWon(withPlanned)}</dd>
           </div>
         )}
@@ -77,7 +77,7 @@ export function MonthSummary({ totals, previous, planned, excludedNames, ownerTo
         {previous && <p>{comparison(totals.expense, previous.expense)}</p>}
         {totals.excludedExpense > 0 && (
           <p>
-            지출 합계에서 뺀 기록 {formatWon(totals.excludedExpense)}
+            합계에 넣지 않은 기록 {formatWon(totals.excludedExpense)}
             {excludedNames.length > 0 && ` (${excludedNames.join(', ')})`}
           </p>
         )}

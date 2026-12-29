@@ -215,7 +215,7 @@ export function useEndRule() {
   return useLedgerMutation((ruleId: string) => ledger.endRule(ruleId, todayKST()))
 }
 
-/** 반복 내역에서 '반복 끄기': 그 회차까지 남기고 끝낸다 */
+/** 반복 내역에서 '자동 기록 끄기': 그 회차까지 남기고 끝낸다 */
 export function useEndRuleAfter() {
   return useLedgerMutation(({ ruleId, occurrenceDate }: { ruleId: string; occurrenceDate: IsoDate }) =>
     ledger.endRuleAfter(ruleId, occurrenceDate, todayKST()),

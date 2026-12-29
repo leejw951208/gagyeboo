@@ -8,7 +8,7 @@ import type { Category, Transaction } from './types.js'
 /** 한도 금액이 틀렸을 때. 분류 고치기 검증(../categories.ts)과 장부 코어가 같은 문구를 쓴다 */
 export const CATEGORY_LIMIT_ERROR = '한도는 1원 이상 정수로 입력하세요.'
 /** 수입 분류에 한도를 두려 할 때 */
-export const INCOME_LIMIT_ERROR = '수입 분류에는 한도를 둘 수 없어요.'
+export const INCOME_LIMIT_ERROR = '수입 카테고리에는 한도를 둘 수 없어요.'
 
 export interface LimitStatus {
   /** 월 한도(원) */

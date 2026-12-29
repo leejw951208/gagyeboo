@@ -60,7 +60,7 @@ export interface TransactionInput {
    */
   merchant?: string | null
   /**
-   * 누구 몫(진우·이서·공용, owner.ts). 새로 만들 때 빠지면 공용,
+   * 누구 몫(공용·진우·이서, owner.ts). 새로 만들 때 빠지면 공용,
    * 고칠 때 빠지면 그대로 둔다(몫 칸이 없는 예전 화면). 반복 항목 내용에도 들어간다
    */
   owner?: Owner

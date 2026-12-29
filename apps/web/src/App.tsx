@@ -258,23 +258,23 @@ export default function App() {
         />
         <div className="sidebar-foot">
           <button type="button" className="text-button" onClick={() => setManaging(true)}>
-            분류 관리
+            카테고리
           </button>
           <button
             type="button"
             className="text-button"
             onClick={() => setManagingRecurring(true)}
           >
-            반복 항목
+            자동 기록
           </button>
-          {/* 그 달에 분배가 없으면 누를 수 없다. 시작은 분배 칸의 '분배 시작'에서 한다 */}
+          {/* 그 달에 분배가 없으면 누를 수 없다. 시작은 분배 칸의 '예산 시작하기'에서 한다 */}
           <button
             type="button"
             className="text-button"
             disabled={!monthAllocation}
             onClick={() => setAllocating(true)}
           >
-            분배 설정
+            예산 정하기
           </button>
           <button type="button" className="text-button" onClick={() => setShowingTrash(true)}>
             휴지통
@@ -285,7 +285,7 @@ export default function App() {
             disabled={txs.length === 0}
             onClick={() => downloadCsv(month, txs, categories.byId)}
           >
-            이 달 내역 CSV로 받기
+            엑셀용 파일 받기
           </button>
           {loadError && (
             <p className="notice" role="alert">
@@ -305,7 +305,7 @@ export default function App() {
             aria-pressed={panel === 'allocation'}
             onClick={() => switchPanel('allocation')}
           >
-            분배
+            예산
           </button>
           <button
             type="button"
@@ -427,7 +427,7 @@ export default function App() {
           )}
         </section>
 
-        {/* 넓은 화면에서는 오른쪽 열 맨 위 '분배 | 통계'로 둘 중 하나를 본다(좁은 화면은 위의 탭을 쓴다) */}
+        {/* 넓은 화면에서는 오른쪽 열 맨 위 '예산 | 통계'로 둘 중 하나를 본다(좁은 화면은 위의 탭을 쓴다) */}
         <div className="side-panels">
           <div className="side-switch" role="group" aria-label="오른쪽 칸">
             <button
@@ -435,7 +435,7 @@ export default function App() {
               aria-pressed={sidePanel === 'allocation'}
               onClick={() => switchSidePanel('allocation')}
             >
-              분배
+              예산
             </button>
             <button
               type="button"
@@ -452,7 +452,7 @@ export default function App() {
             aria-labelledby="h-allocation"
           >
             <h2 id="h-allocation" className="panel-title">
-              분배
+              예산
             </h2>
             <AllocationPanel
               month={month}

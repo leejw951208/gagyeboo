@@ -228,7 +228,7 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
             />
           </label>
           <label className="field field-wide">
-            <span className="field-label">분류</span>
+            <span className="field-label">카테고리</span>
             <select
               id={fieldId('category')}
               className="draft-select"
@@ -236,7 +236,7 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
               value={card.categoryId ?? ''}
               onChange={(e) => update(card.key, { categoryId: e.target.value === '' ? null : e.target.value })}
             >
-              <option value="">분류를 고르세요</option>
+              <option value="">카테고리를 고르세요</option>
               {choicesOf[card.type].map((category) => {
                 const icon = categoryStyle(category).icon
                 return (

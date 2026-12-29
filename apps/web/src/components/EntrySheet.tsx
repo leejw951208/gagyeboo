@@ -88,7 +88,7 @@ const NEEDS_SERVER = '서버에 한 번 연결된 뒤에 쓸 수 있어요.'
 /** 연결 오류로 새 내역을 보낼 줄에 넣고 시트를 닫을 때 안내 */
 export const QUEUED_NOTICE = '연결되면 보낼게요.'
 /** 반복 등록은 보낼 줄에 넣지 않는다 */
-const RECURRING_OFFLINE = '반복 등록은 연결된 뒤에 할 수 있어요.'
+const RECURRING_OFFLINE = '자동 기록 등록은 연결된 뒤에 할 수 있어요.'
 /** 고친 보내기 전 내역을 기기 저장소에 다시 넣지 못했을 때 */
 const REQUEUE_FAILED = '이 기기에 저장하지 못했어요. 다시 해 주세요.'
 
@@ -248,7 +248,7 @@ export function EntrySheet({
   const deletesFromHere = occurrence !== null && !outsideSeries
   // 반복이 아닌 내역(반복 항목이 지워져 연결만 남은 내역 포함). 고치면서 반복으로 바꿀 수 있다
   const plainEntry = entry !== null && occurrence === null && !missingSeries
-  // '반복 끄기'로 끊을 회차: 이 회차와 오늘 중 늦은 날 다음 회차. 없으면 이미 끝난 반복이라 버튼을 두지 않는다
+  // '자동 기록 끄기'로 끊을 회차: 이 회차와 오늘 중 늦은 날 다음 회차. 없으면 이미 끝난 반복이라 버튼을 두지 않는다
   const stopFrom = occurrence
     ? firstOccurrenceAfter(
         patternOf(occurrence.rule),
@@ -534,7 +534,7 @@ export function EntrySheet({
     const input = readInput()
     if (!input) return
     if (input.date !== draft.date) {
-      setError('반복 날짜는 바꿀 수 없어요. 이 내역만 저장하거나, 이 회차부터 지우고 새로 등록하세요.')
+      setError('자동 기록 날짜는 바꿀 수 없어요. 이 내역만 저장하거나, 이 회차부터 지우고 새로 등록하세요.')
       return
     }
     // 가맹점은 반복 항목 내용에 두지 않는다(이 회차의 가맹점은 '이 내역만 저장'으로 고친다)
@@ -582,7 +582,7 @@ export function EntrySheet({
     )
   }
 
-  /** '반복 끄기': 한 번 누르면 안내, 한 번 더 누르면 이 회차까지 남기고 끝낸다 */
+  /** '자동 기록 끄기': 한 번 누르면 안내, 한 번 더 누르면 이 회차까지 남기고 끝낸다 */
   function stopRecurring() {
     if (!occurrence) return
     if (!confirmingStop) {
@@ -599,25 +599,25 @@ export function EntrySheet({
   function stopWarning(): string | null {
     if (!occurrence || !stopFrom || !confirmingStop) return null
     const end = endMonthBefore(patternOf(occurrence.rule), stopFrom)
-    const until = end ? `반복이 ${withRo(periodLabel(occurrence.rule.frequency, end))} 끝나요` : '반복이 끝나요'
+    const until = end ? `자동 기록이 ${withRo(periodLabel(occurrence.rule.frequency, end))} 끝나요` : '자동 기록이 끝나요'
     const head =
       occurrence.date > today
         ? `이 내역까지만 남기고 ${until}.`
-        : `앞으로의 반복 내역이 없어지고 ${until}.`
+        : `앞으로의 자동 기록 내역이 없어지고 ${until}.`
     return `${head} 이미 기록된 내역은 그대로 남아요.`
   }
 
   /** 반복 회차를 지우기 전 안내. 그 회차부터 이후가 모두 지워진다 */
   function deleteWarning(): string | null {
     if (ruleTarget && confirmingDelete) {
-      return '앞으로의 반복 내역이 모두 삭제되고 반복이 끝나요. 이미 기록된 내역은 남아요.'
+      return '앞으로의 자동 기록 내역이 모두 삭제되고 자동 기록이 끝나요. 이미 기록된 내역은 남아요.'
     }
     if (!occurrence || !confirmingDelete || !preview.data) return null
     const { first, endMonth: cutEnd, recordedCount } = preview.data
     const head =
       first || cutEnd === null
-        ? '이 반복의 내역이 모두 삭제되고 반복 항목도 없어져요.'
-        : `이 내역부터 이후 반복 내역이 모두 삭제되고, 반복은 ${withRo(periodLabel(occurrence.rule.frequency, cutEnd))} 끝나요.`
+        ? '이 자동 기록의 내역이 모두 삭제되고 자동 기록도 없어져요.'
+        : `이 내역부터 이후 자동 기록 내역이 모두 삭제되고, 자동 기록은 ${withRo(periodLabel(occurrence.rule.frequency, cutEnd))} 끝나요.`
     return recordedCount > 0 ? `${head} 기록된 내역 ${recordedCount}건도 함께 삭제돼요.` : head
   }
 
@@ -658,9 +658,9 @@ export function EntrySheet({
         <header className="sheet-head">
           <h2 id={`${ids}-title`}>
             {ruleTarget
-              ? '반복 항목 고치기'
+              ? '자동 기록 고치기'
               : occurrence
-                ? '반복 내역 고치기'
+                ? '자동 기록 내역 고치기'
                 : entry
                   ? '내역 고치기'
                   : pendingItem
@@ -690,7 +690,7 @@ export function EntrySheet({
         {seriesPattern && (
           <div className="recurring-info">
             <p>
-              반복 · {scheduleLabel(seriesPattern)} · {monthLabel(monthOf(seriesPattern.anchorDate))}부터
+              자동 기록 · {scheduleLabel(seriesPattern)} · {monthLabel(monthOf(seriesPattern.anchorDate))}부터
               {seriesEnd && ` · ${seriesEnd}`}
             </p>
             {occurrence && stopFrom && (
@@ -700,7 +700,7 @@ export function EntrySheet({
                 onClick={stopRecurring}
                 disabled={busy}
               >
-                {confirmingStop ? '한 번 더 누르면 반복 끄기' : '반복 끄기'}
+                {confirmingStop ? '한 번 더 누르면 자동 기록 끄기' : '자동 기록 끄기'}
               </button>
             )}
           </div>
@@ -776,7 +776,7 @@ export function EntrySheet({
         </div>
 
         <fieldset className="chips">
-          <legend className="field-label">분류</legend>
+          <legend className="field-label">카테고리</legend>
           {needsServer && (
             <p className="inline-error chips-unavailable" role="alert">
               {NEEDS_SERVER}
@@ -811,7 +811,7 @@ export function EntrySheet({
             aria-expanded={adding}
             onClick={() => toggleAdding(!adding)}
           >
-            + 새 분류
+            + 새 카테고리
           </button>
         </fieldset>
         {adding && (
@@ -820,7 +820,7 @@ export function EntrySheet({
               <input
                 ref={newNameRef}
                 form={newCategoryFormId}
-                aria-label="새 분류 이름"
+                aria-label="새 카테고리 이름"
                 maxLength={CATEGORY_NAME_MAX}
                 placeholder="예: 커피"
                 enterKeyHint="done"
@@ -840,7 +840,7 @@ export function EntrySheet({
               </button>
             </div>
             <p className="category-add-hint">
-              {type === 'expense' ? '지출' : '수입'} 분류로 추가돼요
+              {type === 'expense' ? '지출' : '수입'} 카테고리로 추가돼요
             </p>
             <p className="inline-error" role="alert">
               {addError}
@@ -952,14 +952,14 @@ export function EntrySheet({
               이 회차만 건너뛰기
             </button>
             <p className="skip-occurrence-note">
-              반복은 그대로 이어지고, 건너뛴 회차는 휴지통에서 되살릴 수 있어요.
+              자동 기록은 그대로 이어지고, 건너뛴 회차는 휴지통에서 되살릴 수 있어요.
             </p>
           </div>
         )}
 
         {missingSeries ? (
           <p className="delete-warning" role="alert">
-            이 반복 항목을 찾을 수 없어요. 닫았다가 다시 열어 주세요.
+            이 자동 기록을 찾을 수 없어요. 닫았다가 다시 열어 주세요.
           </p>
         ) : ruleTarget ? (
           <footer className="sheet-actions">
@@ -969,7 +969,7 @@ export function EntrySheet({
               onClick={deleteTx}
               disabled={busy}
             >
-              {confirmingDelete ? '한 번 더 누르면 끝내기' : '반복 끝내기'}
+              {confirmingDelete ? '한 번 더 누르면 끝내기' : '자동 기록 끝내기'}
             </button>
             <button type="submit" className="primary-button" disabled={busy}>
               저장
@@ -1012,7 +1012,7 @@ export function EntrySheet({
             )}
             <button type="submit" className="primary-button" disabled={busy}>
               {recurring
-                ? '반복 등록'
+                ? '자동 기록 등록'
                 : entry
                   ? '고친 내용 저장'
                   : pendingItem

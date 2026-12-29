@@ -1,6 +1,6 @@
 import { categoryStyle, type Category } from '@gagyeboo/shared/ledger'
 
-/** 분류를 찾지 못했을 때(이름도 '분류 없음'으로 보인다) 그릴 모양 */
+/** 분류를 찾지 못했을 때(이름도 '카테고리 없음'으로 보인다) 그릴 모양 */
 const MISSING = { type: 'expense', name: '?', icon: null, color: null } as const
 
 interface Props {

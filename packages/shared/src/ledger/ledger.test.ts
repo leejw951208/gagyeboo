@@ -134,13 +134,13 @@ describe('moveTotalWarning', () => {
       '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요.',
     )
     expect(moveTotalWarning(saving, etc, { transactions: 0, rules: 1 })).toBe(
-      '옮긴 반복 항목은 앞으로 지출 합계에 더해져요.',
+      '옮긴 자동 기록은 앞으로 지출 합계에 더해져요.',
     )
     expect(moveTotalWarning(saving, etc, { transactions: 2, rules: 1 })).toBe(
-      '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요. 반복 항목도 앞으로 지출 합계에 더해져요.',
+      '옮긴 내역이 지출 합계에 더해져서 지난 달 지출 합계가 늘어나요. 자동 기록도 앞으로 지출 합계에 더해져요.',
     )
     expect(moveTotalWarning(etc, saving, { transactions: 0, rules: 1 })).toBe(
-      '옮긴 반복 항목은 앞으로 지출 합계에서 빠져요.',
+      '옮긴 자동 기록은 앞으로 지출 합계에서 빠져요.',
     )
   })
 })

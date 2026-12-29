@@ -1,6 +1,6 @@
 import { formatWon, type CategoryMap, type IsoDate } from '@gagyeboo/shared/ledger'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useRestoreTransactions, useTrash } from '../data/queries'
+import { useEmptyTrash, useRestoreTransactions, useTrash } from '../data/queries'
 import { amountKind } from '../lib/amountKind'
 import { fromLiveRule } from '../lib/occurrence'
 import { CategoryBadge } from './CategoryBadge'
@@ -21,14 +21,16 @@ function dateLabel(date: IsoDate, today: IsoDate): string {
 }
 
 /**
- * 휴지통: 지운 내역을 지운 시각이 늦은 순서로 보여 주고, 줄마다 되살린다.
- * 휴지통 비우기(실제 삭제)는 두지 않는다. 휴지통에 있는 반복 회차는 다시 만들지 않는다는 표시이기도 하다
+ * 휴지통: 지운 내역을 지운 시각이 늦은 순서로 보여 주고, 줄마다 되살리거나 한 번에 비운다(실제 삭제).
+ * 비워도 자동 기록이 그 회차를 다시 만들지는 않는다(장부 코어의 emptyTrash)
  */
 export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const ids = useId()
   const trash = useTrash()
   const restore = useRestoreTransactions()
+  const empty = useEmptyTrash()
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -61,6 +63,38 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
           (items.length === 0 ? (
             <p className="trash-empty">휴지통이 비어 있어요.</p>
           ) : (
+            <>
+            {confirming ? (
+              <div className="category-delete trash-confirm">
+                <p className="category-delete-question">휴지통의 내역 {items.length}건을 완전히 삭제할까요?</p>
+                <p className="category-delete-warning">삭제하면 되돌릴 수 없어요.</p>
+                <div className="category-delete-actions">
+                  <button
+                    type="button"
+                    className="category-delete-confirm"
+                    disabled={empty.isPending}
+                    onClick={() =>
+                      empty.mutate(undefined, {
+                        onSuccess: () => {
+                          setError(null)
+                          setConfirming(false)
+                        },
+                        onError: (err) => setError(err.message),
+                      })
+                    }
+                  >
+                    모두 삭제
+                  </button>
+                  <button type="button" className="category-action" onClick={() => setConfirming(false)}>
+                    취소
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="category-action category-action-danger trash-empty-open" onClick={() => setConfirming(true)}>
+                휴지통 비우기
+              </button>
+            )}
             <ul className="trash-list">
               {items.map((tx) => {
                 const kind = amountKind(tx, categories)
@@ -101,6 +135,7 @@ export function TrashSheet({ categories, ruleIds, today, onClose }: Props) {
                 )
               })}
             </ul>
+            </>
           ))}
 
         <p className="form-error" role="alert">

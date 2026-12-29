@@ -2804,6 +2804,21 @@ h3 {
   color: var(--accent);
 }
 
+.category-action-danger {
+  color: var(--danger);
+}
+
+.people-hide {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* 분류 삭제 확인·아이콘 고르기·월 한도: 그 줄 아래로 한 줄 전체 */
 .category-delete,
 .category-style,
@@ -3933,6 +3948,10 @@ h3 {
   padding: 24px 4px;
   color: var(--ink-soft);
   text-align: center;
+}
+
+.trash-empty-open {
+  justify-self: end;
 }
 
 .trash-list {

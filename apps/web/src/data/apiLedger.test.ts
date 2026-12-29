@@ -65,6 +65,7 @@ type Case = [name: string, call: (l: ApiLedger) => Promise<unknown>, method: str
 const reads: Case[] = [
   ['분류 목록', (l) => l.listCategories(), 'GET', '/api/categories'],
   ['사람 목록', (l) => l.listPeople(), 'GET', '/api/people'],
+  ['사람 몫의 데이터 수', (l) => l.personReferences('p 1'), 'GET', '/api/people/p%201/references'],
   ['분류를 쓰는 데이터 수', (l) => l.categoryReferences('c 1'), 'GET', '/api/categories/c%201/references'],
   ['그 달 내역(오늘은 보내지 않음)', (l) => l.listMonthEntries('2026-11', today), 'GET', '/api/entries?month=2026-11'],
   ['분류 사용 횟수', (l) => l.categoryUsage(), 'GET', '/api/category-usage'],
@@ -186,6 +187,9 @@ const writes: Case[] = [
 ]
 
 const noContent: Case[] = [
+  ['사람 완전히 지우기(옮길 몫)', (l) => l.deletePerson('p-1', 'shared'), 'DELETE', '/api/people/p-1?moveTo=shared'],
+  ['사람 완전히 지우기(기록 없음)', (l) => l.deletePerson('p-1', null), 'DELETE', '/api/people/p-1'],
+  ['휴지통 비우기', (l) => l.emptyTrash(), 'DELETE', '/api/transactions/trash'],
   ['내역 지우기', (l) => l.deleteTransaction('t-1'), 'DELETE', '/api/transactions/t-1'],
   [
     '여러 건 지우기',

@@ -71,6 +71,13 @@
       "when": 1798520875832,
       "tag": "0009_people_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798522156873,
+      "tag": "0010_rule_skipped_dates",
+      "breakpoints": true
     }
   ]
 }

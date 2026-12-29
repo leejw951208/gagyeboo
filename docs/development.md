@@ -89,11 +89,11 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 |---|---|
 | 상태 | `GET /api/health` |
 | 카테고리 | `GET·POST /api/categories`, `PATCH·DELETE /api/categories/:id`, `GET /api/categories/:id/references` |
-| 사람 | `GET·POST /api/people`, `PATCH /api/people/:id`(`{ name?, hidden? }`. `hidden: true`는 목록에서 빼기, `false`는 다시 추가. 지우기는 없음) |
+| 사람 | `GET·POST /api/people`, `PATCH /api/people/:id`(`{ name?, hidden? }`. `hidden: true`는 목록에서 빼기, `false`는 다시 추가), `GET /api/people/:id/references`(그 사람 몫의 내역·휴지통 내역·자동 기록 수), `DELETE /api/people/:id?moveTo=`(완전히 지우기. 기록이 있으면 `shared`나 다른 사람 id로 옮긴 뒤 지우고, `moveTo`가 없으면 400) |
 | 내역 조회 | `GET /api/entries?month=YYYY-MM`(그 달 내역과 예정 자동 기록 회차), `GET /api/category-usage`, `GET /api/payment-methods` |
 | 거래 | `POST /api/transactions`(본문에 화면이 정한 `id`(uuid)를 넣을 수 있다. 그 id의 내역이 이미 있으면(휴지통 포함) 아무것도 바꾸지 않고 그 내역을 201로 준다. 모양이 틀리면 400), `PATCH·DELETE /api/transactions/:id`(고치기 본문에 `merchant`가 없으면 가맹점은 그대로, `null`이면 지움), `POST /api/transactions/:id/recurring`(일반 내역을 자동 기록으로, 본문은 자동 기록 만들기와 같음) |
 | 검색 | `GET /api/transactions/search?q=검색어`(모든 달의 살아 있는 내역 중 가맹점·메모·카테고리·결제수단 이름에 검색어가 든 것, 숫자면 같은 금액도. `{ items, total }`로 거래일이 늦은 순서 최대 200건과 전체 건수. 검색어는 앞뒤 공백을 뺀 1~50자) |
-| 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404) |
+| 휴지통 | `GET /api/transactions/trash`(지운 내역, 지운 시각이 늦은 순서), `POST /api/transactions/delete`(여러 건 지우기), `POST /api/transactions/restore`(되살리기). 두 POST의 본문은 `{ ids }`(1~500개, 없는 id가 하나라도 있으면 아무것도 바꾸지 않고 404), `DELETE /api/transactions/trash`(휴지통 비우기. 실제로 지워 되돌릴 수 없음) |
 | 문자 붙여넣기 | `POST /api/transactions/lookup`(본문 `{ items }` 1~50건, 초안마다 해석 결과 `{ type, amount, date, merchant, cancel }`만 받는다. 읽기만 해서 200이고 변경 알림을 보내지 않는다. 초안 순서대로 `{ suggestedCategoryId, duplicates, original }`), `POST /api/transactions/apply`(본문 `{ create, trash, reduce }`로 새 내역 만들기·원래 내역 휴지통·금액 줄이기를 한 트랜잭션으로, 201로 만든 내역. 하나라도 틀리면 아무것도 바꾸지 않음) |
 | 자동 기록 | `GET·POST /api/recurring-rules`, `PATCH·DELETE /api/recurring-rules/:id`, `POST /api/recurring-rules/:id/end` |
 | 자동 기록 회차 | `PUT /api/recurring-rules/:id/occurrences/:date`('이 내역만'), `PUT /api/recurring-rules/:id/from/:date`('이후 모두'), `DELETE /api/recurring-rules/:id/occurrences/:date`(그 회차부터 끝냄), `POST /api/recurring-rules/:id/occurrences/:date/end`(그 회차까지 남기고 끝냄), `POST .../occurrences/:date/skip`(그 회차만 건너뜀: 휴지통으로 보내고 자동 기록은 이어 감, 200으로 건너뛴 내역), `GET .../occurrences/:date/delete-preview`(지우기 전 안내) |
@@ -111,7 +111,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 날짜(기본 오늘, 한국 시간), 결제수단 라벨(선택), 메모(선택)
 - 내역 고치기, 삭제(휴지통 방식으로 `deletedAt`만 기록)
 - 여러 건 지우기: 목록 보기의 '선택'으로 여러 건을 골라 한 번에 휴지통으로, 지운 뒤 6초 동안 '되돌리기'
-- 휴지통: 메뉴(PC는 왼쪽, 휴대폰은 오른쪽 위 버튼)의 '휴지통'에서 지운 내역을 보고 줄마다 되살리기(휴지통 비우기는 없음)
+- 휴지통: 메뉴(PC는 왼쪽, 휴대폰은 오른쪽 위 버튼)의 '휴지통'에서 지운 내역을 보고 줄마다 되살리거나 한 번에 비우기(실제 삭제)
 - 월별 내역: 날짜·카테고리·적요·금액 칸이 있는 장부 한 표에 일별·월 합계 표시, 지난달·다음 달 이동
 - 필터: 내역 위 '필터'로 보는 달의 내역을 유형·카테고리·결제수단·자동 기록만으로 거름(목록·달력 모두, 달을 바꿔도 유지, 앱을 다시 열면 풀림)
 - 검색: 내역 위 돋보기로 모든 달의 가맹점·메모·카테고리·결제수단·금액을 찾아 달별로 보고, 누르면 바로 고치기
@@ -124,7 +124,7 @@ pnpm dev:api                       # API 서버 → http://localhost:3000/api/he
 - 카테고리 표시 글자·색: 카테고리 줄의 도장을 눌러 이름의 글자와 색을 고르면 바로 저장('기본 모양으로'로 되돌림). 내역 목록·달력·휴지통·자동 기록·카테고리별 지출에 도장으로 보이고, 색은 통계 막대에 씀
 - 카테고리별 월 한도: 카테고리에서 지출 카테고리를 고칠 때(연필) 월 한도를 두면, 카테고리별 지출에 한도 대비 남은 금액이 보이고 80% 이상이면 주황, 넘으면 빨강
 - 달력 보기: 내역 위 달력 버튼으로 전환, 일별 합계(줄인 금액), 날짜를 누르면 그날 내역과 바로 기록
-- 사람: 메뉴의 '사람'에서 추가·이름 바꾸기·목록에서 빼기(지난 기록은 그대로 남음)
+- 사람: 메뉴의 '사람'에서 추가·이름 바꾸기·목록에서 빼기(지난 기록은 그대로 남음)·완전히 삭제(기록을 다른 몫으로 옮김)
 - 예산: 수입을 공용·사람·고정비·저축·투자 줄로 나눠 예산을 정하고, 내역의 누구 몫으로 이번 달 예산 대비 실제를 봄(공용 몫 자동 기록 지출은 고정비 줄로, 저축·투자 같은 합계에 안 넣는 카테고리는 누구 몫이든 저축·투자 줄로, 달마다 따로 저장)
 - 하루에 써도 되는 금액: 예산 정하기에서 '하루 금액 보기'를 켠 줄(공용·사람, 시작할 때는 공용)에 이번 달 남은 돈 ÷ 오늘 포함 남은 날 수를 보여 줌(남은 예정 자동 기록 지출은 미리 뺌)
 - 오프라인 입력: 서버(집 맥)에 닿지 못할 때 적은 새 내역(일반 지출·수입)은 이 기기에 두었다가('연결되면 보낼게요.') 연결되면 보냄. 그동안 그 날짜의 목록·달력에 '보내기 전'으로 보이고 합계에는 들어가지 않음. 내역 칸 위 '아직 보내지 않은 내역 N건 · 지금 보내기', 서버가 거절하면 그 문구와 함께 지우기·고쳐서 다시 보내기. 고치기·지우기·자동 기록 등록은 연결된 뒤에

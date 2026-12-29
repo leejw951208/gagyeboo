@@ -1,4 +1,4 @@
-import { boolean, date, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, date, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { DEFAULT_OWNER } from '../../ledger/owner.js'
 import { categories, transactionType } from './categories.js'
 
@@ -16,6 +16,8 @@ export const recurringRules = pgTable('recurring_rules', {
   anchorDate: date('anchor_date', { mode: 'string' }).notNull(),
   endMonth: text('end_month'),
   monthEnd: boolean('month_end').notNull().default(false),
+  /** 휴지통 비우기로 내역을 실제로 지운 회차 날짜(`YYYY-MM-DD`). 다시 만들지 않는다 */
+  skippedDates: jsonb('skipped_dates').$type<string[]>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 })

@@ -20,6 +20,7 @@ const rule = (endMonth: string | null): RecurringRule => ({
       excludeFromTotal: false,
     },
   ],
+  skippedDates: [],
   createdAt: '',
   updatedAt: '',
 })

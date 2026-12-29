@@ -107,6 +107,10 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
     createPerson: (input) => call('POST', '/people', input),
     updatePerson: (id, patch) => call('PATCH', `/people/${seg(id)}`, patch),
 
+    personReferences: (id) => get(`/people/${seg(id)}/references`),
+    deletePerson: (id, moveTo) =>
+      call('DELETE', `/people/${seg(id)}${moveTo === null ? '' : `?${new URLSearchParams({ moveTo })}`}`),
+
     allocationFor: (month) => get(`/allocations/${seg(month)}`),
     startAllocation: () => call('POST', '/allocations/start'),
     saveAllocation: (month, lines) => call('PUT', `/allocations/${seg(month)}`, { lines }),
@@ -146,6 +150,7 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
     searchEntries: (query) => get(`/transactions/search?${new URLSearchParams({ q: query })}`),
     listTrash: () => get('/transactions/trash'),
     deleteTransactions: (ids) => call('POST', '/transactions/delete', { ids }),
+    emptyTrash: () => call('DELETE', '/transactions/trash'),
     restoreTransactions: (ids) => call('POST', '/transactions/restore', { ids }),
     // 붙여넣기: 문자 원문은 보내지 않고 화면이 해석한 결과(유형·금액·날짜·가맹점·취소 여부)만 보낸다
     lookupDrafts: (items) => call('POST', '/transactions/lookup', { items }),

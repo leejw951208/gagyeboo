@@ -3,8 +3,8 @@ import { CATEGORY_LIMIT_ERROR, INCOME_LIMIT_ERROR } from './categoryLimit.js'
 import {
   CATEGORY_COLOR_ERROR,
   CATEGORY_ICON_ERROR,
+  categoryLetters,
   isCategoryColor,
-  isCategoryIcon,
   type CategoryColor,
 } from './categoryStyle.js'
 import {
@@ -245,9 +245,9 @@ function checkEndMonth(frequency: Frequency, anchorDate: IsoDate, endMonth: Year
   }
 }
 
-/** 분류 아이콘: 목록(CATEGORY_ICONS) 안의 것이나 null(기본 모양) */
-function checkIcon(icon: string | null): string | null {
-  if (icon !== null && !isCategoryIcon(icon)) throw new LedgerError(CATEGORY_ICON_ERROR)
+/** 분류 표시 글자: 그 이름에 있는 글자나 null(기본 글자) */
+function checkIcon(icon: string | null, name: string): string | null {
+  if (icon !== null && !categoryLetters(name).includes(icon)) throw new LedgerError(CATEGORY_ICON_ERROR)
   return icon
 }
 
@@ -650,8 +650,8 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
         name: validateCategoryName(state, c.type, c.name),
         sortOrder: c.sortOrder,
         excludeFromTotal: c.type === 'expense' && c.excludeFromTotal === true,
-        // 아이콘·색이 생기기 전의 장부에는 칸이 없다(= 기본 모양)
-        icon: checkIcon(c.icon ?? null),
+        // 옛 장부에서 고른 이모지처럼 이름에 없는 글자는 기본 글자(null)로 받는다. 칸이 없던 장부도 같다
+        icon: c.icon && categoryLetters(c.name).includes(c.icon) ? c.icon : null,
         color: checkColor(c.color ?? null),
         // 한도가 생기기 전의 장부에는 칸이 없다(= 한도 없음)
         monthlyLimit: checkLimit(c.type, c.monthlyLimit ?? null),
@@ -753,7 +753,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       if (patch.excludeFromTotal !== undefined) {
         next.excludeFromTotal = current.type === 'expense' && patch.excludeFromTotal
       }
-      if (patch.icon !== undefined) next.icon = checkIcon(patch.icon)
+      if (patch.icon !== undefined) next.icon = checkIcon(patch.icon, next.name)
       if (patch.color !== undefined) next.color = checkColor(patch.color)
       if (patch.monthlyLimit !== undefined) {
         next.monthlyLimit = checkLimit(current.type, patch.monthlyLimit)

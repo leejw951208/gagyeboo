@@ -22,7 +22,7 @@ const nameField = z
     error: `카테고리 이름은 ${CATEGORY_NAME_MAX}자까지 쓸 수 있어요.`,
   })
 
-/** 분류 아이콘: 고를 수 있는 목록(CATEGORY_ICONS) 안의 이모지만. 문구는 장부 코어와 같다 */
+/** 분류 표시 글자: 글자 하나. 이름에 있는 글자인지는 장부 코어가 본다. 문구는 장부 코어와 같다 */
 const iconField = z
   .string({ error: CATEGORY_ICON_ERROR })
   .refine(isCategoryIcon, { error: CATEGORY_ICON_ERROR })

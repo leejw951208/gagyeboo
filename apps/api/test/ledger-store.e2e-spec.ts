@@ -245,13 +245,13 @@ describe('서버 장부 저장소', () => {
     const before = await categoryRows()
     expect(before.every((r) => r.icon === null && r.color === null)).toBe(true)
 
-    const updated = await service.run((l) => l.updateCategory(food.id, { icon: '🍜', color: 'red' }))
-    expect(updated).toMatchObject({ id: food.id, icon: '🍜', color: 'red' })
+    const updated = await service.run((l) => l.updateCategory(food.id, { icon: '식', color: 'red' }))
+    expect(updated).toMatchObject({ id: food.id, icon: '식', color: 'red' })
 
     const after = await categoryRows()
     const changed = after.filter((row, i) => row.xmin !== before[i].xmin).map((r) => r.id)
     expect(changed).toEqual([food.id])
-    expect(after.find((r) => r.id === food.id)).toMatchObject({ icon: '🍜', color: 'red' })
+    expect(after.find((r) => r.id === food.id)).toMatchObject({ icon: '식', color: 'red' })
     expect(await categoryNamed('식비')).toEqual(updated)
 
     await service.run((l) => l.updateCategory(food.id, { icon: null, color: null }))

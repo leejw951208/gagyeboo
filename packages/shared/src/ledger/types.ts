@@ -17,7 +17,7 @@ export interface Category {
   sortOrder: number
   /** 켜져 있으면 기록은 남지만 지출 합계에서 빠진다 (저축, 카드대금 등) */
   excludeFromTotal: boolean
-  /** 고른 아이콘(CATEGORY_ICONS 중 하나). null이면 기본 모양(categoryStyle) */
+  /** 고른 표시 글자(이름의 한 글자). null이면 기본 글자(categoryStyle) */
   icon: string | null
   /** 고른 색 키. null이면 기본 모양(categoryStyle) */
   color: CategoryColor | null

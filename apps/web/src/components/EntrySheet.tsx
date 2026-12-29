@@ -4,7 +4,6 @@ import {
   MAX_AMOUNT,
   MERCHANT_MAX,
   addAmount,
-  categoryStyle,
   endLabel,
   endMonthBefore,
   firstDateError,
@@ -782,29 +781,18 @@ export function EntrySheet({
               {NEEDS_SERVER}
             </p>
           )}
-          {choices.map((category) => {
-            // 아이콘이 없는 분류(직접 만든 분류)는 첫 글자 대신 이름만 둔다
-            const icon = categoryStyle(category).icon
-            return (
-              <label key={category.id} className="chip">
-                <input
-                  type="radio"
-                  name="category"
-                  value={category.id}
-                  checked={categoryId === category.id}
-                  onChange={() => setCategoryId(category.id)}
-                />
-                <span>
-                  {icon && (
-                    <span className="chip-icon" aria-hidden="true">
-                      {icon}
-                    </span>
-                  )}
-                  {category.name}
-                </span>
-              </label>
-            )
-          })}
+          {choices.map((category) => (
+            <label key={category.id} className="chip">
+              <input
+                type="radio"
+                name="category"
+                value={category.id}
+                checked={categoryId === category.id}
+                onChange={() => setCategoryId(category.id)}
+              />
+              <span>{category.name}</span>
+            </label>
+          ))}
           <button
             type="button"
             className="chip-add"

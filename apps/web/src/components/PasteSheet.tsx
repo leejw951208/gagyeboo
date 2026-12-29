@@ -1,7 +1,6 @@
 import {
   DRAFTS_MAX,
   MERCHANT_MAX,
-  categoryStyle,
   formatNumber,
   formatWon,
   parseAmountInput,
@@ -237,14 +236,11 @@ export function PasteSheet({ categories, usage, paymentMethods, today, onClose, 
               onChange={(e) => update(card.key, { categoryId: e.target.value === '' ? null : e.target.value })}
             >
               <option value="">카테고리를 고르세요</option>
-              {choicesOf[card.type].map((category) => {
-                const icon = categoryStyle(category).icon
-                return (
-                  <option key={category.id} value={category.id}>
-                    {icon ? `${icon} ${category.name}` : category.name}
-                  </option>
-                )
-              })}
+              {choicesOf[card.type].map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">

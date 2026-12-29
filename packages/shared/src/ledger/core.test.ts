@@ -347,17 +347,17 @@ describe('createLedger', () => {
 
   it('아이콘·색을 따로 고르고, null로 기본 모양으로 되돌린다. 다른 칸은 그대로', async () => {
     const ledger = make()
-    const iconOnly = await ledger.updateCategory('expense-1', { icon: '🍜' })
-    expect(iconOnly).toMatchObject({ name: '식비', excludeFromTotal: false, icon: '🍜', color: null })
+    const iconOnly = await ledger.updateCategory('expense-1', { icon: '비' })
+    expect(iconOnly).toMatchObject({ name: '식비', excludeFromTotal: false, icon: '비', color: null })
     const both = await ledger.updateCategory('expense-1', { color: 'red' })
-    expect(both).toMatchObject({ icon: '🍜', color: 'red' })
+    expect(both).toMatchObject({ icon: '비', color: 'red' })
     expect((await ledger.listCategories()).find((c) => c.id === 'expense-1')).toMatchObject({
-      icon: '🍜',
+      icon: '비',
       color: 'red',
     })
     // 이름을 바꿔도 고른 모양은 그대로
     expect(await ledger.updateCategory('expense-1', { name: '식료품' })).toMatchObject({
-      icon: '🍜',
+      icon: '비',
       color: 'red',
     })
     expect(await ledger.updateCategory('expense-1', { icon: null })).toMatchObject({
@@ -375,13 +375,13 @@ describe('createLedger', () => {
     const ledger = make()
     const before = copy(store.state ?? (await store.load()))
     for (const [patch, message] of [
-      [{ icon: '밥' }, '아이콘을 목록에서 고르세요.'],
-      [{ icon: '' }, '아이콘을 목록에서 고르세요.'],
-      [{ icon: '🍽' }, '아이콘을 목록에서 고르세요.'],
+      [{ icon: '밥' }, '표시 글자를 이름에서 고르세요.'],
+      [{ icon: '' }, '표시 글자를 이름에서 고르세요.'],
+      [{ icon: '🍽' }, '표시 글자를 이름에서 고르세요.'],
       [{ color: 'crimson' }, '색을 목록에서 고르세요.'],
       [{ color: '#ff0000' }, '색을 목록에서 고르세요.'],
       // 하나라도 틀리면 아무것도 바꾸지 않는다
-      [{ name: '식료품', icon: '🍜', color: 'Red' }, '색을 목록에서 고르세요.'],
+      [{ name: '식료품', icon: '료', color: 'Red' }, '색을 목록에서 고르세요.'],
     ] as const) {
       const error = await ledger
         .updateCategory('expense-1', patch as CategoryPatch)
@@ -1789,10 +1789,12 @@ describe('옛 기록 가져오기', () => {
       delete (c as Partial<Category>).icon
       delete (c as Partial<Category>).color
     }
-    local.categories[0] = { ...local.categories[0], icon: '🍜', color: 'red' }
+    local.categories[0] = { ...local.categories[0], icon: '비', color: 'red' }
+    // 예전에 고른 이모지는 기본 글자로 받는다
+    local.categories[1] = { ...local.categories[1], icon: '🍜' }
     await serverLedger().importState(local)
     const saved = server.state!.categories
-    expect(saved[0]).toMatchObject({ name: '식비', icon: '🍜', color: 'red' })
+    expect(saved[0]).toMatchObject({ name: '식비', icon: '비', color: 'red' })
     expect(saved.slice(1).every((c) => c.icon === null && c.color === null)).toBe(true)
   })
 
@@ -1958,7 +1960,6 @@ describe('옛 기록 가져오기', () => {
       ['이미 있는 카테고리예요.', (s) => (s.categories[1].name = ' 식비 ')],
       ['같은 id가 여러 번 있어요.', (s) => (s.categories[1].id = s.categories[0].id)],
       ['카테고리 순서를 확인하세요.', (s) => (s.categories[0].sortOrder = 1.5)],
-      ['아이콘을 목록에서 고르세요.', (s) => (s.categories[0].icon = '밥')],
       ['색을 목록에서 고르세요.', (s) => (s.categories[0].color = 'crimson' as 'red')],
       ['한도는 1원 이상 정수로 입력하세요.', (s) => (s.categories[0].monthlyLimit = 0)],
       [

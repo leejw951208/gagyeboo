@@ -174,18 +174,18 @@ describe('분류 API', () => {
 
       const iconOnly = await http()
         .patch(`/api/categories/${dining.id}`)
-        .send({ icon: '🍜' })
+        .send({ icon: '식' })
         .expect(200)
-      expect(iconOnly.body).toMatchObject({ id: dining.id, name: '외식', icon: '🍜', color: null })
-      expect(await stored()).toEqual({ icon: '🍜', color: null, name: '외식' })
+      expect(iconOnly.body).toMatchObject({ id: dining.id, name: '외식', icon: '식', color: null })
+      expect(await stored()).toEqual({ icon: '식', color: null, name: '외식' })
 
       await http().patch(`/api/categories/${dining.id}`).send({ color: 'teal' }).expect(200)
-      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '외식' })
-      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({ icon: '🍜', color: 'teal' })
+      expect(await stored()).toEqual({ icon: '식', color: 'teal', name: '외식' })
+      expect((await list()).find((c) => c.id === dining.id)).toMatchObject({ icon: '식', color: 'teal' })
 
       // 이름을 바꿔도 모양은 그대로
       await http().patch(`/api/categories/${dining.id}`).send({ name: '배달' }).expect(200)
-      expect(await stored()).toEqual({ icon: '🍜', color: 'teal', name: '배달' })
+      expect(await stored()).toEqual({ icon: '식', color: 'teal', name: '배달' })
 
       const reset = await http()
         .patch(`/api/categories/${dining.id}`)
@@ -198,8 +198,8 @@ describe('분류 API', () => {
     it('목록 밖의 아이콘·색은 400과 화면과 같은 문구, 아무것도 바꾸지 않는다', async () => {
       const dining = (await list()).find((c) => c.name === '외식')!
       const cases: [object, string][] = [
-        [{ icon: '밥' }, '아이콘을 목록에서 고르세요.'],
-        [{ icon: 1 }, '아이콘을 목록에서 고르세요.'],
+        [{ icon: '밥' }, '표시 글자를 이름에서 고르세요.'],
+        [{ icon: 1 }, '표시 글자를 이름에서 고르세요.'],
         [{ color: 'crimson' }, '색을 목록에서 고르세요.'],
         [{ color: '#ff0000' }, '색을 목록에서 고르세요.'],
         [{ name: '배달', color: 'Red' }, '색을 목록에서 고르세요.'],
@@ -239,7 +239,7 @@ describe('분류 API', () => {
         .send({ name: '배달', excludeFromTotal: false, monthlyLimit: 120_000 })
         .expect(200)
       expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
-      await http().patch(`/api/categories/${dining.id}`).send({ icon: '🍜' }).expect(200)
+      await http().patch(`/api/categories/${dining.id}`).send({ icon: '배' }).expect(200)
       expect(await stored()).toEqual({ monthlyLimit: 120_000, name: '배달' })
 
       const cleared = await http()

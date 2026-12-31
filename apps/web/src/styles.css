@@ -3425,6 +3425,7 @@ h3 {
     --cols: 17% 14% minmax(0, 1fr) 17% 17%;
     --foot-cols: 17% minmax(0, 1fr) 17% 17%;
     --money-width: 34%;
+    --expense-width: 17%;
     --date-width: 17%;
     margin: 8px 0 0;
   }
@@ -3433,12 +3434,14 @@ h3 {
     --cols: 7% 16% 13% minmax(0, 1fr) 15% 17%;
     --foot-cols: 23% minmax(0, 1fr) 15% 17%;
     --money-width: 32%;
+    --expense-width: 17%;
     --date-width: 23%;
   }
 
   .ledger[data-single='true'] {
     --cols: 14% minmax(0, 1fr) 20% 20%;
     --money-width: 40%;
+    --expense-width: 20%;
     --date-width: 0px;
   }
 
@@ -3488,6 +3491,7 @@ h3 {
   .ledger-amount {
     grid-column: -2 / -1;
     padding: 0 8px;
+    border-left: 0;
   }
 
   .ledger-amount[data-kind='income'] {
@@ -3514,15 +3518,17 @@ h3 {
     text-align: right;
   }
 
-  /* 수입 칸의 세로줄. 수입 금액이 없는 줄에도 긋는다 */
+  /* 수입 칸 양옆의 세로줄. 금액이 어느 칸에 있든 모든 줄에 긋는다 */
   .ledger-rows > li::before {
     content: '';
     position: absolute;
     top: 0;
-    right: var(--money-width);
+    right: var(--expense-width);
     bottom: 0;
-    width: 1px;
-    background: var(--rule);
+    left: calc(100% - var(--money-width));
+    border: solid var(--rule);
+    border-width: 0 1px;
+    pointer-events: none;
   }
 
   .ledger-day {

@@ -176,6 +176,8 @@ export interface RecurringRule {
   endMonth: YearMonth | null
   /** 매월 말일 반복(매월만). 켜져 있으면 anchorDate는 그달 말일이고 회차는 매달 말일이다. 만든 뒤에는 바꾸지 않는다 */
   monthEnd: boolean
+  /** 고정비로 세기. 켠 반복의 공용 몫 지출만 고정비다(isFixedCost). 바꾸면 지난 회차에도 적용된다 */
+  fixedCost: boolean
   /** from 오름차순. 첫 원소의 from은 anchorDate */
   values: RuleValues[]
   /** 휴지통 비우기로 내역을 실제로 지운 회차. 휴지통 회차처럼 다시 만들지 않는다 */
@@ -189,6 +191,8 @@ export interface NewRecurringInput {
   frequency: Frequency
   /** 매월 말일 반복. 빠지면 false(고른 날짜의 '일'에 기록) */
   monthEnd?: boolean
+  /** 고정비로 세기. 빠지면 false */
+  fixedCost?: boolean
   endMonth: YearMonth | null
   transaction: TransactionInput
 }
@@ -217,7 +221,7 @@ export interface SearchResult {
 
 /**
  * 분배 한 줄. 한 달 분배는 공용·사람마다 한 줄·고정·저축·투자 줄이다(allocationLineKeys).
- * 공용·사람 줄은 그 몫의 지출을, 고정 줄은 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
+ * 공용·사람 줄은 그 몫의 지출을, 고정 줄은 고정비로 표시한 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
  * (lineForEntry)
  */
 export interface AllocationLine {

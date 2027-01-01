@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CategoryMap } from './ledger.js'
+import { fixedCostRuleIds } from './owner.js'
 import { averageExpense, fixedVariable, monthHabits } from './stats.js'
 import type { Category, MonthEntry } from './types.js'
 
@@ -114,6 +115,21 @@ describe('살림 습관(monthHabits)', () => {
       topDay: { date: '2026-12-01', amount: 7_000 },
       recordCount: 1,
     })
+  })
+})
+
+describe('고정비로 표시한 반복(fixedCostRuleIds)', () => {
+  it('표시한 반복만 고정이고, 표시하지 않은 공용 반복(할부)은 변동이다', () => {
+    const fixed = fixedCostRuleIds([
+      { id: 'rent', fixedCost: true },
+      { id: 'installment', fixedCost: false },
+    ])
+    const entries = [
+      entry('2026-12-01', 450_000, { recurringRuleId: 'rent' }),
+      entry('2026-12-02', 50_000, { recurringRuleId: 'installment' }),
+      entry('2026-12-25', 50_000, { recurringRuleId: 'installment', planned: true }),
+    ]
+    expect(fixedVariable(entries, fixed, categories)).toEqual({ fixed: 450_000, variable: 50_000, plannedFixed: 0 })
   })
 })
 

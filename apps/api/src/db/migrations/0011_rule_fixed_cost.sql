@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_rules" ADD COLUMN "fixed_cost" boolean DEFAULT false NOT NULL;

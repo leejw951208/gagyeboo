@@ -1,4 +1,5 @@
 import {
+  SHARED_OWNER,
   endLabel,
   firstOccurrenceAfter,
   formatWon,
@@ -177,6 +178,10 @@ export function RecurringManager({
                           <span className="recurring-row-main">
                             <span className="recurring-name">{name}</span>
                             <OwnerTag owner={values.owner} />
+                            {rule.fixedCost &&
+                              values.type === 'expense' &&
+                              values.owner === SHARED_OWNER &&
+                              !isExcluded(values, categories) && <span className="tag">고정비</span>}
                             {isExcluded(values, categories) && <span className="tag">합계에 안 넣음</span>}
                             {ended && <span className="tag">끝남</span>}
                           </span>

@@ -2,6 +2,7 @@ import {
   addMonths,
   activePeople,
   excludedCategoryNames,
+  fixedCostRuleIds,
   formatWon,
   monthAlerts,
   monthOf,
@@ -160,6 +161,7 @@ export default function App() {
   const entriesQuery = useMonthEntries(month, today)
   const rules = rulesQuery.data ?? []
   const ruleIds = useMemo(() => new Set(rules.map((r) => r.id)), [rules])
+  const fixedRuleIds = useMemo(() => fixedCostRuleIds(rules), [rules])
   const entries = entriesQuery.data ?? []
   const previousEntries = useMonthEntries(addMonths(month, -1), today).data ?? []
   const thisMonthEntries = useMonthEntries(currentMonth, today).data ?? []
@@ -522,7 +524,7 @@ export default function App() {
               today={today}
               entries={entries}
               categories={categories.byId}
-              ruleIds={ruleIds}
+              fixedRuleIds={fixedRuleIds}
               onOpenSettings={() => setAllocating(true)}
             />
           </section>
@@ -540,7 +542,7 @@ export default function App() {
               today={today}
               entries={entries}
               categories={categories.byId}
-              ruleIds={ruleIds}
+              fixedRuleIds={fixedRuleIds}
             />
           </section>
         </div>

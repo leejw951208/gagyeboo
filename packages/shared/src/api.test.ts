@@ -241,11 +241,12 @@ describe('붙여넣기 초안 한 번에 저장', () => {
 })
 
 describe('반복 입력', () => {
-  it('주기와 종료 달을 본다. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false', () => {
+  it('주기와 종료 달을 본다. 종료는 빠지면 계속(null), 말일·고정비 여부는 빠지면 false', () => {
     expect(newRecurringRuleSchema.parse({ frequency: 'monthly', transaction: lunch })).toEqual({
       frequency: 'monthly',
       endMonth: null,
       monthEnd: false,
+      fixedCost: false,
       transaction: lunch,
     })
     expect(
@@ -377,6 +378,7 @@ describe('옛 기록 가져오기', () => {
     anchorDate: '2026-09-25',
     endMonth: null,
     monthEnd: false,
+    fixedCost: false,
     skippedDates: [],
     values: [
       {

@@ -16,6 +16,8 @@ export const recurringRules = pgTable('recurring_rules', {
   anchorDate: date('anchor_date', { mode: 'string' }).notNull(),
   endMonth: text('end_month'),
   monthEnd: boolean('month_end').notNull().default(false),
+  /** 고정비로 세기. 켠 반복의 공용 몫 지출만 분배의 고정 줄과 통계의 고정 지출로 센다 */
+  fixedCost: boolean('fixed_cost').notNull().default(false),
   /** 휴지통 비우기로 내역을 실제로 지운 회차 날짜(`YYYY-MM-DD`). 다시 만들지 않는다 */
   skippedDates: jsonb('skipped_dates').$type<string[]>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),

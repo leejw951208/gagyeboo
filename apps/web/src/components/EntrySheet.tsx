@@ -3,6 +3,7 @@ import {
   DEFAULT_OWNER,
   MAX_AMOUNT,
   MERCHANT_MAX,
+  SHARED_OWNER,
   addAmount,
   endLabel,
   endMonthBefore,
@@ -294,6 +295,8 @@ export function EntrySheet({
   const [endMonth, setEndMonth] = useState<YearMonth | null>(
     target.kind === 'rule' ? target.rule.endMonth : null,
   )
+  // 고정비로 세기 체크. 새 자동 기록은 늘 꺼진 것으로 시작한다
+  const [fixedChecked, setFixedChecked] = useState(ruleTarget?.fixedCost ?? false)
 
   const save = useSaveTransaction()
   const remove = useDeleteTransaction()
@@ -339,6 +342,13 @@ export function EntrySheet({
 
   const selectedCategory = categories.find((c) => c.id === categoryId)
   const excludeFromTotal = entryExclude(type, excludeChecked, selectedCategory)
+  // 고정비는 합계에 넣는 공용 몫 지출만이라, 아니면 칸을 숨기고 끈 것으로 저장한다
+  const canBeFixed =
+    type === 'expense' &&
+    owner === SHARED_OWNER &&
+    !excludeFromTotal &&
+    selectedCategory?.excludeFromTotal !== true
+  const fixedCost = canBeFixed && fixedChecked
 
   const validDate = isValidIsoDate(date)
   // 1년보다 이전이면 저장이 막히므로 건수 대신 그 이유를 보여 준다
@@ -474,7 +484,7 @@ export function EntrySheet({
         paymentMethod.trim() !== draft.paymentMethod.trim() ||
         memo.trim() !== draft.memo.trim()
       updateRule.mutate(
-        { ruleId: ruleTarget.id, content: changed ? content : null, endMonth },
+        { ruleId: ruleTarget.id, content: changed ? content : null, endMonth, fixedCost },
         { onSuccess: close, onError: fail },
       )
       return
@@ -489,7 +499,7 @@ export function EntrySheet({
     }
     if (plainEntry && recurring && entry) {
       makeRecurring.mutate(
-        { id: entry.id, input: { frequency, monthEnd, endMonth, transaction: input } },
+        { id: entry.id, input: { frequency, monthEnd, endMonth, fixedCost, transaction: input } },
         { onSuccess: () => done(input.date), onError: fail },
       )
       return
@@ -497,7 +507,7 @@ export function EntrySheet({
     if (isNew && recurring) {
       // 반복 등록은 보낼 줄에 넣지 않는다(오프라인 입력은 새 일반 내역만)
       createRecurring.mutate(
-        { frequency, monthEnd, endMonth, transaction: input },
+        { frequency, monthEnd, endMonth, fixedCost, transaction: input },
         {
           onSuccess: () => done(input.date),
           onError: (err) => (isConnectionError(err) ? setError(RECURRING_OFFLINE) : fail(err)),
@@ -902,6 +912,8 @@ export function EntrySheet({
             endMonth={endMonth}
             onEndMonthChange={setEndMonth}
             minEndMonth={monthOf(validDate ? date : today)}
+            fixedCost={canBeFixed ? fixedChecked : null}
+            onFixedCostChange={setFixedChecked}
             pastCount={pastCount}
             dateError={dateError}
           />
@@ -920,6 +932,8 @@ export function EntrySheet({
             endMonth={endMonth}
             onEndMonthChange={setEndMonth}
             minEndMonth={monthOf(draft.date)}
+            fixedCost={canBeFixed ? fixedChecked : null}
+            onFixedCostChange={setFixedChecked}
             pastCount={0}
           />
         )}

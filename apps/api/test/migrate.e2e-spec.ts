@@ -147,4 +147,43 @@ describe('시작 시 마이그레이션', () => {
       await db.end()
     }
   })
+
+  it('쓰던 장부(0010까지)를 올리면 공용 몫 지출 자동 기록만 고정비로 켜진다', async () => {
+    await admin.query(`drop database if exists ${FRESH_DB} with (force)`)
+    await admin.query(`create database ${FRESH_DB}`)
+    const old = await mkdtemp(join(tmpdir(), 'gagyeboo-migrations-'))
+    await cp(migrationsDir(), old, { recursive: true })
+    const journalPath = join(old, 'meta', '_journal.json')
+    const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { idx: number }[] }
+    journal.entries = journal.entries.filter((e) => e.idx <= 10)
+    await writeFile(journalPath, JSON.stringify(journal))
+    await runMigrations(freshUrl, old)
+    await rm(old, { recursive: true })
+    const db = new Pool({ connectionString: freshUrl })
+    try {
+      await db.query(`insert into categories (type, name, sort_order) values ('expense', '주거', 0), ('income', '급여', 0)`)
+      for (const [memo, type, owner] of [
+        ['월세', 'expense', 'shared'],
+        ['통신', 'expense', 'jinwoo'],
+        ['월급', 'income', 'shared'],
+      ]) {
+        await db.query(
+          `with r as (
+             insert into recurring_rules (id, frequency, anchor_date, created_at, updated_at)
+             values (gen_random_uuid(), 'monthly', '2026-12-01', now(), now()) returning id
+           )
+           insert into recurring_rule_values (rule_id, "from", type, amount, category_id, memo, owner)
+           select r.id, '2026-12-01', c.type, 1000, c.id, $1, $3 from r, categories c where c.type = $2::transaction_type`,
+          [memo, type, owner],
+        )
+      }
+      await runMigrations(freshUrl)
+      const { rows } = await db.query(
+        `select v.memo from recurring_rules r join recurring_rule_values v on v.rule_id = r.id where r.fixed_cost`,
+      )
+      expect(rows).toEqual([{ memo: '월세' }])
+    } finally {
+      await db.end()
+    }
+  })
 })

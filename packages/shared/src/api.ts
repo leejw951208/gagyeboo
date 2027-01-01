@@ -188,25 +188,29 @@ export type ApplyDraftsBody = z.infer<typeof applyDraftsSchema>
  */
 export const ruleContentSchema = transactionInputSchema.omit({ date: true, merchant: true })
 
-/** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일 여부는 빠지면 false */
+const FIXED_COST_ERROR = '고정비로 셀지 확인하세요.'
+
+/** 반복 항목 만들기. 첫 회차 날짜는 transaction.date. 종료는 빠지면 계속(null), 말일·고정비 여부는 빠지면 false */
 export const newRecurringRuleSchema = createInsertSchema(recurringRules, {
   frequency: z.enum(recurringFrequency.enumValues, { error: '기록 주기를 고르세요.' }),
   endMonth: yearMonthSchema.nullable().default(null),
   monthEnd: z.boolean({ error: '매월 말일 여부를 확인하세요.' }).default(false),
+  fixedCost: z.boolean({ error: FIXED_COST_ERROR }).default(false),
 })
-  .pick({ frequency: true, endMonth: true, monthEnd: true })
+  .pick({ frequency: true, endMonth: true, monthEnd: true, fixedCost: true })
   .extend({ transaction: transactionInputSchema })
   .strict()
 export type NewRecurringRuleBody = z.infer<typeof newRecurringRuleSchema>
 
 /**
  * 반복 항목 화면에서 고치기. 내용(null이면 그대로)과 종료(null이면 계속)를 모두 보낸다.
- * 종료를 빠뜨렸다고 계속으로 바뀌면 안 되므로 둘 다 필수다
+ * 종료를 빠뜨렸다고 계속으로 바뀌면 안 되므로 둘 다 필수다. 고정비 여부는 빠지면 그대로 둔다
  */
 export const updateRecurringRuleSchema = createUpdateSchema(recurringRules, {
   endMonth: yearMonthSchema.nullable(),
+  fixedCost: z.boolean({ error: FIXED_COST_ERROR }).optional(),
 })
-  .pick({ endMonth: true })
+  .pick({ endMonth: true, fixedCost: true })
   .extend({ content: ruleContentSchema.nullable() })
   .strict()
 export type UpdateRecurringRuleBody = z.infer<typeof updateRecurringRuleSchema>
@@ -290,6 +294,8 @@ const importRuleSchema = createSelectSchema(recurringRules, {
   updatedAt: z.string(),
   // 말일 반복이 생기기 전의 브라우저 저장소에는 칸이 없다(= 말일 반복 아님)
   monthEnd: z.boolean().default(false),
+  // 고정비 표시가 생기기 전 데이터에는 칸이 없다(= 표시 안 함)
+  fixedCost: z.boolean().default(false),
   // 휴지통 비우기는 브라우저 저장소 시절에 없었다
   skippedDates: z.array(z.string()).default([]),
 }).extend({

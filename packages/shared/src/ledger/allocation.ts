@@ -4,7 +4,7 @@ import {
   DEFAULT_OWNER,
   allocationLineKeys,
   isOwnerLine,
-  isSharedRecurring,
+  isFixedCost,
   type AllocationLineKey,
 } from './owner.js'
 import type {
@@ -57,31 +57,31 @@ export function excludedCategoryIds(
  * 위에서부터 처음 맞는 줄로 간다. 지출 1건 합계 제외 말고는 어느 줄에도 들지 않는 지출은 없다.
  * 0. 지출 1건 합계 제외(entry.excludeFromTotal) → 어느 줄에도 넣지 않는다(null). 분배 칸·하루 금액·계획 알림에서 빠진다
  * 1. 합계 제외 분류(저축·투자 등, excludedIds)의 지출 → 저축·투자 줄(누구 몫·반복과 상관없이)
- * 2. 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차 → 고정 줄(isSharedRecurring, 통계의 고정 지출과 같은 기준).
- *    반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다. 개인 몫 반복은 그 사람 줄에 남는다
+ * 2. 공용 몫이고 고정비로 표시한 반복 항목(fixedRuleIds)의 회차 → 고정 줄(isFixedCost, 통계의 고정 지출과 같은 기준).
+ *    표시하지 않은 반복과 반복 항목이 지워져 연결만 남은 내역은 일반 내역으로 본다. 개인 몫 반복은 그 사람 줄에 남는다
  * 3. 그 밖의 지출 → 그 지출의 누구 몫 줄(공용·사람. 몫이 없는 내역은 공용)
  */
 export function lineForEntry(
   entry: Pick<Transaction, 'categoryId' | 'owner' | 'recurringRuleId' | 'excludeFromTotal'>,
   excludedIds: ReadonlySet<string>,
-  ruleIds: ReadonlySet<string>,
+  fixedRuleIds: ReadonlySet<string>,
 ): AllocationLineKey | null {
   if (entry.excludeFromTotal === true) return null
   if (excludedIds.has(entry.categoryId)) return 'saving'
-  if (isSharedRecurring(entry, ruleIds)) return 'fixed'
+  if (isFixedCost(entry, fixedRuleIds)) return 'fixed'
   return entry.owner ?? DEFAULT_OWNER
 }
 
 /**
  * 그 달 내역(예정 포함)을 분배 줄별로 나눈다. 지출을 어느 줄에 넣을지는 lineForEntry.
  * 수입은 '수입(예정 포함)'에만 더한다. excludedIds는 합계 제외 분류 id(excludedCategoryIds),
- * ruleIds는 지금 있는 반복 항목 id(공용 몫 회차를 고정 줄로 센다)
+ * fixedRuleIds는 고정비로 표시한 반복 항목 id(fixedCostRuleIds. 공용 몫 회차를 고정 줄로 센다)
  */
 export function summarizeAllocation(
   allocation: Allocation,
   entries: readonly MonthEntry[],
   excludedIds: ReadonlySet<string>,
-  ruleIds: ReadonlySet<string>,
+  fixedRuleIds: ReadonlySet<string>,
 ): AllocationSummary {
   const rows: AllocationRow[] = allocation.lines.map((line) => ({ line, actual: 0, planned: 0 }))
   const rowByLine = new Map(rows.map((row) => [row.line.line, row]))
@@ -92,7 +92,7 @@ export function summarizeAllocation(
       income += entry.amount
       continue
     }
-    const line = lineForEntry(entry, excludedIds, ruleIds)
+    const line = lineForEntry(entry, excludedIds, fixedRuleIds)
     if (line === null) continue
     let row = rowByLine.get(line)
     if (!row) {

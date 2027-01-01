@@ -1,6 +1,6 @@
 import type { YearMonth } from './date.js'
 import { isExcluded, type CategoryMap } from './ledger.js'
-import type { Person, Transaction } from './types.js'
+import type { Person, RecurringRule, Transaction } from './types.js'
 
 // 누구 몫. 공용('shared')이거나 사람 목록(people)의 사람 id다. 누가 적었는지(작성자)가 아니라 누구 몫으로 쓴 돈인지다.
 // 사람은 화면의 '사람'에서 더하고 이름을 바꾼다. 목록에서 빼면(hiddenMonth) 지난 기록의 이름이 남고, 완전히 지우면 기록을 다른 몫으로 옮긴다.
@@ -47,25 +47,34 @@ export function ownerChoices(people: readonly Person[], keep: Owner | null = nul
   return [SHARED_OWNER, ...people.filter((p) => p.hiddenMonth === null || p.id === keep).map((p) => p.id)]
 }
 
+/** 고정비로 표시한(fixedCost) 지금 있는 반복 항목 id. isFixedCost·lineForEntry·fixedVariable에 넘긴다 */
+export function fixedCostRuleIds(
+  rules: Iterable<Pick<RecurringRule, 'id' | 'fixedCost'>>,
+): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const r of rules) if (r.fixedCost) ids.add(r.id)
+  return ids
+}
+
 /**
- * 고정 지출의 기준: 공용 몫이고 지금 있는 반복 항목(ruleIds)의 회차인지. 몫이 없는 내역은 공용으로 본다.
- * 반복 항목이 지워져 연결만 남은 내역은 일반 내역이다(목록의 '자동' 표시와 같다). 개인 몫 반복은 고정이 아니다.
+ * 고정 지출의 기준: 공용 몫이고 고정비로 표시한 반복 항목(fixedRuleIds)의 회차인지. 몫이 없는 내역은 공용으로 본다.
+ * 표시하지 않은 반복(할부 등), 개인 몫 반복, 반복 항목이 지워져 연결만 남은 내역은 고정이 아니다.
  * 분배의 고정 줄(lineForEntry)과 통계의 고정 지출(fixedVariable)이 같이 쓴다. 합계 제외는 부르는 쪽이 먼저 거른다
  */
-export function isSharedRecurring(
+export function isFixedCost(
   entry: Pick<Transaction, 'owner' | 'recurringRuleId'>,
-  ruleIds: ReadonlySet<string>,
+  fixedRuleIds: ReadonlySet<string>,
 ): boolean {
   return (
     (entry.owner ?? DEFAULT_OWNER) === SHARED_OWNER &&
     entry.recurringRuleId !== null &&
-    ruleIds.has(entry.recurringRuleId)
+    fixedRuleIds.has(entry.recurringRuleId)
   )
 }
 
 /**
  * 분배 줄: 몫(공용·사람 id), 고정('fixed'), 저축·투자('saving').
- * 몫 줄은 그 몫의 지출을, 고정 줄은 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
+ * 몫 줄은 그 몫의 지출을, 고정 줄은 고정비로 표시한 공용 몫 반복 지출을, 저축·투자 줄은 합계 제외 분류의 지출을 센다
  * (allocation.ts의 lineForEntry)
  */
 export type AllocationLineKey = Owner | 'fixed' | 'saving'

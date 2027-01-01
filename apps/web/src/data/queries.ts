@@ -243,8 +243,15 @@ export function useDeletePreview(ruleId: string, occurrenceDate: IsoDate, enable
 
 export function useUpdateRule() {
   return useLedgerMutation(
-    ({ ruleId, content, endMonth }: { ruleId: string; content: RuleContent | null; endMonth: YearMonth | null }) =>
-      ledger.updateRule(ruleId, { content, endMonth }, todayKST()),
+    ({
+      ruleId,
+      ...change
+    }: {
+      ruleId: string
+      content: RuleContent | null
+      endMonth: YearMonth | null
+      fixedCost: boolean
+    }) => ledger.updateRule(ruleId, change, todayKST()),
   )
 }
 

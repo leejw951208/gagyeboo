@@ -134,6 +134,7 @@ export function createApiLedger(fetchFn: Fetch = (url, init) => fetch(url, init)
       call('PATCH', `/recurring-rules/${seg(ruleId)}`, {
         content: change.content,
         endMonth: change.endMonth,
+        fixedCost: change.fixedCost,
       }),
     endRule: (ruleId) => call('POST', `/recurring-rules/${seg(ruleId)}/end`),
     endRuleAfter: (ruleId, occurrenceDate) =>

@@ -66,6 +66,7 @@ function normalize(state: StoredLedger): LedgerState {
     people: [],
     recurringRules: (state.recurringRules ?? []).map((r) => ({
       ...r,
+      fixedCost: false,
       skippedDates: [],
       values: r.values.map((v) => ({
         ...v,

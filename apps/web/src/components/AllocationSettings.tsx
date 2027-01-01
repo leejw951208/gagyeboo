@@ -108,7 +108,7 @@ export function AllocationSettings({ month, allocation, readOnly, today, onClose
           </button>
         </header>
         <p className="alloc-intro">
-          실제 쓴 돈은 내역의 누구 몫으로 세요. 공용 자동 기록 지출은 고정비로, 저축·투자 카테고리는 저축·투자로 세요.
+          실제 쓴 돈은 내역의 누구 몫으로 세요. '고정비로 세기'를 켠 공용 자동 기록은 고정비로, 저축·투자 카테고리는 저축·투자로 세요.
         </p>
         {readOnly && <p className="alloc-readonly">지난달 예산은 바꿀 수 없어요</p>}
 

@@ -2,7 +2,7 @@ import { excludedCategoryIds, lineForEntry } from './allocation.js'
 import { limitStatus } from './categoryLimit.js'
 import { isInMonth, kstStartOfDay, monthOf, type IsoDate } from './date.js'
 import { formatWon } from './money.js'
-import { isOwnerLine, ownerLabel } from './owner.js'
+import { fixedCostRuleIds, isOwnerLine, ownerLabel } from './owner.js'
 import type { Allocation, Category, Person, RecurringRule, Transaction } from './types.js'
 
 // 앱 안 알림(docs/superpowers/specs/2026-12-04-in-app-alerts-design.md).
@@ -31,7 +31,7 @@ export interface MonthAlertsInput {
   /** 사람 목록. 예산 알림의 이름에 쓴다 */
   people: readonly Person[]
   /** 지금 있는 반복 항목. 지워져 연결만 남은 내역은 일반 내역으로 본다(자동 기록 알림, 분배의 고정 줄) */
-  rules: readonly Pick<RecurringRule, 'id' | 'createdAt'>[]
+  rules: readonly Pick<RecurringRule, 'id' | 'createdAt' | 'fixedCost'>[]
   /** 이번 달 분배. 없으면 계획 알림이 없다 */
   allocation: Allocation | null
   /** 한국 시간 오늘. 이번 달은 오늘이 든 달 */
@@ -53,7 +53,7 @@ const SAME_TIME_ORDER: Record<MonthAlert['kind'], number> = { full: 0, near: 1, 
  *   80%·100% 판단은 분류별 지출 화면과 같은 limitStatus를 쓴다. 한 내역으로 80% 아래에서 100%에 닿으면 100%만 알린다.
  *   지출 1건 합계 제외 내역은 분류 한도(monthLimitStatuses와 같다)에도 분배 줄에도 세지 않는다.
  *   분배 줄에 넣는 지출은 분배 칸과 같은 lineForEntry로 고른다(합계 제외 분류는 저축·투자,
- *   공용 몫인 지금 있는 반복의 회차는 고정, 나머지는 누구 몫 줄).
+ *   고정비로 표시한 공용 몫 반복의 회차는 고정, 나머지는 누구 몫 줄).
  *   계획 알림은 공용·사람 줄만 낸다. 고정 줄(반복으로 정해진 돈이라 매달 같은 알림이 된다)과
  *   저축·투자 줄은 알림을 내지 않는다.
  */
@@ -105,11 +105,11 @@ export function monthAlerts({
   }
 
   const excludedIds = excludedCategoryIds(categories)
-  const ruleIds = new Set(ruleMade.keys())
+  const fixedRuleIds = fixedCostRuleIds(rules)
   for (const { line, amount } of allocation?.lines ?? []) {
     // 고정·저축·투자 줄은 알림을 내지 않는다
     if (!isOwnerLine(line) || amount <= 0) continue
-    const spent = expenses.filter((e) => lineForEntry(e, excludedIds, ruleIds) === line)
+    const spent = expenses.filter((e) => lineForEntry(e, excludedIds, fixedRuleIds) === line)
     alerts.push(...reachedAlerts(`plan:${line}`, `${ownerLabel(line, people)} 예산`, '을', amount, spent))
   }
 

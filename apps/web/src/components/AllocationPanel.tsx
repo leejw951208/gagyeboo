@@ -24,8 +24,8 @@ interface Props {
   entries: readonly MonthEntry[]
   /** 분류. 합계 제외 분류의 지출은 누구 몫과 상관없이 저축·투자 줄로 센다(lineForEntry) */
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차는 고정 줄로 센다(지워져 연결만 남은 내역은 공용 줄, lineForEntry) */
-  ruleIds: ReadonlySet<string>
+  /** 고정비로 표시한 반복 항목 id(fixedCostRuleIds). 공용 몫인 그 회차만 고정비로 센다 */
+  fixedRuleIds: ReadonlySet<string>
   onOpenSettings: () => void
 }
 
@@ -47,7 +47,7 @@ function LineRow({ row, month, today }: { row: AllocationRow; month: YearMonth; 
             <>
               {' '}
               <HelpTip label="고정비 설명">
-                공용 몫 자동 기록 지출이 고정비예요. 개인 몫 자동 기록은 그 사람 몫으로, 합계에 넣지 않는 카테고리(저축 등)는
+                자동 기록에서 '고정비로 세기'를 켠 공용 몫 지출이 고정비예요. 켜지 않은 자동 기록은 누구 몫인지에 따라 세고, 합계에 넣지 않는 카테고리(저축 등)는
                 저축·투자로 가요.
               </HelpTip>
             </>
@@ -94,7 +94,7 @@ export function AllocationPanel({
   today,
   entries,
   categories,
-  ruleIds,
+  fixedRuleIds,
   onOpenSettings,
 }: Props) {
   const query = useAllocation(month)
@@ -137,7 +137,7 @@ export function AllocationPanel({
     )
   }
 
-  const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()), ruleIds)
+  const summary = summarizeAllocation(allocation, entries, excludedCategoryIds(categories.values()), fixedRuleIds)
   // 지난달에는 예산도 지출도 없는 사람 줄을 두지 않는다(그 뒤에 더한 사람이 지난달에 0원으로 보이지 않게)
   const rows = summary.rows.filter(
     ({ line, actual, planned }) =>

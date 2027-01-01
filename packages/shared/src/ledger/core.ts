@@ -585,6 +585,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       anchorDate,
       endMonth,
       monthEnd,
+      fixedCost: input.fixedCost === true,
       values: [{ from: anchorDate, ...content }],
       skippedDates: [],
       createdAt: stamp,
@@ -685,6 +686,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       anchorDate: rule.anchorDate,
       endMonth: rule.endMonth,
       monthEnd,
+      fixedCost: rule.fixedCost === true,
       values,
       // 휴지통 비우기는 옛 장부에 없던 기능이다
       skippedDates: [],
@@ -1320,10 +1322,11 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
     /**
      * 반복 항목 화면에서 고치기. content가 있으면 다음 회차부터 '이후 모두'와 같다.
      * 종료는 다음 회차의 달보다 이를 수 없다(이미 기록된 내역이 잘리지 않게).
+     * fixedCost가 빠지면 그대로 두고, 바꾸면 지난 회차에도 적용된다.
      */
     async updateRule(
       ruleId: string,
-      change: { content: RuleContent | null; endMonth: YearMonth | null },
+      change: { content: RuleContent | null; endMonth: YearMonth | null; fixedCost?: boolean },
       today: IsoDate,
     ): Promise<RecurringRule> {
       const state = await load()
@@ -1346,6 +1349,7 @@ export function createLedger(store: LedgerStore, options: LedgerOptions = {}) {
       }
       const previousEnd = rule.endMonth
       rule.endMonth = endMonth
+      if (change.fixedCost !== undefined) rule.fixedCost = change.fixedCost
       rule.updatedAt = now().toISOString()
       // 종료를 앞당겨 범위 밖이 된, 미리 고쳐 둔 예정 회차는 휴지통으로(이미 기록된 내역은 그대로)
       if (endMonth !== null) {

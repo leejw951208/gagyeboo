@@ -18,8 +18,8 @@ interface Props {
   /** 그 달 내역(예정 반복 포함) */
   entries: readonly MonthEntry[]
   categories: CategoryMap
-  /** 지금 있는 반복 항목 id. 공용 몫인 그 회차를 고정 지출로 센다(개인 몫 반복·연결만 남은 내역은 변동, isSharedRecurring) */
-  ruleIds: ReadonlySet<string>
+  /** 고정비로 표시한 반복 항목 id(fixedCostRuleIds). 공용 몫인 그 회차만 고정비로 센다 */
+  fixedRuleIds: ReadonlySet<string>
 }
 
 /** 고정 비율. 0%로 보이지만 고정 지출이 있으면 '1% 미만'(분류별 지출 비율과 같게) */
@@ -29,8 +29,8 @@ function percent(share: number) {
 }
 
 /** 고정·변동 지출: 두 금액과 두 몫을 나눈 막대 하나. 이 달에 남은 공용 몫 예정 반복 지출이 있으면 덧붙인다 */
-function FixedVariableSplit({ entries, categories, ruleIds }: Omit<Props, 'month' | 'today'>) {
-  const { fixed, variable, plannedFixed } = fixedVariable(entries, ruleIds, categories)
+function FixedVariableSplit({ entries, categories, fixedRuleIds }: Omit<Props, 'month' | 'today'>) {
+  const { fixed, variable, plannedFixed } = fixedVariable(entries, fixedRuleIds, categories)
   const total = fixed + variable
   return (
     <div className="split">
@@ -67,7 +67,7 @@ function FixedVariableSplit({ entries, categories, ruleIds }: Omit<Props, 'month
 }
 
 /** 살림 습관: 이번 달이면 1일~오늘, 지난달이면 그달 전체. 앞으로의 달은 안내만 */
-function Habits({ month, today, entries, categories }: Omit<Props, 'ruleIds'>) {
+function Habits({ month, today, entries, categories }: Omit<Props, 'fixedRuleIds'>) {
   const habits = monthHabits(entries, month, today, categories)
   if (!habits) return <p className="stats-empty">아직 오지 않은 달이에요.</p>
   const { topDay } = habits
@@ -107,7 +107,7 @@ function Habits({ month, today, entries, categories }: Omit<Props, 'ruleIds'>) {
  * 넓은 화면 오른쪽 열에서 스크롤 없이 네 블록이 다 보이게 짧게 쌓는다(분류별 지출은 접어 둠)
  * 세는 지출은 월 요약과 같다(합계 제외 분류·예정·휴지통 제외)
  */
-export function StatsPanel({ month, today, entries, categories, ruleIds }: Props) {
+export function StatsPanel({ month, today, entries, categories, fixedRuleIds }: Props) {
   // 예정(날짜가 오기 전의 반복 회차)은 분류별 지출에서 뺀다
   const recorded = entries.filter((e) => !e.planned)
   return (
@@ -133,11 +133,11 @@ export function StatsPanel({ month, today, entries, categories, ruleIds }: Props
             고정비·변동비
           </h3>
           <HelpTip label="고정비·변동비 설명">
-            공용 몫 자동 기록 지출이 고정비, 그 밖의 지출이 변동비예요. 개인 몫 자동 기록 지출은 변동비이고, 합계에 넣지 않는
+            자동 기록에서 '고정비로 세기'를 켠 공용 몫 지출이 고정비, 그 밖의 지출이 변동비예요. 합계에 넣지 않는
             지출은 세지 않아요.
           </HelpTip>
         </div>
-        <FixedVariableSplit entries={entries} categories={categories} ruleIds={ruleIds} />
+        <FixedVariableSplit entries={entries} categories={categories} fixedRuleIds={fixedRuleIds} />
       </section>
       <section className="stats-block" aria-labelledby="h-stats-habits">
         <h3 id="h-stats-habits" className="stats-title">

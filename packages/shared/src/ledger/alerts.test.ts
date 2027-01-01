@@ -30,7 +30,8 @@ const category = (id: string, over: Partial<Category> = {}): Category => ({
 const rule = (
   id: string,
   createdAt = kst('2026-11-01', '09:00'),
-): Pick<RecurringRule, 'id' | 'createdAt'> => ({ id, createdAt })
+  fixedCost = true,
+): Pick<RecurringRule, 'id' | 'createdAt' | 'fixedCost'> => ({ id, createdAt, fixedCost })
 
 let seq = 0
 /** 그 시각에 저장된 내역. 날짜는 따로 주지 않으면 저장한 날(한국 시간) */

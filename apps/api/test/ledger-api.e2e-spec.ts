@@ -1257,6 +1257,21 @@ describe('장부 API', () => {
       expect(await listRules()).toEqual([rule])
     })
 
+    it('고정비로 세기: 빠지면 꺼짐, 켜고 끌 수 있고 빠뜨린 고치기는 그대로 둔다', async () => {
+      expect(rule.fixedCost).toBe(false)
+      const stored = async () => (await listRules()).find((r) => r.id === rule.id)?.fixedCost
+      const patch = (body: object) => http().patch(rules(`/${rule.id}`)).send({ content: null, endMonth: null, ...body })
+      await patch({ fixedCost: true }).expect(200)
+      expect(await stored()).toBe(true)
+      await patch({}).expect(200)
+      expect(await stored()).toBe(true)
+      await patch({ fixedCost: false }).expect(200)
+      expect(await stored()).toBe(false)
+      await fails(patch({ fixedCost: 'yes' }), 400, '고정비로 셀지 확인하세요.')
+      const body = { frequency: 'monthly', endMonth: null, fixedCost: true, transaction: salary() }
+      expect((await http().post(rules()).send(body).expect(201)).body.fixedCost).toBe(true)
+    })
+
     it('매월 말일: 30일에 시작해도 31일까지 있는 달엔 31일, DB에 저장했다 다시 읽어도 말일이다', async () => {
       const body = {
         frequency: 'monthly',

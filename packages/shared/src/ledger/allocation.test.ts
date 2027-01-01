@@ -39,7 +39,7 @@ function entry(
 
 /** 지출 합계에서 빼는(합계 제외) 분류. 누구 몫과 상관없이 저축·투자 줄로 센다 */
 const EXCLUDED: ReadonlySet<string> = new Set(['save', 'invest'])
-/** 지금 있는 반복 항목 id. 'gone'은 지워져 내역에 연결만 남은 반복이라 여기 없다 */
+/** 고정비로 표시한 반복 항목 id. 'gone'은 지워졌거나 표시하지 않은 반복이라 여기 없다 */
 const RULES: ReadonlySet<string> = new Set(['r1', 'rent'])
 const summarize = (a: Allocation, es: readonly MonthEntry[]) => summarizeAllocation(a, es, EXCLUDED, RULES)
 

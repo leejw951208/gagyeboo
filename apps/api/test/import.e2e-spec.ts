@@ -200,6 +200,8 @@ describe('옛 기록 가져오기 API', () => {
       id: expect.stringMatching(UUID),
       // 옛 브라우저 저장소에는 말일 여부 칸이 없다. 말일 반복이 아닌 것으로 옮긴다
       monthEnd: false,
+      // 고정비 표시 칸도 없다. 표시하지 않은 것으로 옮긴다
+      fixedCost: false,
       skippedDates: [],
       // 이력의 몫·합계 제외 칸도 없다. 공용·합계에 넣음으로 옮긴다
       values: [

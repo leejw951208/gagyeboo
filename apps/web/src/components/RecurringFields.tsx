@@ -34,6 +34,9 @@ interface Props {
   onEndMonthChange: (endMonth: YearMonth | null) => void
   /** 고를 수 있는 가장 이른 종료 달 */
   minEndMonth: YearMonth
+  /** 고정비로 세기 체크. 고정비가 될 수 없는 내용(수입·개인 몫·합계 제외)이면 null이고 칸을 숨긴다 */
+  fixedCost: boolean | null
+  onFixedCostChange: (fixedCost: boolean) => void
   /** 저장하면 바로 기록될 지난 회차 수(첫 회차 포함) */
   pastCount: number
   /** 첫 날짜가 너무 이를 때 미리 보여 줄 오류 */
@@ -57,6 +60,8 @@ export function RecurringFields({
   endMonth,
   onEndMonthChange,
   minEndMonth,
+  fixedCost,
+  onFixedCostChange,
   pastCount,
   dateError = null,
 }: Props) {
@@ -166,6 +171,19 @@ export function RecurringFields({
               )}
             </div>
           </div>
+
+          {fixedCost !== null && (
+            <div className="exclude-check">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fixedCost}
+                  onChange={(e) => onFixedCostChange(e.target.checked)}
+                />
+                <span>고정비로 세기</span>
+              </label>
+            </div>
+          )}
 
           {dateError && (
             <p className="inline-error" role="alert">

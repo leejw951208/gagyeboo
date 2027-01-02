@@ -54,6 +54,7 @@ import {
   useUpdateFromOccurrence,
   useUpdateRule,
 } from '../data/queries'
+import { filterCategories, newCategoryNote, pickCategory } from '../lib/categoryPick'
 import { entryExclude, entryInputError } from '../lib/entryInput'
 import { isOutsideSeries } from '../lib/occurrence'
 import { recurringDate } from '../lib/recurringDate'
@@ -92,6 +93,8 @@ export const QUEUED_NOTICE = '연결되면 보낼게요.'
 const RECURRING_OFFLINE = '자동 기록 등록은 연결된 뒤에 할 수 있어요.'
 /** 고친 보내기 전 내역을 기기 저장소에 다시 넣지 못했을 때 */
 const REQUEUE_FAILED = '이 기기에 저장하지 못했어요. 다시 해 주세요.'
+/** 새 분류는 서버가 만든다. 연결이 없으면 보낼 줄에 넣지 않고 알린다 */
+const NEW_CATEGORY_OFFLINE = '새 카테고리는 연결된 뒤에 만들 수 있어요.'
 
 interface Props {
   target: EntryTarget
@@ -223,9 +226,8 @@ export function EntrySheet({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
   const dateRef = useRef<HTMLInputElement>(null)
-  const newNameRef = useRef<HTMLInputElement>(null)
+  const categoryRef = useRef<HTMLInputElement>(null)
   const ids = useId()
-  const newCategoryFormId = `${ids}-new-category`
 
   const entry = target.kind === 'entry' ? target.entry : null
   const ruleTarget = target.kind === 'rule' ? target.rule : null
@@ -280,12 +282,10 @@ export function EntrySheet({
   const [amountError, setAmountError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [confirmingStop, setConfirmingStop] = useState(false)
-  // 기록하다가 맞는 분류가 없으면 그 자리에서 만든다
-  const [adding, setAdding] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [addError, setAddError] = useState<string | null>(null)
-  // isPending은 다음 렌더까지 갱신되지 않아, 연달아 제출하면 두 번 만들 수 있다
-  const addInFlight = useRef(false)
+  // 분류 칸에 입력한 글자. 칩을 거르고, 같은 이름이 없으면 저장할 때 그 이름으로 새로 만든다
+  const [categoryText, setCategoryText] = useState('')
+  // isPending은 다음 렌더까지 갱신되지 않아, 연달아 제출하면 분류를 두 번 만들 수 있다
+  const creatingCategory = useRef(false)
   // 반복 등록 (새 내역, 반복이 아닌 내역 고치기)
   const [recurring, setRecurring] = useState(target.kind === 'new' && target.recurring)
   const [frequency, setFrequency] = useState<Frequency>('monthly')
@@ -317,10 +317,6 @@ export function EntrySheet({
   )
 
   useEffect(() => {
-    if (adding) newNameRef.current?.focus()
-  }, [adding])
-
-  useEffect(() => {
     const dialog = dialogRef.current
     if (dialog && !dialog.open) dialog.showModal()
     if (isNew) amountRef.current?.focus()
@@ -340,7 +336,12 @@ export function EntrySheet({
     [paymentMethods],
   )
 
-  const selectedCategory = categories.find((c) => c.id === categoryId)
+  // 입력한 글자가 이름에 든 분류만 보인다
+  const shownChoices = useMemo(() => filterCategories(choices, categoryText), [choices, categoryText])
+  // 저장할 분류: 입력했으면 그 이름(있던 분류 또는 새 이름), 아니면 누른 칩
+  const pick = pickCategory(choices, categoryText, categoryId)
+  const pickedId = pick.kind === 'existing' ? pick.id : null
+  const selectedCategory = categories.find((c) => c.id === pickedId)
   const excludeFromTotal = entryExclude(type, excludeChecked, selectedCategory)
   // 고정비는 합계에 넣는 공용 몫 지출만이라, 아니면 칸을 숨기고 끈 것으로 저장한다
   const canBeFixed =
@@ -388,54 +389,51 @@ export function EntrySheet({
     setEndMonth((end) => fitEndMonth(end, anchor, nextFrequency))
   }
 
-  function toggleAdding(open: boolean) {
-    setAdding(open)
-    setAddError(null)
+  /** 칩을 누르면 그 분류를 고르고 입력한 글자는 지운다(입력이 남아 있으면 입력한 이름이 이긴다) */
+  function chooseCategory(id: string) {
+    setCategoryId(id)
+    setCategoryText('')
   }
 
-  /**
-   * 새 분류 입력칸은 바깥 기록 폼이 아니라 따로 둔 폼(newCategoryFormId)에 묶여 있다.
-   * 그래서 Enter를 누르면 브라우저가 이 폼만 제출하고, 한글 조합 중 Enter도 알아서 처리한다.
-   */
-  function addCategory(event: FormEvent) {
-    event.preventDefault()
-    if (addInFlight.current) return
-    addInFlight.current = true
-    createCategory.mutate(
-      { type, name: newName },
-      {
-        onSuccess: (created) => {
-          setCategoryId(created.id)
-          setNewName('')
-          toggleAdding(false)
-        },
-        onError: (err) => {
-          // 입력 줄 바로 아래에 보여 준다. 시트 맨 아래 오류는 화면 밖이라 안 보일 수 있다
-          setAddError(err.message)
-          newNameRef.current?.focus()
-        },
-        onSettled: () => {
-          addInFlight.current = false
-        },
-      },
-    )
-  }
-
-  /** 입력을 확인하고 저장할 내용을 돌려준다. 빠진 게 있으면 오류를 보여 주고 null */
-  function readInput(): TransactionInput | null {
-    const missing = entryInputError({ amount, categoryId, date })
+  /** 입력을 확인한다. 빠진 게 있으면 오류를 보여 주고 false */
+  function checkInput(): boolean {
+    const missing = entryInputError({ amount, hasCategory: pick.kind !== 'none', date })
     if (missing) {
       setError(missing.message)
       if (missing.field === 'amount') amountRef.current?.focus()
       if (missing.field === 'date') dateRef.current?.focus()
-      return null
+      return false
     }
     setError(null)
+    return true
+  }
+
+  /**
+   * 저장할 내용을 돌려준다. checkInput을 통과한 뒤에 부른다.
+   * 새 이름을 입력했으면 분류를 먼저 만든다. 만들지 못하면 오류를 보여 주고 null
+   */
+  async function readInput(): Promise<TransactionInput | null> {
+    let id = pickedId
+    if (pick.kind === 'new') {
+      if (creatingCategory.current) return null
+      creatingCategory.current = true
+      try {
+        const created = await createCategory.mutateAsync({ type, name: pick.name })
+        // 만든 분류를 고른 것으로 둔다. 이어지는 저장이 실패해 다시 눌러도 또 만들지 않는다
+        chooseCategory(created.id)
+        id = created.id
+      } catch (err) {
+        setError(isConnectionError(err) ? NEW_CATEGORY_OFFLINE : (err as Error).message)
+        return null
+      } finally {
+        creatingCategory.current = false
+      }
+    }
     const input: TransactionInput = {
       type,
       amount: amount!,
       date,
-      categoryId: categoryId!,
+      categoryId: id!,
       paymentMethod,
       memo,
       owner,
@@ -454,13 +452,14 @@ export function EntrySheet({
   }
   const fail = (err: Error) => setError(err.message)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     if (needsServer) {
       setError(NEEDS_SERVER)
       return
     }
-    const input = readInput()
+    if (!checkInput()) return
+    const input = await readInput()
     if (!input) return
     if (pendingItem) {
       // 보내기 전 내역 고치기: 같은 id로 줄에 다시 넣고(거절 문구는 지워진다) 바로 보내 본다
@@ -478,7 +477,7 @@ export function EntrySheet({
       const changed =
         type !== draft.type ||
         amount !== draft.amount ||
-        categoryId !== draft.categoryId ||
+        input.categoryId !== draft.categoryId ||
         owner !== draft.owner ||
         excludeFromTotal !== draft.excludeFromTotal ||
         paymentMethod.trim() !== draft.paymentMethod.trim() ||
@@ -540,14 +539,14 @@ export function EntrySheet({
   }
 
   /** '이후 내역도 모두 바꾸기'. 반복 날짜는 바꿀 수 없다 */
-  function saveFromHere() {
-    if (!occurrence) return
-    const input = readInput()
-    if (!input) return
-    if (input.date !== draft.date) {
+  async function saveFromHere() {
+    if (!occurrence || !checkInput()) return
+    if (date !== draft.date) {
       setError('자동 기록 날짜는 바꿀 수 없어요. 이 내역만 저장하거나, 이 회차부터 지우고 새로 등록하세요.')
       return
     }
+    const input = await readInput()
+    if (!input) return
     // 가맹점은 반복 항목 내용에 두지 않는다(이 회차의 가맹점은 '이 내역만 저장'으로 고친다)
     const { date: _date, merchant: _merchant, ...content } = input
     updateFrom.mutate(
@@ -634,6 +633,7 @@ export function EntrySheet({
 
   const busy =
     save.isPending ||
+    createCategory.isPending ||
     createRecurring.isPending ||
     saveOccurrence.isPending ||
     updateFrom.isPending ||
@@ -790,60 +790,56 @@ export function EntrySheet({
               {NEEDS_SERVER}
             </p>
           )}
-          {choices.map((category) => (
+          <div className="category-find">
+            <input
+              ref={categoryRef}
+              aria-label="카테고리 찾기 또는 새 이름 입력"
+              maxLength={CATEGORY_NAME_MAX}
+              placeholder="찾거나 새 이름 입력"
+              enterKeyHint="done"
+              autoComplete="off"
+              value={categoryText}
+              onChange={(e) => setCategoryText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                // Enter로는 기록을 저장하지 않고 입력만 끝낸다(실수로 새 분류를 만들지 않게). 조합 중 Enter는 글자만 확정한다
+                e.preventDefault()
+                if (!e.nativeEvent.isComposing) e.currentTarget.blur()
+              }}
+            />
+            {categoryText !== '' && (
+              <button
+                type="button"
+                className="text-button"
+                aria-label="카테고리 입력 지우기"
+                onClick={() => {
+                  setCategoryText('')
+                  categoryRef.current?.focus()
+                }}
+              >
+                지우기
+              </button>
+            )}
+          </div>
+          {shownChoices.map((category) => (
             <label key={category.id} className="chip">
               <input
                 type="radio"
                 name="category"
                 value={category.id}
-                checked={categoryId === category.id}
-                onChange={() => setCategoryId(category.id)}
+                checked={pickedId === category.id}
+                onChange={() => chooseCategory(category.id)}
               />
               <span>{category.name}</span>
             </label>
           ))}
-          <button
-            type="button"
-            className="chip-add"
-            aria-expanded={adding}
-            onClick={() => toggleAdding(!adding)}
-          >
-            + 새 카테고리
-          </button>
+          <p className="category-find-note" role="status">
+            {pick.kind === 'new' && newCategoryNote(type, pick.name)}
+          </p>
+          <p className="sr-only" role="status">
+            {categoryText.trim() !== '' && `맞는 카테고리 ${shownChoices.length}개`}
+          </p>
         </fieldset>
-        {adding && (
-          <div className="category-add">
-            <div className="category-add-row">
-              <input
-                ref={newNameRef}
-                form={newCategoryFormId}
-                aria-label="새 카테고리 이름"
-                maxLength={CATEGORY_NAME_MAX}
-                placeholder="예: 커피"
-                enterKeyHint="done"
-                autoComplete="off"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape') return
-                  // 시트는 그대로 두고 입력 줄만 닫는다
-                  e.preventDefault()
-                  e.stopPropagation()
-                  toggleAdding(false)
-                }}
-              />
-              <button type="submit" form={newCategoryFormId} disabled={createCategory.isPending}>
-                추가
-              </button>
-            </div>
-            <p className="category-add-hint">
-              {type === 'expense' ? '지출' : '수입'} 카테고리로 추가돼요
-            </p>
-            <p className="inline-error" role="alert">
-              {addError}
-            </p>
-          </div>
-        )}
         {type === 'expense' && (
           <ExcludeCheck checked={excludeChecked} category={selectedCategory} onChange={setExcludeChecked} />
         )}
@@ -1023,8 +1019,6 @@ export function EntrySheet({
           </footer>
         )}
       </form>
-      {/* 새 분류 입력칸 전용 폼. 폼 안에 폼을 둘 수 없어서 바깥에 두고 form 속성으로 묶는다 */}
-      <form id={newCategoryFormId} onSubmit={addCategory} />
     </dialog>
   )
 }

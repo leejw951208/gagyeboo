@@ -2457,18 +2457,40 @@ h3 {
   max-width: 100%;
 }
 
-.chip-add {
-  padding: 7px 14px;
-  border: 1px dashed var(--accent);
+/* 기록 시트의 분류 찾기·새 이름 입력 줄. 칩 위에 한 줄을 다 차지한다 */
+.category-find {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 12px;
+}
+
+.category-find input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
   border-radius: 4px;
-  background: transparent;
+  background: var(--field);
+  /* iOS가 16px 미만 입력창에서 화면을 확대하지 않게 */
+  font-size: 16px;
+}
+
+.category-find input:focus-visible {
+  outline-offset: 0;
+}
+
+/* 같은 이름의 분류가 없어 저장하면 새로 만들어진다는 안내 */
+.category-find-note {
+  flex-basis: 100%;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 
-.chip-add[aria-expanded='true'] {
-  background: var(--accent-soft);
+.category-find-note:empty {
+  display: none;
 }
 
 /* 새 분류 입력 줄: 기록 화면과 분류 관리 화면이 같이 쓴다 */

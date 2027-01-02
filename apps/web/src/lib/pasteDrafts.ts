@@ -140,7 +140,7 @@ export function cardErrors(cards: readonly DraftCard[]): Map<string, string> {
   const errors = new Map<string, string>()
   for (const card of cards) {
     if (card.kind !== 'create' || !card.checked) continue
-    const missing = entryInputError(card)
+    const missing = entryInputError({ amount: card.amount, hasCategory: card.categoryId !== null, date: card.date })
     if (missing) errors.set(card.key, missing.message)
   }
   return errors
